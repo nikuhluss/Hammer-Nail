@@ -1,12 +1,11 @@
-//___FILEHEADER___
-
 import Testing
-@testable import ___VARIABLE_productName:identifier___
+@testable import Hammer___Nail
 
-struct ___FILEBASENAME:identifier___ {
-
-    @Test func example() async throws {
-        // Write your test here and use APIs like `#expect(...)` to check expected conditions.
+struct Hammer___NailTests {
+    @Test func catalogHasExpectedContent() {
+        #expect(GameCatalog.jobs.count >= 8)
+        #expect(GameCatalog.handles.count == 7) // basic + 6 journeyman
+        #expect(GameCatalog.helpers.count >= 4)
+        #expect(GameCatalog.crateBuilderBucks[ProductIDs.crateSmall] == 500)
     }
-
 }

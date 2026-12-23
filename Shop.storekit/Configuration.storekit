@@ -52,8 +52,8 @@
       "internalID" : "01682C28",
       "localizations" : [
         {
-          "description" : "",
-          "displayName" : "",
+          "description" : "Royal jobsite purple for your hammer head or handle.",
+          "displayName" : "Purple",
           "locale" : "en_US"
         }
       ],
@@ -141,6 +141,81 @@
       "promotionalImageID" : "EBEB105B",
       "referenceName" : "Soft Gray Hammer",
       "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "2.99",
+      "familyShareable" : false,
+      "internalID" : "A1B2C3D4",
+      "localizations" : [
+        {
+          "description" : "Doubles nails from taps and helpers. Raises offline progress cap to 16 hours.",
+          "displayName" : "Pro Hammer",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "pro1",
+      "referenceName" : "Pro Hammer",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "1.99",
+      "familyShareable" : false,
+      "internalID" : "B2C3D4E5",
+      "localizations" : [
+        {
+          "description" : "A small crate of Builder Bucks for the jobsite wallet.",
+          "displayName" : "Small Supply Crate",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "bb1",
+      "referenceName" : "Small Supply Crate",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "4.99",
+      "familyShareable" : false,
+      "internalID" : "C3D4E5F6",
+      "localizations" : [
+        {
+          "description" : "A solid haul of Builder Bucks for upgrades and helpers.",
+          "displayName" : "Medium Supply Crate",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "bb2",
+      "referenceName" : "Medium Supply Crate",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "9.99",
+      "familyShareable" : false,
+      "internalID" : "D4E5F6A7",
+      "localizations" : [
+        {
+          "description" : "A large crate packed with Builder Bucks.",
+          "displayName" : "Large Supply Crate",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "bb3",
+      "referenceName" : "Large Supply Crate",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "19.99",
+      "familyShareable" : false,
+      "internalID" : "E5F6A7B8",
+      "localizations" : [
+        {
+          "description" : "The biggest Builder Bucks drop for serious contractors.",
+          "displayName" : "Mega Supply Crate",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "bb4",
+      "referenceName" : "Mega Supply Crate",
+      "type" : "Consumable"
     }
   ],
   "settings" : {
