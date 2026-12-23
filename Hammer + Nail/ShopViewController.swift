@@ -290,7 +290,7 @@ class ShopViewController: UIViewController, UITableViewDataSource, UITableViewDe
         case .crates:
             return "Consumable crates credit Builder Bucks immediately. Restore Purchases does not re-grant crates."
         case .colors:
-            return nil
+            return "Purchases are processed by Apple. Restore recovers color packs and Pro Hammer. See Settings → Privacy Policy."
         }
     }
 

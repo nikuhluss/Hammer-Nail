@@ -78,6 +78,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             case 3:
                 self.openYard()
             case 4:
+                self.openSettings()
+            case 5:
                 self.shareProgress()
             default:
                 break
@@ -128,7 +130,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         menuStackView.addArrangedSubview(titleLabel)
         menuStackView.setCustomSpacing(15, after: titleLabel)
 
-        let options = ["Leaderboard", "Customize", "Shop", "Contractor Yard", "Share"]
+        let options = ["Leaderboard", "Customize", "Shop", "Contractor Yard", "Settings", "Share"]
 
         for (index, option) in options.enumerated() {
             let button = UIButton(type: .system)
@@ -1398,6 +1400,14 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             await storeManager.updatePurchasedStatus()
             syncProEntitlement()
         }
+    }
+
+    @objc func openSettings() {
+        let settings = SettingsViewController()
+        settings.storeManager = storeManager
+        let nav = UINavigationController(rootViewController: settings)
+        nav.modalPresentationStyle = .pageSheet
+        present(nav, animated: true)
     }
 
     @objc func openYard() {
