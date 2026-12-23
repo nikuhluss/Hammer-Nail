@@ -1,10 +1,9 @@
 import StoreKit
-import Combine // Needed for @Published
-import UIKit // Needed for UIColor
+import Combine
+import UIKit
 
-// --- Define Product IDs ---
-// IMPORTANT: Replace these with your actual Product IDs from App Store Connect / .storekit file
 enum ProductIDs {
+    // Color packs (existing)
     static let teal = "ht1"
     static let orange = "ho1"
     static let purple = "hp1"
@@ -13,92 +12,104 @@ enum ProductIDs {
     static let watermelon = "hw1"
     static let brightSky = "hbs1"
     static let softGray = "hsg1"
+
+    // Idle monetization
+    static let proHammer = "pro1"
+    static let crateSmall = "bb1"
+    static let crateMedium = "bb2"
+    static let crateLarge = "bb3"
+    static let crateMega = "bb4"
+
+    static let colorIDs: [String] = [
+        teal, orange, purple, yellow, darkBlue, watermelon, brightSky, softGray
+    ]
+
+    static let consumableIDs: Set<String> = [
+        crateSmall, crateMedium, crateLarge, crateMega
+    ]
+
+    static let allProductIDs: [String] = colorIDs + [
+        proHammer, crateSmall, crateMedium, crateLarge, crateMega
+    ]
 }
 
 let shopColorMap: [String: UIColor] = [
-    ProductIDs.teal: UIColor(red: 0.1, green: 0.7, blue: 0.6, alpha: 1.0),       // Teal
-    ProductIDs.orange: UIColor(red: 0.9, green: 0.5, blue: 0.2, alpha: 1.0),     // Orange
-    ProductIDs.purple: UIColor(red: 0.4, green: 0.3, blue: 0.7, alpha: 1.0),     // Purple
-    ProductIDs.yellow: UIColor(red: 1.0, green: 0.9, blue: 0.1, alpha: 1.0),     // Yellow
-    ProductIDs.darkBlue: UIColor(red: 0.2, green: 0.2, blue: 0.4, alpha: 1.0),   // Dark Blue
-    ProductIDs.watermelon: UIColor(red: 0.9, green: 0.3, blue: 0.4, alpha: 1.0), // Watermelon
-    ProductIDs.brightSky: UIColor(red: 0.4, green: 0.8, blue: 1.0, alpha: 1.0),   // Bright Sky
-    ProductIDs.softGray: UIColor(red: 0.8, green: 0.8, blue: 0.8, alpha: 1.0)     // Soft Gray
+    ProductIDs.teal: UIColor(red: 0.1, green: 0.7, blue: 0.6, alpha: 1.0),
+    ProductIDs.orange: UIColor(red: 0.9, green: 0.5, blue: 0.2, alpha: 1.0),
+    ProductIDs.purple: UIColor(red: 0.4, green: 0.3, blue: 0.7, alpha: 1.0),
+    ProductIDs.yellow: UIColor(red: 1.0, green: 0.9, blue: 0.1, alpha: 1.0),
+    ProductIDs.darkBlue: UIColor(red: 0.2, green: 0.2, blue: 0.4, alpha: 1.0),
+    ProductIDs.watermelon: UIColor(red: 0.9, green: 0.3, blue: 0.4, alpha: 1.0),
+    ProductIDs.brightSky: UIColor(red: 0.4, green: 0.8, blue: 1.0, alpha: 1.0),
+    ProductIDs.softGray: UIColor(red: 0.8, green: 0.8, blue: 0.8, alpha: 1.0)
 ]
 
+/// Posted when non-consumable ownership changes. UserInfo may include consumable credits.
+extension Notification.Name {
+    static let purchasesUpdated = Notification.Name("purchasesUpdatedNotification")
+    static let consumableCredited = Notification.Name("consumableCreditedNotification")
+}
+
+enum StoreUserInfoKey {
+    static let productID = "productID"
+    static let builderBucks = "builderBucks"
+    static let transactionID = "transactionID"
+}
 
 class StoreManager: ObservableObject {
 
-    @Published var availableProducts: [Product] = [] // Products fetched from App Store Connect / .storekit file
-    @Published var purchasedProductIDs: Set<String> = [] // IDs of products the user owns
+    @Published var availableProducts: [Product] = []
+    /// Non-consumable product IDs the player owns (colors + Pro Hammer).
+    @Published var purchasedProductIDs: Set<String> = []
 
     private var productsLoaded = false
-    private var updates: Task<Void, Never>? = nil // Task to monitor transactions
+    private var updates: Task<Void, Never>? = nil
+    private let productIdsToLoad: [String] = ProductIDs.allProductIDs
+    private let purchasedIDsKey = "purchasedProductIDs"
 
-    // IMPORTANT: List ALL product IDs you want to fetch from the store
-    private let productIdsToLoad: [String] = Array(shopColorMap.keys) // Use keys from shopColorMap
-
-    private let purchasedIDsKey = "purchasedProductIDs" // Key for UserDefaults
+    /// Optional sink so GameViewController can credit Builder Bucks without racing notifications.
+    var onConsumablePurchase: ((String, Int, String) -> Void)?
 
     init() {
-        // Start listening for transaction updates
         updates = observeTransactionUpdates()
-        
-        // Load saved purchases
         loadPurchasedIDs()
-        
-        // Print initial state for debugging
         print("Initializing StoreManager with product IDs: \(productIdsToLoad)")
-        
-        // Fetch products immediately
         Task {
             await requestProducts()
         }
     }
 
     deinit {
-        updates?.cancel() // Stop listening when the object is deallocated
-        print("StoreManager deinitialized.")
+        updates?.cancel()
     }
 
-    // In StoreManager.swift
-    @MainActor // Ensure UI updates happen on the main thread
+    var hasProHammer: Bool {
+        purchasedProductIDs.contains(ProductIDs.proHammer)
+    }
+
+    @MainActor
     func requestProducts() async {
-        guard !productsLoaded else {
-            print("Products already loaded")
-            return
-        }
-        
         print("Requesting products with IDs: \(productIdsToLoad)")
-        
-        guard !productIdsToLoad.isEmpty else {
-            print("Error: No product IDs to load")
-            return
-        }
-        
+        guard !productIdsToLoad.isEmpty else { return }
+
         do {
+            // Allow refresh even if previously loaded so new IAPs appear after config changes.
             let storeProducts = try await Product.products(for: productIdsToLoad)
             print("Successfully loaded \(storeProducts.count) products")
-            
-            if storeProducts.isEmpty {
-                print("Warning: Store products array is empty")
-            } else {
-                for product in storeProducts {
-                    print("Loaded product: \(product.id) - \(product.displayName)")
-                }
+            for product in storeProducts {
+                print("Loaded product: \(product.id) - \(product.displayName) (\(product.type))")
             }
-            
-            availableProducts = storeProducts
+            availableProducts = storeProducts.sorted { lhs, rhs in
+                shopSortRank(lhs.id) < shopSortRank(rhs.id)
+            }
             productsLoaded = true
             await updatePurchasedStatus()
         } catch {
             productsLoaded = false
-            print("Failed to fetch products: \(error)")
-            print("Localized error: \(error.localizedDescription)")
+            print("Failed to fetch products: \(error.localizedDescription)")
         }
     }
 
-    // --- Purchase Handling ---
     @MainActor
     func purchase(_ product: Product) async throws -> StoreKit.Transaction? {
         print("Initiating purchase for \(product.id)")
@@ -106,119 +117,151 @@ class StoreManager: ObservableObject {
 
         switch result {
         case .success(let verificationResult):
-            // Verify the transaction (important!)
             switch verificationResult {
             case .verified(let transaction):
                 print("Purchase successful and verified for \(transaction.productID)")
-                // Add to purchased set and save
-                purchasedProductIDs.insert(transaction.productID)
-                savePurchasedIDs()
-                // MUST Finish the transaction
+                await handleVerifiedTransaction(transaction)
                 await transaction.finish()
                 print("Transaction finished for \(transaction.productID)")
                 return transaction
-            case .unverified(let transaction, let error):
-                // Do NOT unlock content for unverified transactions
-                print("Purchase failed verification for \(transaction.productID): \(error)")
-                throw StoreKitError.systemError(error) // Or a custom error
+            case .unverified(_, let error):
+                print("Purchase failed verification: \(error)")
+                throw StoreError.failedVerification
             }
         case .userCancelled:
             print("User cancelled purchase for \(product.id)")
-            return nil // Indicate cancellation, not an error
+            return nil
         case .pending:
             print("Purchase pending for \(product.id)...")
-            // Handle pending state appropriately in UI (e.g., show a message)
-            return nil // Indicate pending state
+            return nil
         @unknown default:
-            print("Unknown purchase result for \(product.id)")
-            return nil // Indicate an unexpected state
+            return nil
         }
     }
 
-    // --- Transaction Observation ---
-    // Listens for transactions coming in while the app is running
-    // (e.g., purchases made on another device, renewals, refunds)
+    @MainActor
+    func restorePurchases() async {
+        do {
+            try await AppStore.sync()
+            await updatePurchasedStatus()
+            NotificationCenter.default.post(name: .purchasesUpdated, object: nil)
+        } catch {
+            print("Restore purchases failed: \(error.localizedDescription)")
+            NotificationCenter.default.post(
+                name: .purchasesUpdated,
+                object: nil,
+                userInfo: ["restoreError": error.localizedDescription]
+            )
+        }
+    }
+
     func observeTransactionUpdates() -> Task<Void, Never> {
-        Task(priority: .background) { [unowned self] in // Use unowned self carefully
+        Task(priority: .background) { [weak self] in
             for await verificationResult in Transaction.updates {
-                // Handle transaction updates
+                guard let self else { return }
                 switch verificationResult {
                 case .verified(let transaction):
-                    print("Transaction update received: \(transaction.productID), Revoked: \(transaction.revocationDate != nil)")
-                    // Update purchase status based on the transaction state
-                    await MainActor.run { // Ensure UI-related updates are on main thread
-                        if transaction.revocationDate == nil { // Not revoked
-                            self.purchasedProductIDs.insert(transaction.productID)
-                        } else {
-                            self.purchasedProductIDs.remove(transaction.productID)
-                        }
-                        self.savePurchasedIDs()
-                    }
-                    // Always finish the transaction after handling it
+                    await self.handleVerifiedTransaction(transaction)
                     await transaction.finish()
-                    print("Finished handling transaction update for \(transaction.productID)")
                 case .unverified(let transaction, let error):
-                    // Log or handle potentially fraudulent transactions
-                    print("Unverified transaction update received for \(transaction.productID): \(error)")
+                    print("Unverified transaction update for \(transaction.productID): \(error)")
                 }
             }
         }
     }
 
-    // --- Check Current Entitlements ---
-    // Checks the user's current purchases (non-consumables, active subscriptions)
-    // Should be called on app launch and potentially periodically or when app comes to foreground
+    /// Refreshes non-consumable entitlements only. Never touches Builder Bucks / consumable credits.
     @MainActor
     func updatePurchasedStatus() async {
         print("Updating purchased status...")
         var currentPurchasedIDs = Set<String>()
-        // Iterate through all products the user currently owns
         for await result in Transaction.currentEntitlements {
-             if case .verified(let transaction) = result {
-                // Check if the purchase is valid (non-consumable or active subscription)
-                 if transaction.productType == .nonConsumable && transaction.revocationDate == nil {
-                     currentPurchasedIDs.insert(transaction.productID)
-                     print("Found owned non-consumable: \(transaction.productID)")
-                 }
-                 // Add checks here for subscriptions if you add them later
-             }
+            if case .verified(let transaction) = result {
+                // Consumables are not entitlements; ignore them here so credits stay in GameState.
+                if transaction.productType == .nonConsumable && transaction.revocationDate == nil {
+                    currentPurchasedIDs.insert(transaction.productID)
+                }
+            }
         }
 
-        // Only update if the set has actually changed to avoid unnecessary UI reloads
-        if self.purchasedProductIDs != currentPurchasedIDs {
-            self.purchasedProductIDs = currentPurchasedIDs
-            savePurchasedIDs() // Save the latest status
-            print("Purchased status updated. Items owned: \(self.purchasedProductIDs.count)")
-            // Post a notification or use Combine to let GameViewController know data changed
+        if purchasedProductIDs != currentPurchasedIDs {
+            purchasedProductIDs = currentPurchasedIDs
+            savePurchasedIDs()
+            print("Purchased status updated. Items owned: \(purchasedProductIDs.count)")
             NotificationCenter.default.post(name: .purchasesUpdated, object: nil)
         } else {
             print("Purchased status checked, no changes detected.")
         }
     }
 
-    // --- Persistence (using UserDefaults) ---
+    @MainActor
+    private func handleVerifiedTransaction(_ transaction: StoreKit.Transaction) async {
+        let productID = transaction.productID
+
+        if ProductIDs.consumableIDs.contains(productID) {
+            let bucks = GameCatalog.crateBuilderBucks[productID] ?? 0
+            let txID = String(transaction.id)
+            onConsumablePurchase?(productID, bucks, txID)
+            NotificationCenter.default.post(
+                name: .consumableCredited,
+                object: nil,
+                userInfo: [
+                    StoreUserInfoKey.productID: productID,
+                    StoreUserInfoKey.builderBucks: bucks,
+                    StoreUserInfoKey.transactionID: txID
+                ]
+            )
+            return
+        }
+
+        if transaction.revocationDate == nil {
+            purchasedProductIDs.insert(productID)
+        } else {
+            purchasedProductIDs.remove(productID)
+        }
+        savePurchasedIDs()
+        NotificationCenter.default.post(name: .purchasesUpdated, object: nil)
+    }
+
     private func savePurchasedIDs() {
-        UserDefaults.standard.set(Array(purchasedProductIDs), forKey: purchasedIDsKey)
-        // print("Saved purchased IDs: \(Array(purchasedProductIDs))") // Can be noisy, enable for debugging
+        // Persist only non-consumables.
+        let nonConsumables = purchasedProductIDs.filter { !ProductIDs.consumableIDs.contains($0) }
+        UserDefaults.standard.set(Array(nonConsumables), forKey: purchasedIDsKey)
     }
 
     private func loadPurchasedIDs() {
         if let savedIDs = UserDefaults.standard.array(forKey: purchasedIDsKey) as? [String] {
-            purchasedProductIDs = Set(savedIDs)
+            purchasedProductIDs = Set(savedIDs.filter { !ProductIDs.consumableIDs.contains($0) })
             print("Loaded purchased IDs from UserDefaults: \(purchasedProductIDs.count)")
         } else {
-             print("No purchased IDs found in UserDefaults.")
-             purchasedProductIDs = Set<String>() // Ensure it's initialized
+            purchasedProductIDs = []
         }
     }
 
-    // --- Helper ---
     func isPurchased(_ productID: String) -> Bool {
-        return purchasedProductIDs.contains(productID)
+        purchasedProductIDs.contains(productID)
+    }
+
+    private func shopSortRank(_ id: String) -> Int {
+        switch id {
+        case ProductIDs.proHammer: return 0
+        case ProductIDs.crateSmall: return 1
+        case ProductIDs.crateMedium: return 2
+        case ProductIDs.crateLarge: return 3
+        case ProductIDs.crateMega: return 4
+        default:
+            return 100 + (ProductIDs.colorIDs.firstIndex(of: id) ?? 50)
+        }
     }
 }
 
-// Notification name for purchase updates
-extension Notification.Name {
-    static let purchasesUpdated = Notification.Name("purchasesUpdatedNotification")
+enum StoreError: LocalizedError {
+    case failedVerification
+
+    var errorDescription: String? {
+        switch self {
+        case .failedVerification:
+            return "Purchase could not be verified."
+        }
+    }
 }

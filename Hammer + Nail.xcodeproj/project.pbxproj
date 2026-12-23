@@ -8,7 +8,6 @@
 
 /* Begin PBXBuildFile section */
 		33AE29772DA7995500419CDF /* Shop.storekit in Resources */ = {isa = PBXBuildFile; fileRef = 33AE29762DA7995500419CDF /* Shop.storekit */; };
-		33AE29792DA79D9200419CDF /* StoreKitTestCertificate.cer in Resources */ = {isa = PBXBuildFile; fileRef = 33AE29782DA79D9200419CDF /* StoreKitTestCertificate.cer */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -33,7 +32,6 @@
 		33AE29542DA1F61100419CDF /* Hammer + NailTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Hammer + NailTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		33AE295E2DA1F61100419CDF /* Hammer + NailUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Hammer + NailUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		33AE29762DA7995500419CDF /* Shop.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = Shop.storekit; sourceTree = "<group>"; };
-		33AE29782DA79D9200419CDF /* StoreKitTestCertificate.cer */ = {isa = PBXFileReference; lastKnownFileType = file; path = StoreKitTestCertificate.cer; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -83,7 +81,6 @@
 			isa = PBXGroup;
 			children = (
 				33AE29762DA7995500419CDF /* Shop.storekit */,
-				33AE29782DA79D9200419CDF /* StoreKitTestCertificate.cer */,
 				33AE29412DA1F60F00419CDF /* Hammer + Nail */,
 				33AE29572DA1F61100419CDF /* Hammer + NailTests */,
 				33AE29612DA1F61100419CDF /* Hammer + NailUITests */,
@@ -222,7 +219,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				33AE29772DA7995500419CDF /* Shop.storekit in Resources */,
-				33AE29792DA79D9200419CDF /* StoreKitTestCertificate.cer in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -413,6 +409,7 @@
 				INFOPLIST_KEY_UIStatusBarHidden = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -440,6 +437,7 @@
 				INFOPLIST_KEY_UIStatusBarHidden = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",

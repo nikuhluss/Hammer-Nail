@@ -2,16 +2,10 @@
 //  ShopViewController.swift
 //  Hammer + Nail
 //
-//  Created by Nicholas Scott on 4/13/25.
-//
 
-import Foundation
-
-// ShopViewController.swift
 import UIKit
 import StoreKit
 
-// --- Cell for displaying products in the table view ---
 class ProductCell: UITableViewCell {
     static let identifier = "ProductCell"
 
@@ -19,7 +13,7 @@ class ProductCell: UITableViewCell {
     let descriptionLabel = UILabel()
     let priceLabel = UILabel()
     let buyButton = UIButton(type: .system)
-    var purchaseAction: (() -> Void)? // Closure to handle buy button tap
+    var purchaseAction: (() -> Void)?
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -32,16 +26,16 @@ class ProductCell: UITableViewCell {
     }
 
     private func setupCellUI() {
-        nameLabel.font = UIFont.systemFont(ofSize: 18, weight: .semibold)
-        descriptionLabel.font = UIFont.systemFont(ofSize: 14)
+        nameLabel.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
+        descriptionLabel.font = UIFont.systemFont(ofSize: 13)
         descriptionLabel.textColor = .darkGray
-        descriptionLabel.numberOfLines = 0 // Allow multiple lines
-        priceLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        descriptionLabel.numberOfLines = 0
+        priceLabel.font = UIFont.systemFont(ofSize: 15, weight: .medium)
         priceLabel.textAlignment = .right
 
-        buyButton.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .bold)
+        buyButton.titleLabel?.font = UIFont.systemFont(ofSize: 15, weight: .bold)
         buyButton.layer.cornerRadius = 8
-        buyButton.contentEdgeInsets = UIEdgeInsets(top: 8, left: 15, bottom: 8, right: 15)
+        buyButton.contentEdgeInsets = UIEdgeInsets(top: 8, left: 14, bottom: 8, right: 14)
 
         let textStack = UIStackView(arrangedSubviews: [nameLabel, descriptionLabel])
         textStack.axis = .vertical
@@ -52,24 +46,19 @@ class ProductCell: UITableViewCell {
         mainStack.alignment = .center
         mainStack.spacing = 10
         mainStack.translatesAutoresizingMaskIntoConstraints = false
-
         contentView.addSubview(mainStack)
 
-        // Set hugging and compression resistance priorities
         textStack.setContentHuggingPriority(.defaultLow, for: .horizontal)
         textStack.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         priceLabel.setContentHuggingPriority(.defaultHigh, for: .horizontal)
-        priceLabel.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
         buyButton.setContentHuggingPriority(.defaultHigh, for: .horizontal)
-        buyButton.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
-
 
         NSLayoutConstraint.activate([
             mainStack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 10),
             mainStack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -10),
             mainStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 15),
             mainStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -15),
-            buyButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 80) // Ensure button has minimum width
+            buyButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 80)
         ])
     }
 
@@ -77,51 +66,56 @@ class ProductCell: UITableViewCell {
         purchaseAction?()
     }
 
-    func configure(product: Product, isPurchased: Bool, purchaseHandler: @escaping () -> Void) {
+    func configure(product: Product, isPurchased: Bool, isConsumable: Bool, purchaseHandler: @escaping () -> Void) {
         nameLabel.text = product.displayName
         descriptionLabel.text = product.description
         priceLabel.text = product.displayPrice
         purchaseAction = purchaseHandler
 
-        if isPurchased {
+        if isPurchased && !isConsumable {
             buyButton.setTitle("Owned", for: .normal)
             buyButton.isEnabled = false
             buyButton.backgroundColor = .systemGray
             buyButton.setTitleColor(.white, for: .disabled)
         } else {
-            buyButton.setTitle("Buy", for: .normal)
+            buyButton.setTitle(isConsumable ? "Buy" : "Buy", for: .normal)
             buyButton.isEnabled = true
-            buyButton.backgroundColor = .systemBlue
+            buyButton.backgroundColor = ConstructionTheme.safetyOrange
             buyButton.setTitleColor(.white, for: .normal)
         }
-        // Reset alpha for cell reuse
         buyButton.alpha = 1.0
-        contentView.alpha = 1.0
     }
 
-    // Visual feedback during purchase attempt
     func showProcessing() {
         buyButton.setTitle("...", for: .normal)
         buyButton.isEnabled = false
-        buyButton.alpha = 0.5 // Dim slightly
+        buyButton.alpha = 0.5
     }
 }
 
-// --- The Shop View Controller ---
 class ShopViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
 
-    var storeManager: StoreManager! // Passed from GameViewController
-    private var products: [Product] = []
+    var storeManager: StoreManager!
+
+    private enum Section: Int, CaseIterable {
+        case pro
+        case crates
+        case colors
+    }
+
+    private var proProducts: [Product] = []
+    private var crateProducts: [Product] = []
+    private var colorProducts: [Product] = []
     private var purchasedIDs: Set<String> = []
 
-    private let tableView = UITableView()
+    private let tableView = UITableView(frame: .zero, style: .insetGrouped)
     private let activityIndicator = UIActivityIndicatorView(style: .large)
     private let statusLabel = UILabel()
-    private var purchaseInProgressID: String? // Track which item is being purchased
+    private var purchaseInProgressID: String?
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .systemGroupedBackground
+        view.backgroundColor = ConstructionTheme.sawdust
 
         guard storeManager != nil else {
             fatalError("StoreManager instance was not provided to ShopViewController.")
@@ -132,32 +126,50 @@ class ShopViewController: UIViewController, UITableViewDataSource, UITableViewDe
         setupStatusLabel()
         setupActivityIndicator()
 
-        // Register observer for purchase updates
-        NotificationCenter.default.addObserver(self, selector: #selector(handlePurchasesUpdated(_:)), name: .purchasesUpdated, object: nil)
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handlePurchasesUpdated(_:)),
+            name: .purchasesUpdated,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleConsumableCredited(_:)),
+            name: .consumableCredited,
+            object: nil
+        )
 
-        // Initial data load
         reloadData()
     }
 
     deinit {
         NotificationCenter.default.removeObserver(self)
-        print("ShopViewController deinitialized")
     }
 
     private func setupNavigationBar() {
-        navigationItem.title = "Shop Colors"
-        let closeButton = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(closeButtonTapped))
-        navigationItem.rightBarButtonItem = closeButton
+        navigationItem.title = "Jobsite Shop"
+        navigationItem.rightBarButtonItem = UIBarButtonItem(
+            barButtonSystemItem: .done,
+            target: self,
+            action: #selector(closeButtonTapped)
+        )
+        navigationItem.leftBarButtonItem = UIBarButtonItem(
+            title: "Restore",
+            style: .plain,
+            target: self,
+            action: #selector(restoreTapped)
+        )
     }
 
-     private func setupTableView() {
+    private func setupTableView() {
         tableView.dataSource = self
         tableView.delegate = self
         tableView.register(ProductCell.self, forCellReuseIdentifier: ProductCell.identifier)
         tableView.rowHeight = UITableView.automaticDimension
-        tableView.estimatedRowHeight = 80 // Estimate
+        tableView.estimatedRowHeight = 90
         tableView.translatesAutoresizingMaskIntoConstraints = false
-        tableView.allowsSelection = false // Don't highlight rows on tap
+        tableView.allowsSelection = false
+        tableView.backgroundColor = .clear
         view.addSubview(tableView)
 
         NSLayoutConstraint.activate([
@@ -195,14 +207,18 @@ class ShopViewController: UIViewController, UITableViewDataSource, UITableViewDe
     }
 
     private func reloadData() {
-        self.products = storeManager.availableProducts
-        self.purchasedIDs = storeManager.purchasedProductIDs
+        purchasedIDs = storeManager.purchasedProductIDs
+        let products = storeManager.availableProducts
 
-        // Sort products (e.g., alphabetically by display name) for consistent order
-        self.products.sort { $0.displayName < $1.displayName }
+        proProducts = products.filter { $0.id == ProductIDs.proHammer }
+        crateProducts = products.filter { ProductIDs.consumableIDs.contains($0.id) }
+            .sorted { (GameCatalog.crateBuilderBucks[$0.id] ?? 0) < (GameCatalog.crateBuilderBucks[$1.id] ?? 0) }
+        colorProducts = products.filter { ProductIDs.colorIDs.contains($0.id) }
+            .sorted { $0.displayName < $1.displayName }
 
-        if products.isEmpty {
-            statusLabel.text = "No products available."
+        let total = proProducts.count + crateProducts.count + colorProducts.count
+        if total == 0 {
+            statusLabel.text = "No products available. Check your StoreKit configuration."
             statusLabel.isHidden = false
             tableView.isHidden = true
         } else {
@@ -214,68 +230,89 @@ class ShopViewController: UIViewController, UITableViewDataSource, UITableViewDe
     }
 
     @objc private func handlePurchasesUpdated(_ notification: Notification) {
-        print("ShopVC: Received purchase update notification.")
-        // Update purchased status and reload table view
-        self.purchasedIDs = storeManager.purchasedProductIDs
-        purchaseInProgressID = nil // Clear purchase indicator
-        tableView.reloadData()
+        if let error = notification.userInfo?["restoreError"] as? String {
+            showErrorAlert(title: "Restore Failed", message: error)
+        }
+        purchaseInProgressID = nil
+        reloadData()
+    }
+
+    @objc private func handleConsumableCredited(_ notification: Notification) {
+        purchaseInProgressID = nil
+        if let bucks = notification.userInfo?[StoreUserInfoKey.builderBucks] as? Int, bucks > 0 {
+            showErrorAlert(title: "Supply Crate Opened", message: "+\(bucks) Builder Bucks added to your wallet.")
+        }
+        reloadData()
     }
 
     @objc private func closeButtonTapped() {
-        dismiss(animated: true, completion: nil)
+        dismiss(animated: true)
     }
 
-    // MARK: - UITableViewDataSource
+    @objc private func restoreTapped() {
+        activityIndicator.startAnimating()
+        Task {
+            await storeManager.restorePurchases()
+            await MainActor.run {
+                self.activityIndicator.stopAnimating()
+                self.showErrorAlert(title: "Restore Complete", message: "Your non-consumable purchases have been refreshed.")
+                self.reloadData()
+            }
+        }
+    }
+
+    // MARK: - Table
+
+    func numberOfSections(in tableView: UITableView) -> Int {
+        Section.allCases.count
+    }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        return products.count
+        switch Section(rawValue: section)! {
+        case .pro: return proProducts.count
+        case .crates: return crateProducts.count
+        case .colors: return colorProducts.count
+        }
+    }
+
+    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        switch Section(rawValue: section)! {
+        case .pro: return proProducts.isEmpty ? nil : "Pro Tools"
+        case .crates: return crateProducts.isEmpty ? nil : "Supply Crates (Builder Bucks)"
+        case .colors: return colorProducts.isEmpty ? nil : "Hammer Color Packs"
+        }
+    }
+
+    func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+        switch Section(rawValue: section)! {
+        case .pro:
+            return "Pro Hammer doubles nails from taps and helpers, and raises the offline cap to 16 hours."
+        case .crates:
+            return "Consumable crates credit Builder Bucks immediately. Restore Purchases does not re-grant crates."
+        case .colors:
+            return nil
+        }
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         guard let cell = tableView.dequeueReusableCell(withIdentifier: ProductCell.identifier, for: indexPath) as? ProductCell else {
-            return UITableViewCell() // Should not happen
+            return UITableViewCell()
         }
 
-        let product = products[indexPath.row]
+        let product: Product
+        switch Section(rawValue: indexPath.section)! {
+        case .pro: product = proProducts[indexPath.row]
+        case .crates: product = crateProducts[indexPath.row]
+        case .colors: product = colorProducts[indexPath.row]
+        }
+
+        let isConsumable = ProductIDs.consumableIDs.contains(product.id)
         let isPurchased = purchasedIDs.contains(product.id)
 
-        cell.configure(product: product, isPurchased: isPurchased) { [weak self] in
-            // --- Purchase Action ---
-            guard let self = self else { return }
-
-            print("Buy button tapped for: \(product.id)")
-            self.purchaseInProgressID = product.id // Mark this product as being purchased
-            cell.showProcessing() // Show visual feedback
-
-            Task { // Perform purchase asynchronously
-                do {
-                    let transaction = try await self.storeManager.purchase(product)
-                    if transaction != nil {
-                        // Purchase successful (StoreManager handles finishing transaction and updating purchasedIDs)
-                        print("Purchase initiated successfully for \(product.id). Waiting for notification.")
-                        // UI update will happen via notification handler
-                    } else {
-                        // Purchase cancelled or pending - reset UI
-                        print("Purchase cancelled or pending for \(product.id).")
-                        await MainActor.run {
-                            self.purchaseInProgressID = nil
-                            tableView.reloadRows(at: [indexPath], with: .none) // Reset cell state
-                        }
-                    }
-                } catch {
-                    // Purchase failed
-                    print("‼️ Purchase failed for \(product.id): \(error)")
-                    await MainActor.run {
-                        self.purchaseInProgressID = nil
-                        tableView.reloadRows(at: [indexPath], with: .none) // Reset cell state
-                        // Optionally show an alert to the user about the error
-                        self.showErrorAlert(message: "Purchase failed. Please try again.")
-                    }
-                }
-            }
+        cell.configure(product: product, isPurchased: isPurchased, isConsumable: isConsumable) { [weak self] in
+            self?.purchase(product: product, at: indexPath, cell: cell)
         }
 
-        // If this cell corresponds to the item currently being purchased, keep showing processing state
         if product.id == purchaseInProgressID {
             cell.showProcessing()
         }
@@ -283,7 +320,30 @@ class ShopViewController: UIViewController, UITableViewDataSource, UITableViewDe
         return cell
     }
 
-    // Helper to show alerts
+    private func purchase(product: Product, at indexPath: IndexPath, cell: ProductCell) {
+        purchaseInProgressID = product.id
+        cell.showProcessing()
+
+        Task {
+            do {
+                let transaction = try await storeManager.purchase(product)
+                await MainActor.run {
+                    if transaction == nil {
+                        self.purchaseInProgressID = nil
+                        self.tableView.reloadRows(at: [indexPath], with: .none)
+                    }
+                    // Success UI updates arrive via notifications.
+                }
+            } catch {
+                await MainActor.run {
+                    self.purchaseInProgressID = nil
+                    self.tableView.reloadRows(at: [indexPath], with: .none)
+                    self.showErrorAlert(message: "Purchase failed. Please try again.")
+                }
+            }
+        }
+    }
+
     private func showErrorAlert(title: String = "Error", message: String) {
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default))

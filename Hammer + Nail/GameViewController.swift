@@ -48,47 +48,37 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         toggleMenu() // Close the menu first
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            // Corresponds to ["Leaderboard", "Customize", "Shop", "Settings", "Share"] order
             switch sender.tag {
-            case 0: // Leaderboard
-                print("Leaderboard selected")
-                self.showLeaderboard() // Call the new function
-            case 1: // Customize
+            case 0:
+                self.showLeaderboard()
+            case 1:
                 self.updateAvailableColors()
                 self.presentCustomizationScreen()
-            case 2: // Shop
-                print("Attempting to present shop")
-                // ... (Keep existing shop presentation logic) ...
+            case 2:
                 if self.storeManager.availableProducts.isEmpty {
-                    print("No products available - attempting to fetch")
                     let loadingAlert = UIAlertController(title: "Loading Shop", message: nil, preferredStyle: .alert)
                     self.present(loadingAlert, animated: true)
 
                     Task {
                         await self.storeManager.requestProducts()
-
                         await MainActor.run {
                             loadingAlert.dismiss(animated: true) {
                                 if self.storeManager.availableProducts.isEmpty {
-                                    print("Still no products after fetch attempt")
                                     self.showSimpleAlert(title: "Shop Unavailable",
                                                       message: "Please check your internet connection and try again.")
                                 } else {
-                                    print("Products loaded successfully, presenting shop")
                                     self.presentShop(manager: self.storeManager)
                                 }
                             }
                         }
                     }
                 } else {
-                    print("Products already available, presenting shop")
                     self.presentShop(manager: self.storeManager)
                 }
-
-            case 3: // Settings (moved index)
-                print("Settings selected")
-            case 4: // Share (moved index)
-                print("Share selected")
+            case 3:
+                self.openYard()
+            case 4:
+                self.shareProgress()
             default:
                 break
             }
@@ -138,9 +128,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         menuStackView.addArrangedSubview(titleLabel)
         menuStackView.setCustomSpacing(15, after: titleLabel)
 
-        // --- NEW: Add "Leaderboard" to options ---
-        // Original options: ["Settings", "Customize", "Shop", "Share"]
-        let options = ["Leaderboard", "Customize", "Shop", "Settings", "Share"] // Added Leaderboard at the start
+        let options = ["Leaderboard", "Customize", "Shop", "Contractor Yard", "Share"]
 
         for (index, option) in options.enumerated() {
             let button = UIButton(type: .system)
@@ -148,7 +136,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             button.setTitleColor(.black, for: .normal)
             button.titleLabel?.font = UIFont.systemFont(ofSize: 18, weight: .medium)
             button.contentHorizontalAlignment = .center
-            button.tag = index // Tag matches array index
+            button.tag = index
             button.addTarget(self, action: #selector(menuOptionSelected(_:)), for: .touchUpInside)
 
             menuStackView.addArrangedSubview(button)
@@ -200,12 +188,16 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     func hammerAction() {
         guard let pivot = hammerNode.childNodes.first, pivot.action(forKey: hammerAnimationKey) == nil else { return }
 
-        nailsHammered += 1
+        let result = gameModel.hammer()
         animateHammerSwing()
+        refreshHUD()
 
-        // --- NEW: Submit score to Game Center ---
+        if !result.jobsCompleted.isEmpty {
+            announceJobCompletions(result.jobsCompleted, bucks: result.builderBucksEarned)
+        }
+
         if isGameCenterEnabled {
-            submitScore(nailsHammered)
+            submitScore(gameModel.state.totalNailsHammered)
         }
     }
     
@@ -277,20 +269,22 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     var hammerNode: SCNNode!
     var nailNode: SCNNode!
 
-    // Game state (Original)
-    var nailsHammered = 0 {
-        didSet {
-            DispatchQueue.main.async {
-                self.nailsLabel.text = "Nails Hammered: \(self.nailsHammered)"
-            }
-        }
-    }
+    // Idle clicker game model (persisted)
+    var gameModel: GameModel!
+    var idleTimer: Timer?
+    var lastTickDate: Date = Date()
 
     // UI Elements
     var nailsLabel: UILabel!
+    var bucksLabel: UILabel!
+    var jobLabel: UILabel!
+    var jobProgressView: UIProgressView!
+    var rateLabel: UILabel!
+    var yardButton: UIButton!
     var hammerButton: UIButton!
     var autoHammerTimer: Timer?
     var isAutoHammering = false
+    var pendingJobToast: UIAlertController?
 
     // Menu Elements
     var menuButton: UIButton!
@@ -334,49 +328,59 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        // --- NEW: Initialize StoreManager ---
-        storeManager = StoreManager() // Create the instance
+        storeManager = StoreManager()
+        loadOrCreateGame()
 
-        // --- NEW: Register for Purchase Notifications ---
         NotificationCenter.default.addObserver(self, selector: #selector(handlePurchasesUpdated(_:)), name: .purchasesUpdated, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(handleConsumableCredited(_:)), name: .consumableCredited, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(appDidEnterBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(appWillEnterForeground), name: UIApplication.willEnterForegroundNotification, object: nil)
 
+        storeManager.onConsumablePurchase = { [weak self] _, bucks, transactionID in
+            guard let self else { return }
+            DispatchQueue.main.async {
+                _ = self.gameModel.creditBuilderBucks(bucks, transactionID: transactionID)
+                self.persistGame()
+                self.refreshHUD()
+            }
+        }
 
+        updateAvailableColors()
+        loadCustomization()
 
-        updateAvailableColors() // Initial update
-        loadCustomization()     // Now load indices based on potentially updated available colors
-
-        // 2. Setup main view and scene (Original)
         setupView()
         setupScene()
         setupCamera()
         setupLights()
 
-        // 3. Create game objects (Original geometry/positioning)
-        createHammer()      // Now uses node naming
+        createHammer()
         createNail()
 
-        // 4. Apply loaded/default colors to the MAIN hammer (Uses availableColorOptions now)
         applyHammerColors(headColorIndex: selectedHeadColorIndex, handleColorIndex: selectedHandleColorIndex)
 
-        // 5. Setup UI elements (Original)
         setupUI()
         setupHammerButton()
+        setupYardButton()
         setupMenuButton()
+        setupCustomizationUI()
 
-        // 6. Setup the NEW customization UI structure (initially hidden)
-        setupCustomizationUI() // This will now use availableColorOptions
-        
         authenticateLocalPlayer()
+        startIdleTimer()
 
-        // --- NEW: Request products after setup ---
-         // Perform initial check after a short delay to allow StoreManager init
+        let offline = gameModel.applyOfflineProgress()
+        refreshHUD()
+        if let offline, offline.nailsEarned > 0 || offline.builderBucksEarned > 0 {
+            showOfflineSummary(offline)
+        }
+        persistGame()
+
         Task {
-            try? await Task.sleep(nanoseconds: 1 * 1_000_000_000) // 1 second delay
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
             await storeManager.updatePurchasedStatus()
             await storeManager.requestProducts()
+            syncProEntitlement()
             updateAvailableColors()
         }
-            
     }
 
     // MARK: - Setup Methods (Original + New)
@@ -385,8 +389,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     func setupView() {
         scnView = self.view as? SCNView
         scnView.showsStatistics = false
-        scnView.backgroundColor = UIColor(red: 0.95, green: 0.95, blue: 0.95, alpha: 1)
-        scnView.allowsCameraControl = false // Keep main camera fixed
+        scnView.backgroundColor = ConstructionTheme.sawdust
+        scnView.allowsCameraControl = false
     }
 
     func setupScene() {
@@ -424,29 +428,75 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     }
 
     func setupUI() {
-        // Use original UI setup
+        bucksLabel = UILabel()
+        bucksLabel.font = UIFont.systemFont(ofSize: 22, weight: .bold)
+        bucksLabel.textColor = ConstructionTheme.darkWood
+        bucksLabel.textAlignment = .center
+        bucksLabel.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(bucksLabel)
+
         nailsLabel = UILabel()
-        nailsLabel.text = "Nails Hammered: \(nailsHammered)" // Use property observer
-        nailsLabel.font = UIFont.systemFont(ofSize: 28, weight: .bold)
-        nailsLabel.textColor = .black
+        nailsLabel.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
+        nailsLabel.textColor = ConstructionTheme.wood
         nailsLabel.textAlignment = .center
         nailsLabel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(nailsLabel)
 
+        jobLabel = UILabel()
+        jobLabel.font = UIFont.systemFont(ofSize: 15, weight: .semibold)
+        jobLabel.textColor = ConstructionTheme.blueprint
+        jobLabel.textAlignment = .center
+        jobLabel.numberOfLines = 2
+        jobLabel.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(jobLabel)
+
+        jobProgressView = UIProgressView(progressViewStyle: .default)
+        jobProgressView.progressTintColor = ConstructionTheme.safetyOrange
+        jobProgressView.trackTintColor = UIColor.white.withAlphaComponent(0.7)
+        jobProgressView.layer.cornerRadius = 4
+        jobProgressView.clipsToBounds = true
+        jobProgressView.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(jobProgressView)
+
+        rateLabel = UILabel()
+        rateLabel.font = UIFont.systemFont(ofSize: 13, weight: .medium)
+        rateLabel.textColor = ConstructionTheme.steel
+        rateLabel.textAlignment = .center
+        rateLabel.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(rateLabel)
+
         NSLayoutConstraint.activate([
-            nailsLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 30),
+            bucksLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
+            bucksLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 56),
+            bucksLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -56),
+
+            nailsLabel.topAnchor.constraint(equalTo: bucksLabel.bottomAnchor, constant: 4),
             nailsLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
-            nailsLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20)
+            nailsLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+
+            jobLabel.topAnchor.constraint(equalTo: nailsLabel.bottomAnchor, constant: 10),
+            jobLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            jobLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+
+            jobProgressView.topAnchor.constraint(equalTo: jobLabel.bottomAnchor, constant: 8),
+            jobProgressView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 40),
+            jobProgressView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -40),
+            jobProgressView.heightAnchor.constraint(equalToConstant: 10),
+
+            rateLabel.topAnchor.constraint(equalTo: jobProgressView.bottomAnchor, constant: 6),
+            rateLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            rateLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20)
         ])
+
+        refreshHUD()
     }
 
     func setupHammerButton() {
-        // Use original button setup
         hammerButton = UIButton(type: .system)
-        hammerButton.setTitle("🔨 HAMMER", for: .normal)
+        hammerButton.setTitle("HAMMER", for: .normal)
         hammerButton.titleLabel?.font = UIFont.systemFont(ofSize: 24, weight: .bold)
         hammerButton.setTitleColor(.white, for: .normal)
-        hammerButton.backgroundColor = UIColor.systemOrange
+        hammerButton.backgroundColor = ConstructionTheme.safetyOrange
         hammerButton.layer.cornerRadius = 10
         hammerButton.layer.shadowColor = UIColor.black.cgColor
         hammerButton.layer.shadowOffset = CGSize(width: 0, height: 2)
@@ -462,10 +512,29 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         view.addSubview(hammerButton)
 
         NSLayoutConstraint.activate([
-            hammerButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -40),
+            hammerButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -24),
             hammerButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             hammerButton.widthAnchor.constraint(equalToConstant: 220),
             hammerButton.heightAnchor.constraint(equalToConstant: 65)
+        ])
+    }
+
+    func setupYardButton() {
+        yardButton = UIButton(type: .system)
+        yardButton.setTitle("CONTRACTOR YARD", for: .normal)
+        yardButton.titleLabel?.font = UIFont.systemFont(ofSize: 15, weight: .bold)
+        yardButton.setTitleColor(ConstructionTheme.darkWood, for: .normal)
+        yardButton.backgroundColor = ConstructionTheme.hardHat
+        yardButton.layer.cornerRadius = 10
+        yardButton.translatesAutoresizingMaskIntoConstraints = false
+        yardButton.addTarget(self, action: #selector(openYard), for: .touchUpInside)
+        view.addSubview(yardButton)
+
+        NSLayoutConstraint.activate([
+            yardButton.bottomAnchor.constraint(equalTo: hammerButton.topAnchor, constant: -12),
+            yardButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            yardButton.widthAnchor.constraint(equalToConstant: 220),
+            yardButton.heightAnchor.constraint(equalToConstant: 44)
         ])
     }
 
@@ -755,20 +824,19 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         // Original auto-hammer start
         guard !isAutoHammering else { return }
         isAutoHammering = true
-        hammerButton.backgroundColor = UIColor.systemRed // Indicate active
+        hammerButton.backgroundColor = UIColor.systemRed
 
-        hammerAction() // Initial hit
-        autoHammerTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in // Original interval
+        hammerAction()
+        autoHammerTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             self?.hammerAction()
         }
     }
 
     func stopAutoHammering() {
-        // Original auto-hammer stop
         autoHammerTimer?.invalidate()
         autoHammerTimer = nil
         isAutoHammering = false
-        hammerButton.backgroundColor = UIColor.systemOrange // Restore color
+        hammerButton.backgroundColor = ConstructionTheme.safetyOrange
     }
 
     // MARK: - Menu Actions (Original logic, Updated Customize action)
@@ -1088,11 +1156,22 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         }
     }
     
-    // --- NEW: Notification Handler ---
     @objc func handlePurchasesUpdated(_ notification: Notification) {
         print("GameVC: Received purchase update notification.")
-        // Update the available colors list
+        syncProEntitlement()
         updateAvailableColors()
+        refreshHUD()
+        persistGame()
+    }
+
+    @objc func handleConsumableCredited(_ notification: Notification) {
+        let bucks = notification.userInfo?[StoreUserInfoKey.builderBucks] as? Int ?? 0
+        let txID = notification.userInfo?[StoreUserInfoKey.transactionID] as? String
+        if bucks > 0 {
+            _ = gameModel.creditBuilderBucks(bucks, transactionID: txID)
+            refreshHUD()
+            persistGame()
+        }
     }
     
     // --- NEW: Apply colors to preview hammer ---
@@ -1233,22 +1312,149 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         return .portrait
     }
 
-    // MARK: - Cleanup (Original)
+    // MARK: - Idle game helpers
+
+    func loadOrCreateGame() {
+        if let saved = GamePersistence.load() {
+            gameModel = GameModel(state: saved)
+        } else {
+            gameModel = GameModel(state: .fresh())
+        }
+        gameModel.onStateChange = { [weak self] in
+            DispatchQueue.main.async {
+                self?.refreshHUD()
+            }
+        }
+        syncProEntitlement()
+    }
+
+    func persistGame() {
+        gameModel.markSaved()
+        GamePersistence.save(gameModel.state)
+    }
+
+    func syncProEntitlement() {
+        guard storeManager != nil, gameModel != nil else { return }
+        gameModel.setProHammer(storeManager.hasProHammer)
+    }
+
+    func refreshHUD() {
+        guard bucksLabel != nil else { return }
+        let state = gameModel.state
+        bucksLabel.text = "Builder Bucks: \(ConstructionTheme.formatBucks(state.builderBucks))"
+        nailsLabel.text = "Nails Hammered: \(ConstructionTheme.formatBucks(state.totalNailsHammered))"
+        rateLabel.text = "\(ConstructionTheme.formatNailsPerSecond(gameModel.nailsPerSecond))/s · \(gameModel.nailsPerHit) per hit · \(GameCatalog.handle(at: state.handleTier).name)"
+
+        if let job = gameModel.currentJob {
+            jobLabel.text = "Job: \(job.name)  (\(state.currentJobProgress)/\(job.nailsRequired))"
+            let progress = Float(state.currentJobProgress) / Float(max(job.nailsRequired, 1))
+            jobProgressView.setProgress(progress, animated: true)
+            jobProgressView.isHidden = false
+        } else {
+            jobLabel.text = "All contractor jobs complete! Keep hammering for the leaderboard."
+            jobProgressView.setProgress(1, animated: true)
+        }
+    }
+
+    func startIdleTimer() {
+        idleTimer?.invalidate()
+        lastTickDate = Date()
+        idleTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            self?.idleTick()
+        }
+    }
+
+    func idleTick() {
+        let now = Date()
+        let delta = now.timeIntervalSince(lastTickDate)
+        lastTickDate = now
+        let result = gameModel.tick(delta: delta)
+        if result.nailsAdded > 0 {
+            refreshHUD()
+            if !result.jobsCompleted.isEmpty {
+                announceJobCompletions(result.jobsCompleted, bucks: result.builderBucksEarned)
+            }
+            if isGameCenterEnabled {
+                submitScore(gameModel.state.totalNailsHammered)
+            }
+        }
+    }
+
+    @objc func appDidEnterBackground() {
+        persistGame()
+        idleTimer?.invalidate()
+        idleTimer = nil
+    }
+
+    @objc func appWillEnterForeground() {
+        let offline = gameModel.applyOfflineProgress()
+        refreshHUD()
+        persistGame()
+        startIdleTimer()
+        if let offline, offline.nailsEarned > 0 || offline.builderBucksEarned > 0 {
+            showOfflineSummary(offline)
+        }
+        Task {
+            await storeManager.updatePurchasedStatus()
+            syncProEntitlement()
+        }
+    }
+
+    @objc func openYard() {
+        let yard = YardViewController(gameModel: gameModel)
+        yard.delegate = self
+        let nav = UINavigationController(rootViewController: yard)
+        nav.modalPresentationStyle = .pageSheet
+        present(nav, animated: true)
+    }
+
+    func shareProgress() {
+        let text = "I've driven \(gameModel.state.totalNailsHammered) nails and earned \(gameModel.state.builderBucks) Builder Bucks in Hammer + Nail!"
+        let activity = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+        if let pop = activity.popoverPresentationController {
+            pop.sourceView = menuButton
+        }
+        present(activity, animated: true)
+    }
+
+    func announceJobCompletions(_ jobs: [JobDefinition], bucks: Int) {
+        guard !jobs.isEmpty else { return }
+        let names = jobs.map(\.name).joined(separator: ", ")
+        let message = jobs.count == 1
+            ? "Finished \(names)!\n+\(bucks) Builder Bucks"
+            : "Finished \(jobs.count) jobs (\(names))!\n+\(bucks) Builder Bucks"
+        // Avoid stacking alerts during long-press spam.
+        if presentedViewController == nil {
+            showSimpleAlert(title: "Job Complete", message: message)
+        }
+        persistGame()
+    }
+
+    func showOfflineSummary(_ summary: OfflineProgressSummary) {
+        let away = ConstructionTheme.formatDuration(summary.secondsAway)
+        let capped = ConstructionTheme.formatDuration(summary.cappedSeconds)
+        var message = "You were away \(away).\nHelpers worked for \(capped).\n\n+\(summary.nailsEarned) nails"
+        if summary.builderBucksEarned > 0 {
+            message += "\n+\(summary.builderBucksEarned) Builder Bucks"
+        }
+        if summary.jobsCompleted > 0 {
+            message += "\n\(summary.jobsCompleted) job(s) finished"
+        }
+        showSimpleAlert(title: "While You Were Away", message: message)
+    }
+
     deinit {
         stopAutoHammering()
-        // --- NEW: Remove Observer ---
+        idleTimer?.invalidate()
         NotificationCenter.default.removeObserver(self)
         print("GameViewController deinitialized")
     }
 
-    // --- REMOVED: Old Customization Functions ---
-    // @objc func showCustomizationScreen() { ... } // Replaced by presentCustomizationScreen
-    // func createPartButton(title: String) -> UIButton { ... } // No longer needed
-    // @objc func selectHammerHead() { ... } // No longer needed
-    // @objc func selectHandle() { ... } // No longer needed
-    // func setupPreview() { ... } // Replaced by logic within presentCustomizationScreen
-    // @objc func previousColor() { ... } // Handled by collection view delegate
-    // @objc func nextColor() { ... } // Handled by collection view delegate
-    // @objc func saveCustomization() { ... } // Replaced by saveCustomizationAndClose
+}
 
-} // End of GameViewController
+extension GameViewController: YardViewControllerDelegate {
+    func yardDidChangeGameState() {
+        refreshHUD()
+        persistGame()
+    }
+}
