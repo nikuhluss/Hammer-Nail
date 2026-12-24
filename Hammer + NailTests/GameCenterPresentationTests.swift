@@ -87,4 +87,41 @@ struct GameCenterPresentationTests {
             )
         )
     }
+
+    @Test func signedOutSettingsTapShowsGuidanceImmediately() {
+        #expect(
+            GameCenterPresentation.signedOutSignInAction(isAuthenticated: false)
+                == .showGuidanceAndRetryAuth
+        )
+        #expect(GameCenterPresentation.signedOutSignInAction(isAuthenticated: true) == nil)
+    }
+
+    @Test func userSignInPresentsAuthVCWhenGameKitProvidesOne() {
+        #expect(
+            GameCenterPresentation.userSignInOutcome(
+                providedAuthViewController: true,
+                isAuthenticated: false
+            ) == .presentAuthViewController
+        )
+    }
+
+    @Test func userSignInOpensLeaderboardWhenAlreadyAuthenticated() {
+        #expect(
+            GameCenterPresentation.userSignInOutcome(
+                providedAuthViewController: false,
+                isAuthenticated: true
+            ) == .presentLeaderboard
+        )
+    }
+
+    @Test func userSignInDoesNotStackAlertWhenGuidanceAlreadyShown() {
+        // Settings already presented guidance synchronously; GameKit's no-op callback
+        // must not present another alert.
+        #expect(
+            GameCenterPresentation.userSignInOutcome(
+                providedAuthViewController: false,
+                isAuthenticated: false
+            ) == .relyOnExistingGuidance
+        )
+    }
 }
