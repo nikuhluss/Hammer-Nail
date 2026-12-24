@@ -74,6 +74,11 @@ final class PrivacyPolicyViewController: UIViewController {
 
 final class SettingsViewController: UIViewController {
     var storeManager: StoreManager?
+    var gameCenter: GameCenterManager = .shared
+
+    private let gameCenterButton = UIButton(type: .system)
+    private let gameCenterDetailLabel = UILabel()
+    private var authObserver: NSObjectProtocol?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -92,8 +97,29 @@ final class SettingsViewController: UIViewController {
         stack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(stack)
 
-        stack.addArrangedSubview(makeButton(title: "Privacy Policy", action: #selector(openPrivacy)))
-        stack.addArrangedSubview(makeButton(title: "Restore Purchases", action: #selector(restorePurchases)))
+        let gameCenterHeader = UILabel()
+        gameCenterHeader.text = "Game Center"
+        gameCenterHeader.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
+        gameCenterHeader.textColor = ConstructionTheme.darkWood
+        stack.addArrangedSubview(gameCenterHeader)
+        stack.setCustomSpacing(8, after: gameCenterHeader)
+
+        stylePrimaryButton(gameCenterButton)
+        gameCenterButton.titleLabel?.numberOfLines = 2
+        gameCenterButton.titleLabel?.textAlignment = .center
+        gameCenterButton.addTarget(self, action: #selector(gameCenterTapped), for: .touchUpInside)
+        gameCenterButton.accessibilityIdentifier = "settings.gameCenter"
+        stack.addArrangedSubview(gameCenterButton)
+        stack.setCustomSpacing(8, after: gameCenterButton)
+
+        gameCenterDetailLabel.font = UIFont.systemFont(ofSize: 14)
+        gameCenterDetailLabel.textColor = ConstructionTheme.steel
+        gameCenterDetailLabel.numberOfLines = 0
+        stack.addArrangedSubview(gameCenterDetailLabel)
+        stack.setCustomSpacing(24, after: gameCenterDetailLabel)
+
+        stack.addArrangedSubview(makeSecondaryButton(title: "Privacy Policy", action: #selector(openPrivacy)))
+        stack.addArrangedSubview(makeTertiaryButton(title: "Restore Purchases", action: #selector(restorePurchases)))
 
         let note = UILabel()
         note.text = "Need help? Use the Support link on the App Store page for Hammer + Nail."
@@ -107,18 +133,72 @@ final class SettingsViewController: UIViewController {
             stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
             stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24)
         ])
+
+        refreshGameCenterUI()
+        authObserver = NotificationCenter.default.addObserver(
+            forName: .gameCenterAuthStatusDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.refreshGameCenterUI()
+        }
     }
 
-    private func makeButton(title: String, action: Selector) -> UIButton {
-        let button = UIButton(type: .system)
-        button.setTitle(title, for: .normal)
-        button.titleLabel?.font = UIFont.systemFont(ofSize: 18, weight: .semibold)
+    deinit {
+        if let authObserver {
+            NotificationCenter.default.removeObserver(authObserver)
+        }
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        gameCenter.refreshStatus()
+        refreshGameCenterUI()
+    }
+
+    private func refreshGameCenterUI() {
+        let status = gameCenter.status
+        gameCenterButton.setTitle(status.settingsActionTitle, for: .normal)
+        gameCenterDetailLabel.text = status.settingsStatusDetail
+    }
+
+    private func stylePrimaryButton(_ button: UIButton) {
+        button.titleLabel?.font = UIFont.systemFont(ofSize: 18, weight: .bold)
         button.setTitleColor(.white, for: .normal)
         button.backgroundColor = ConstructionTheme.safetyOrange
+        button.layer.cornerRadius = 12
+        button.heightAnchor.constraint(equalToConstant: 56).isActive = true
+    }
+
+    private func makeSecondaryButton(title: String, action: Selector) -> UIButton {
+        let button = UIButton(type: .system)
+        button.setTitle(title, for: .normal)
+        button.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
+        button.setTitleColor(.white, for: .normal)
+        button.backgroundColor = ConstructionTheme.blueprint
         button.layer.cornerRadius = 10
         button.heightAnchor.constraint(equalToConstant: 50).isActive = true
         button.addTarget(self, action: action, for: .touchUpInside)
         return button
+    }
+
+    private func makeTertiaryButton(title: String, action: Selector) -> UIButton {
+        let button = UIButton(type: .system)
+        button.setTitle(title, for: .normal)
+        button.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        button.setTitleColor(ConstructionTheme.darkWood, for: .normal)
+        button.backgroundColor = UIColor.white.withAlphaComponent(0.55)
+        button.layer.cornerRadius = 10
+        button.layer.borderWidth = 1
+        button.layer.borderColor = ConstructionTheme.steel.withAlphaComponent(0.35).cgColor
+        button.heightAnchor.constraint(equalToConstant: 46).isActive = true
+        button.addTarget(self, action: action, for: .touchUpInside)
+        button.accessibilityIdentifier = "settings.restorePurchases"
+        return button
+    }
+
+    @objc private func gameCenterTapped() {
+        gameCenter.signIn(from: self)
     }
 
     @objc private func openPrivacy() {

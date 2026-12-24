@@ -1,6 +1,5 @@
 import UIKit
 import SceneKit
-import GameKit
 
 // MARK: - Simple Color Cell for CollectionView
 class ColorCell: UICollectionViewCell {
@@ -33,16 +32,10 @@ class ColorCell: UICollectionViewCell {
     }
 }
 
-class GameViewController: UIViewController, UICollectionViewDataSource, UICollectionViewDelegate, UICollectionViewDelegateFlowLayout, GKGameCenterControllerDelegate  {
+class GameViewController: UIViewController, UICollectionViewDataSource, UICollectionViewDelegate, UICollectionViewDelegateFlowLayout {
     
-    var isGameCenterEnabled: Bool = false
-    var localPlayer = GKLocalPlayer.local
-    let leaderboardID = "com.app.Hammer---Nail.highscores"
-    
-    
-    func gameCenterViewControllerDidFinish(_ gameCenterViewController: GKGameCenterViewController) {
-        gameCenterViewController.dismiss(animated: true, completion: nil)
-    }
+    let gameCenter = GameCenterManager.shared
+    var isGameCenterEnabled: Bool { gameCenter.isEnabled }
     
     @objc func menuOptionSelected(_ sender: UIButton) {
         toggleMenu() // Close the menu first
@@ -199,7 +192,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         }
 
         if isGameCenterEnabled {
-            submitScore(gameModel.state.totalNailsHammered)
+            gameCenter.submitScore(gameModel.state.totalNailsHammered)
         }
     }
     
@@ -208,58 +201,17 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         hammerAction()
     }
 
-    
     func authenticateLocalPlayer() {
-        localPlayer.authenticateHandler = { [weak self] viewController, error in
-            guard let self = self else { return }
-
-            if let vc = viewController {
-                // Present the Game Center login view controller
-                self.present(vc, animated: true, completion: nil)
-                return
-            }
-
-            if let err = error {
-                self.isGameCenterEnabled = false
-                print("Game Center Authentication Error: \(err.localizedDescription)")
-                // Optionally show an alert or disable GC features
-                return
-            }
-
-            // Player is authenticated
-            self.isGameCenterEnabled = true
-            print("Game Center Enabled: \(self.isGameCenterEnabled)")
-            print("Player authenticated: \(self.localPlayer.isAuthenticated), Alias: \(self.localPlayer.alias)")
-
-            // Optional: Load initial leaderboard score or other GC data here
-        }
+        gameCenter.configure(hostViewController: self)
+        gameCenter.authenticate(from: self)
     }
     
     func submitScore(_ score: Int) {
-        guard isGameCenterEnabled else {
-            print("Cannot submit score: Game Center not enabled.")
-            return
-        }
-        GKLeaderboard.submitScore(score, context: 0, player: localPlayer, leaderboardIDs: [leaderboardID]) { error in
-            if let err = error {
-                print("Error submitting score: \(err.localizedDescription)")
-            } else {
-                 print("Score \(score) submitted successfully to leaderboard \(self.leaderboardID).")
-            }
-        }
+        gameCenter.submitScore(score)
     }
     
     func showLeaderboard() {
-        guard isGameCenterEnabled else {
-            print("Cannot show leaderboard: Game Center not enabled.")
-            // Optionally show an alert asking the user to sign in via the Game Center app
-            showSimpleAlert(title: "Game Center Unavailable", message: "Please sign in to Game Center via the Settings app to view leaderboards.")
-            return
-        }
-
-        let gcVC = GKGameCenterViewController(leaderboardID: leaderboardID, playerScope: .global, timeScope: .allTime)
-        gcVC.gameCenterDelegate = self // Set the delegate
-        present(gcVC, animated: true, completion: nil)
+        gameCenter.showLeaderboard(from: self)
     }
 
 
@@ -860,7 +812,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
                 self.overlayView.alpha = 1
                 self.menuView.transform = .identity
                 self.menuView.alpha = 1
-                self.menuButton.transform = CGAffineTransform(rotationAngle: .pi / 4) // Example rotation
+                self.menuButton.transform = CGAffineTransform(rotationAngle: .pi / 2) // 90° when open
             })
         } else {
             UIView.animate(withDuration: 0.25, animations: {
@@ -1377,13 +1329,16 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
                 announceJobCompletions(result.jobsCompleted, bucks: result.builderBucksEarned)
             }
             if isGameCenterEnabled {
-                submitScore(gameModel.state.totalNailsHammered)
+                gameCenter.submitScore(gameModel.state.totalNailsHammered)
             }
         }
     }
 
     @objc func appDidEnterBackground() {
         persistGame()
+        if isGameCenterEnabled {
+            gameCenter.submitScore(gameModel.state.totalNailsHammered, force: true)
+        }
         idleTimer?.invalidate()
         idleTimer = nil
     }
@@ -1405,6 +1360,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     @objc func openSettings() {
         let settings = SettingsViewController()
         settings.storeManager = storeManager
+        settings.gameCenter = gameCenter
         let nav = UINavigationController(rootViewController: settings)
         nav.modalPresentationStyle = .pageSheet
         present(nav, animated: true)

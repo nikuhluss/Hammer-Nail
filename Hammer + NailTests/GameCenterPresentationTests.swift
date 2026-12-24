@@ -1,0 +1,90 @@
+import Foundation
+import Testing
+@testable import Hammer___Nail
+
+struct GameCenterPresentationTests {
+
+    @Test func leaderboardIDMatchesAppStoreCapability() {
+        #expect(GameCenterPresentation.leaderboardID == "com.app.Hammer---Nail.highscores")
+    }
+
+    @Test func authenticatedStatusUsesDisplayName() {
+        let status = GameCenterPresentation.authStatus(
+            isAuthenticated: true,
+            displayName: "BuilderNick",
+            lastErrorDescription: "stale error should be ignored"
+        )
+        #expect(status == .authenticated(displayName: "BuilderNick"))
+        #expect(status.isReady)
+        #expect(status.settingsActionTitle == "Signed in as BuilderNick")
+        #expect(status.settingsStatusDetail.contains("total nails hammered"))
+    }
+
+    @Test func authenticatedFallsBackWhenDisplayNameBlank() {
+        let status = GameCenterPresentation.authStatus(
+            isAuthenticated: true,
+            displayName: "   ",
+            lastErrorDescription: nil
+        )
+        #expect(status == .authenticated(displayName: "Game Center Player"))
+    }
+
+    @Test func signedOutWithoutErrorShowsSignInPrompt() {
+        let status = GameCenterPresentation.authStatus(
+            isAuthenticated: false,
+            displayName: "",
+            lastErrorDescription: nil
+        )
+        #expect(status == .notAuthenticated)
+        #expect(!status.isReady)
+        #expect(status.settingsActionTitle == "Sign in to Game Center")
+        #expect(status.settingsStatusDetail.contains("Sign in"))
+    }
+
+    @Test func signedOutWithErrorShowsUnavailableCopy() {
+        let status = GameCenterPresentation.authStatus(
+            isAuthenticated: false,
+            displayName: "",
+            lastErrorDescription: "Sign-in was cancelled. You can try again anytime from Settings."
+        )
+        #expect(status == .unavailable(message: "Sign-in was cancelled. You can try again anytime from Settings."))
+        #expect(status.settingsActionTitle == "Sign in to Game Center")
+        #expect(status.settingsStatusDetail.contains("cancelled"))
+    }
+
+    @Test func scoreSubmitThrottlingRespectsIntervalUnlessForced() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        #expect(
+            GameCenterPresentation.shouldSubmitScore(
+                now: start,
+                lastSubmitDate: nil,
+                force: false
+            )
+        )
+
+        let soon = start.addingTimeInterval(2)
+        #expect(
+            !GameCenterPresentation.shouldSubmitScore(
+                now: soon,
+                lastSubmitDate: start,
+                force: false
+            )
+        )
+        #expect(
+            GameCenterPresentation.shouldSubmitScore(
+                now: soon,
+                lastSubmitDate: start,
+                force: true
+            )
+        )
+
+        let later = start.addingTimeInterval(GameCenterPresentation.minimumScoreSubmitInterval)
+        #expect(
+            GameCenterPresentation.shouldSubmitScore(
+                now: later,
+                lastSubmitDate: start,
+                force: false
+            )
+        )
+    }
+}
