@@ -307,7 +307,8 @@ class StoreManager: ObservableObject {
         let productID = transaction.productID
 
         if ProductIDs.consumableIDs.contains(productID) {
-            let bucks = GameCatalog.crateBuilderBucks[productID] ?? 0
+            // Same grant map that drives Shop row copy (`ShopProductCopy.builderBucksGrant`).
+            let bucks = ShopProductCopy.builderBucksGrant(forProductID: productID) ?? 0
             let txID = String(transaction.id)
             onConsumablePurchase?(productID, bucks, txID)
             NotificationCenter.default.post(

@@ -16,9 +16,38 @@ struct ShopTypographyTests {
     @Test func buyButtonTitlesCoverOwnedAndProcessingStates() {
         #expect(ShopRowCopy.buyButtonTitle(isPurchased: false, isConsumable: true, processing: false) == "Buy")
         #expect(ShopRowCopy.buyButtonTitle(isPurchased: true, isConsumable: true, processing: false) == "Buy")
-        #expect(ShopRowCopy.buyButtonTitle(isPurchased: true, isConsumable: false, processing: false) == "Owned")
+        #expect(ShopRowCopy.buyButtonTitle(isPurchased: true, isConsumable: false, processing: false) == "✓ Owned")
         #expect(ShopRowCopy.buyButtonTitle(isPurchased: false, isConsumable: false, processing: true) == "…")
-        #expect(ShopRowCopy.ownedBadgeTitle() == "Owned")
+        #expect(ShopRowCopy.ownedBadgeTitle() == "✓ Owned")
+        #expect(ShopRowCopy.ownedBadgeTitle().contains("Owned"))
+        #expect(ShopRowCopy.ownedBadgeTitle().contains("✓"))
+    }
+
+    @Test func ownedBadgeIsHighContrastAndDistinctFromBuy() {
+        let ownedFG = ShopRowCopy.ownedBadgeForegroundColor()
+        let ownedBG = ShopRowCopy.ownedBadgeBackgroundColor()
+        let buyFG = ShopRowCopy.buyButtonForegroundColor()
+        let buyBG = ShopRowCopy.buyButtonBackgroundColor()
+
+        let ownedContrast = ShopRowCopy.contrastRatio(foreground: ownedFG, background: ownedBG)
+        let buyContrast = ShopRowCopy.contrastRatio(foreground: buyFG, background: buyBG)
+
+        // Owned badge must clear WCAG AAA (7:1) — never washed-out gray-on-gray.
+        #expect(ownedContrast >= 7.0)
+        // Buy uses bold large-style control text; require large-text AA (3:1) on safety orange.
+        #expect(buyContrast >= 3.0)
+
+        // Owned must not reuse the washed-out gray treatment or the Buy orange pill.
+        #expect(ownedBG != buyBG)
+        #expect(ownedBG != UIColor.systemGray)
+        #expect(ownedBG != UIColor.systemGray2)
+        #expect(ownedBG != UIColor.systemGray3)
+
+        #expect(ShopRowCopy.purchaseControlStyle(isPurchased: true, isConsumable: false, processing: false) == .owned)
+        #expect(ShopRowCopy.showsPrice(for: .owned) == false)
+        #expect(ShopRowCopy.showsPrice(for: .buy) == true)
+        #expect(ShopRowCopy.backgroundColor(for: .owned) == ownedBG)
+        #expect(ShopRowCopy.foregroundColor(for: .owned) == ownedFG)
     }
 
     @Test func shopThemeKeepsOpaqueCardsAndDarkInk() {

@@ -148,7 +148,7 @@
       "internalID" : "A1B2C3D4",
       "localizations" : [
         {
-          "description" : "Doubles nails from taps and helpers. Raises offline progress cap to 16 hours.",
+          "description" : "2× nails from taps/helpers. Offline cap 16 hr.",
           "displayName" : "Pro Hammer",
           "locale" : "en_US"
         }
@@ -163,7 +163,7 @@
       "internalID" : "B2C3D4E5",
       "localizations" : [
         {
-          "description" : "A small crate of Builder Bucks for the jobsite wallet.",
+          "description" : "Adds +500 Builder Bucks to your wallet.",
           "displayName" : "Small Supply Crate",
           "locale" : "en_US"
         }
@@ -178,7 +178,7 @@
       "internalID" : "C3D4E5F6",
       "localizations" : [
         {
-          "description" : "A solid haul of Builder Bucks for upgrades and helpers.",
+          "description" : "Adds +1,500 Builder Bucks to your wallet.",
           "displayName" : "Medium Supply Crate",
           "locale" : "en_US"
         }
@@ -193,7 +193,7 @@
       "internalID" : "D4E5F6A7",
       "localizations" : [
         {
-          "description" : "A large crate packed with Builder Bucks.",
+          "description" : "Adds +4,000 Builder Bucks to your wallet.",
           "displayName" : "Large Supply Crate",
           "locale" : "en_US"
         }
@@ -208,7 +208,7 @@
       "internalID" : "E5F6A7B8",
       "localizations" : [
         {
-          "description" : "The biggest Builder Bucks drop for serious contractors.",
+          "description" : "Adds +10,000 Builder Bucks to your wallet.",
           "displayName" : "Mega Supply Crate",
           "locale" : "en_US"
         }

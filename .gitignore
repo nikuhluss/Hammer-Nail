@@ -63,3 +63,6 @@ fastlane/test_output
 
 StoreKitTestCertificate.cer
 
+
+__pycache__/
+*.pyc

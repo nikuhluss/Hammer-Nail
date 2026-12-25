@@ -81,9 +81,15 @@ class LoadProductsTests(unittest.TestCase):
             self.assertTrue(product.api_name)
             self.assertTrue(product.api_description)
 
-        # StoreKit Pro description is longer than Apple's IAP description limit.
-        self.assertGreater(len(products["pro1"].description), sync.DESCRIPTION_MAX)
-        self.assertEqual(len(products["pro1"].api_description), sync.DESCRIPTION_MAX)
+        # Numeric Shop / ASC copy — exact grant amounts and Pro bonuses (≤ Apple's 55-char limit).
+        self.assertIn("+500", products["bb1"].description)
+        self.assertIn("+1,500", products["bb2"].description)
+        self.assertIn("+4,000", products["bb3"].description)
+        self.assertIn("+10,000", products["bb4"].description)
+        self.assertIn("2×", products["pro1"].description)
+        self.assertIn("16 hr", products["pro1"].description)
+        self.assertLessEqual(len(products["pro1"].description), sync.DESCRIPTION_MAX)
+        self.assertEqual(products["pro1"].api_description, products["pro1"].description)
 
 
 class PemAndJwtTests(unittest.TestCase):

@@ -58,6 +58,15 @@ for id in "${REQUIRED_IDS[@]}"; do
 done
 ok "StoreKit configuration contains all ${#REQUIRED_IDS[@]} product IDs"
 
+# Crate / Pro descriptions must include exact numeric grants (not rough-size wording).
+grep -q 'Adds +500 Builder Bucks' "$STOREKIT" || fail "bb1 StoreKit description missing +500"
+grep -q 'Adds +1,500 Builder Bucks' "$STOREKIT" || fail "bb2 StoreKit description missing +1,500"
+grep -q 'Adds +4,000 Builder Bucks' "$STOREKIT" || fail "bb3 StoreKit description missing +4,000"
+grep -q 'Adds +10,000 Builder Bucks' "$STOREKIT" || fail "bb4 StoreKit description missing +10,000"
+grep -q '2× nails' "$STOREKIT" || fail "pro1 StoreKit description missing 2×"
+grep -q 'Offline cap 16 hr' "$STOREKIT" || fail "pro1 StoreKit description missing 16 hr"
+ok "StoreKit numeric Shop descriptions include exact crate/Pro amounts"
+
 # Source of truth in ProductIDs enum
 for id in "${REQUIRED_IDS[@]}"; do
   grep -q "\"$id\"" "Hammer + Nail/StoreManager.swift" || fail "ProductIDs missing $id"

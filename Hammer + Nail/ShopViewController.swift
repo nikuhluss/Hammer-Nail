@@ -19,6 +19,7 @@ final class ProductCell: UITableViewCell {
     private let textStack = UIStackView()
     private let actionStack = UIStackView()
     private let mainStack = UIStackView()
+    private var controlStyle: ShopRowCopy.PurchaseControlStyle = .buy
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -33,9 +34,12 @@ final class ProductCell: UITableViewCell {
     override func prepareForReuse() {
         super.prepareForReuse()
         purchaseAction = nil
+        controlStyle = .buy
         nameLabel.textColor = ConstructionTheme.ink
         descriptionLabel.textColor = ConstructionTheme.inkSecondary
         priceLabel.textColor = ConstructionTheme.ink
+        priceLabel.isHidden = false
+        priceLabel.alpha = 1
         refreshFonts()
     }
 
@@ -62,7 +66,7 @@ final class ProductCell: UITableViewCell {
 
         buyButton.setContentHuggingPriority(.required, for: .horizontal)
         buyButton.setContentCompressionResistancePriority(.required, for: .horizontal)
-        applyBuyConfiguration(title: "Buy", enabled: true, processing: false)
+        applyControlStyle(.buy)
 
         textStack.axis = .vertical
         textStack.spacing = 6
@@ -100,11 +104,7 @@ final class ProductCell: UITableViewCell {
         nameLabel.font = ConstructionTheme.yardTitleFont()
         descriptionLabel.font = ConstructionTheme.yardBodyFont()
         priceLabel.font = ConstructionTheme.shopPriceFont()
-        if let currentTitle = buyButton.configuration?.title {
-            let enabled = buyButton.isEnabled
-            let processing = buyButton.alpha < 1
-            applyBuyConfiguration(title: currentTitle, enabled: enabled, processing: processing)
-        }
+        applyControlStyle(controlStyle)
     }
 
     @objc private func buyButtonTapped() {
@@ -113,41 +113,69 @@ final class ProductCell: UITableViewCell {
 
     func configure(product: Product, isPurchased: Bool, isConsumable: Bool, purchaseHandler: @escaping () -> Void) {
         nameLabel.text = product.displayName
-        descriptionLabel.text = product.description
+        // Prefer in-app numeric copy over vague StoreKit / App Store Connect descriptions.
+        descriptionLabel.text = ShopProductCopy.shopDescription(
+            forProductID: product.id,
+            storeKitFallback: product.description
+        )
         priceLabel.text = product.displayPrice
         priceLabel.accessibilityLabel = "Price \(product.displayPrice)"
         purchaseAction = purchaseHandler
-        refreshFonts()
 
-        if isPurchased && !isConsumable {
-            applyBuyConfiguration(title: ShopRowCopy.ownedBadgeTitle(), enabled: false, processing: false)
-            priceLabel.textColor = ConstructionTheme.inkSecondary
-        } else {
-            applyBuyConfiguration(title: "Buy", enabled: true, processing: false)
-            priceLabel.textColor = ConstructionTheme.ink
-        }
+        let style = ShopRowCopy.purchaseControlStyle(
+            isPurchased: isPurchased,
+            isConsumable: isConsumable,
+            processing: false
+        )
+        applyControlStyle(style)
+        refreshFonts()
     }
 
     func showProcessing() {
-        applyBuyConfiguration(title: "…", enabled: false, processing: true)
+        applyControlStyle(.processing)
     }
 
-    private func applyBuyConfiguration(title: String, enabled: Bool, processing: Bool) {
+    private func applyControlStyle(_ style: ShopRowCopy.PurchaseControlStyle) {
+        controlStyle = style
+
+        let title = ShopRowCopy.buyButtonTitle(
+            isPurchased: style == .owned,
+            isConsumable: false,
+            processing: style == .processing
+        )
+
         var config = UIButton.Configuration.filled()
         config.title = title
-        config.baseForegroundColor = .white
-        config.baseBackgroundColor = enabled ? ConstructionTheme.safetyOrange : .systemGray
+        config.baseForegroundColor = ShopRowCopy.foregroundColor(for: style)
+        config.baseBackgroundColor = ShopRowCopy.backgroundColor(for: style)
         config.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16)
-        config.cornerStyle = .medium
+        // Owned uses a slightly rounder pill so it reads as a status badge, not a tappable Buy.
+        config.cornerStyle = style == .owned ? .capsule : .medium
         config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
             var outgoing = incoming
             outgoing.font = ConstructionTheme.yardBuyFont()
             return outgoing
         }
         buyButton.configuration = config
-        buyButton.isEnabled = enabled
-        buyButton.alpha = processing ? 0.55 : 1.0
-        buyButton.accessibilityLabel = enabled ? "Buy \(nameLabel.text ?? "item")" : title
+        // Keep `isEnabled == true` for Owned so UIButton.Configuration does not grey-wash
+        // the high-contrast badge; block taps with userInteractionEnabled instead.
+        buyButton.isEnabled = true
+        buyButton.isUserInteractionEnabled = style == .buy
+        buyButton.alpha = style == .processing ? 0.55 : 1.0
+        buyButton.accessibilityTraits = style == .owned ? [.staticText] : [.button]
+        buyButton.accessibilityLabel = {
+            switch style {
+            case .buy: return "Buy \(nameLabel.text ?? "item")"
+            case .owned: return "Owned"
+            case .processing: return "Purchase in progress"
+            }
+        }()
+
+        // Hide price when owned so the high-contrast ✓ Owned badge is the glanceable status.
+        let showPrice = ShopRowCopy.showsPrice(for: style)
+        priceLabel.isHidden = !showPrice
+        priceLabel.alpha = showPrice ? 1 : 0
+        priceLabel.textColor = ConstructionTheme.ink
     }
 }
 
@@ -404,7 +432,10 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
     @objc private func handleConsumableCredited(_ notification: Notification) {
         purchaseInProgressID = nil
         if let bucks = notification.userInfo?[StoreUserInfoKey.builderBucks] as? Int, bucks > 0 {
-            showErrorAlert(title: "Supply Crate Opened", message: "+\(bucks) Builder Bucks added to your wallet.")
+            showErrorAlert(
+                title: "Supply Crate Opened",
+                message: ShopProductCopy.crateCreditedAlertMessage(bucks: bucks)
+            )
         }
         applyCatalogState(storeManager.catalogLoadState)
     }
@@ -478,8 +509,7 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
         guard let section = Section.at(section) else { return nil }
         switch section {
         case .pro:
-            return proProducts.isEmpty ? nil
-                : "Pro Hammer doubles nails from taps and helpers, and raises the offline cap to 16 hours."
+            return proProducts.isEmpty ? nil : ShopProductCopy.proHammerSectionFooter()
         case .crates:
             return crateProducts.isEmpty ? nil
                 : "Consumable crates credit Builder Bucks immediately. Restore Purchases does not re-grant crates."
