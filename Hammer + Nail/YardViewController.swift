@@ -156,6 +156,9 @@ final class YardViewController: UIViewController {
             target: self,
             action: #selector(closeTapped)
         )
+        if let nav = navigationController {
+            ConstructionTheme.applyReadableNavigationBar(to: nav)
+        }
 
         bucksLabel.font = ConstructionTheme.yardHeaderFont()
         bucksLabel.textColor = ConstructionTheme.ink

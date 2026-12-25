@@ -50,6 +50,9 @@ final class PrivacyPolicyViewController: UIViewController {
             target: self,
             action: #selector(closeTapped)
         )
+        if let nav = navigationController {
+            ConstructionTheme.applyReadableNavigationBar(to: nav)
+        }
 
         textView.text = AppLegal.privacyPolicy
         textView.font = UIFont.systemFont(ofSize: 16)
@@ -90,6 +93,9 @@ final class SettingsViewController: UIViewController {
             target: self,
             action: #selector(closeTapped)
         )
+        if let nav = navigationController {
+            ConstructionTheme.applyReadableNavigationBar(to: nav)
+        }
 
         let stack = UIStackView()
         stack.axis = .vertical

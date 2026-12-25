@@ -39,4 +39,11 @@ struct YardTypographyTests {
         #expect(inkR + inkG + inkB < 0.5)
         #expect(cardR + cardG + cardB > 2.5)
     }
+
+    @Test func yardFontsAreDynamicTypeAware() {
+        #expect(ConstructionTheme.yardTitleFont().pointSize > 0)
+        #expect(ConstructionTheme.yardBodyFont().pointSize > 0)
+        #expect(ConstructionTheme.yardHeaderFont().pointSize >= ConstructionTheme.yardBodyFont().pointSize)
+        #expect(ConstructionTheme.shopPriceFont().pointSize > 0)
+    }
 }

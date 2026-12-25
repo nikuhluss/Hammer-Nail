@@ -48,12 +48,60 @@ enum ConstructionTheme {
         preferredFont(textStyle: .subheadline, weight: .bold)
     }
 
+    /// Bold modal / overlay titles (Menu, Customize) — stays dark on light panels in Dark Mode.
+    static func menuTitleFont() -> UIFont {
+        preferredFont(textStyle: .title2, weight: .bold)
+    }
+
+    static func menuOptionFont() -> UIFont {
+        preferredFont(textStyle: .body, weight: .semibold)
+    }
+
+    static func navigationTitleFont() -> UIFont {
+        preferredFont(textStyle: .headline, weight: .bold)
+    }
+
+    static func shopPriceFont() -> UIFont {
+        preferredFont(textStyle: .headline, weight: .bold)
+    }
+
     private static func preferredFont(textStyle: UIFont.TextStyle, weight: UIFont.Weight) -> UIFont {
         let base = UIFont.preferredFont(forTextStyle: textStyle)
         let descriptor = base.fontDescriptor.addingAttributes([
             .traits: [UIFontDescriptor.TraitKey.weight: weight]
         ])
         return UIFont(descriptor: descriptor, size: base.pointSize)
+    }
+
+    /// Opaque high-contrast bar chrome shared by Shop / Yard / Settings modals.
+    static func makeReadableNavigationBarAppearance() -> UINavigationBarAppearance {
+        let appearance = UINavigationBarAppearance()
+        appearance.configureWithOpaqueBackground()
+        appearance.backgroundColor = cardFill
+        appearance.backgroundEffect = nil
+        appearance.shadowColor = UIColor(white: 0.75, alpha: 1)
+        let titleAttributes: [NSAttributedString.Key: Any] = [
+            .foregroundColor: ink,
+            .font: navigationTitleFont()
+        ]
+        appearance.titleTextAttributes = titleAttributes
+        appearance.largeTitleTextAttributes = titleAttributes
+        return appearance
+    }
+
+    /// Applies opaque high-contrast navigation bar styling for modal sheets.
+    static func applyReadableNavigationBar(to navigationController: UINavigationController) {
+        let appearance = makeReadableNavigationBarAppearance()
+        let bar = navigationController.navigationBar
+        bar.standardAppearance = appearance
+        bar.scrollEdgeAppearance = appearance
+        bar.compactAppearance = appearance
+        if #available(iOS 15.0, *) {
+            bar.compactScrollEdgeAppearance = appearance
+        }
+        bar.tintColor = blueprint
+        bar.isTranslucent = false
+        bar.prefersLargeTitles = false
     }
 
     static func formatBucks(_ value: Int) -> String {
@@ -141,4 +189,25 @@ enum YardRowCopy {
     static func buyButtonTitle(cost: Int) -> String {
         "\(ConstructionTheme.formatBucks(cost)) BB"
     }
+}
+
+/// Pure Shop row / section copy — unit-tested without StoreKit Product cells.
+enum ShopRowCopy {
+    static func sectionHeader(for section: Int, hasProducts: Bool) -> String? {
+        guard hasProducts else { return nil }
+        switch section {
+        case 0: return "PRO TOOLS"
+        case 1: return "SUPPLY CRATES (BUILDER BUCKS)"
+        case 2: return "HAMMER COLOR PACKS"
+        default: return nil
+        }
+    }
+
+    static func buyButtonTitle(isPurchased: Bool, isConsumable: Bool, processing: Bool) -> String {
+        if processing { return "…" }
+        if isPurchased && !isConsumable { return "Owned" }
+        return "Buy"
+    }
+
+    static func ownedBadgeTitle() -> String { "Owned" }
 }
