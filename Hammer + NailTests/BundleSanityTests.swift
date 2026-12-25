@@ -53,7 +53,7 @@ struct BundleSanityTests {
     }
 
     @Test func gameCenterLeaderboardIDIsStable() {
-        #expect(GameCenterPresentation.leaderboardID == "com.app.Hammer---Nail.highscores")
+        #expect(GameCenterPresentation.leaderboardID == "com.app.Hammer_Nail.highscores")
     }
 
     @Test func currencyCopyUsesBuilderBucksNeverRetiredName() throws {

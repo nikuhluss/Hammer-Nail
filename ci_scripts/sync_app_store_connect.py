@@ -27,7 +27,7 @@ import requests
 
 API_BASE = "https://api.appstoreconnect.apple.com"
 BUNDLE_ID = "com.app.Hammer---Nail"
-LEADERBOARD_VENDOR_ID = "com.app.Hammer---Nail.highscores"
+LEADERBOARD_VENDOR_ID = "com.app.Hammer_Nail.highscores"
 LEADERBOARD_REFERENCE_NAME = "Lifetime Nails Hammered"
 LEADERBOARD_LOCALE_NAME = "Top Builders"
 LEADERBOARD_SUFFIX = " nails"
@@ -410,7 +410,6 @@ def build_leaderboard_payload(detail_id: str) -> dict[str, Any]:
                 "defaultFormatter": "INTEGER",
                 "submissionType": "BEST_SCORE",
                 "scoreSortType": "DESC",
-                "scoreRangeStart": "0",
             },
             "relationships": {
                 "gameCenterDetail": {

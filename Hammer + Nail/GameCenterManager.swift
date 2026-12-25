@@ -47,7 +47,7 @@ enum GameCenterAuthStatus: Equatable {
 
 /// Pure helpers for Settings copy, score throttling, and presentation routing — unit-tested without GameKit.
 enum GameCenterPresentation {
-    static let leaderboardID = "com.app.Hammer---Nail.highscores"
+    static let leaderboardID = "com.app.Hammer_Nail.highscores"
     static let minimumScoreSubmitInterval: TimeInterval = 5
 
     static func authStatus(

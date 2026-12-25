@@ -188,13 +188,16 @@ class IdempotentSyncTests(unittest.TestCase):
         )
 
         board = sync.build_leaderboard_payload("detail-1")
-        self.assertEqual(
-            board["data"]["attributes"]["vendorIdentifier"],
-            sync.LEADERBOARD_VENDOR_ID,
-        )
-        self.assertEqual(board["data"]["attributes"]["defaultFormatter"], "INTEGER")
-        self.assertEqual(board["data"]["attributes"]["submissionType"], "BEST_SCORE")
-        self.assertEqual(board["data"]["attributes"]["scoreSortType"], "DESC")
+        vendor_id = board["data"]["attributes"]["vendorIdentifier"]
+        self.assertEqual(vendor_id, sync.LEADERBOARD_VENDOR_ID)
+        self.assertEqual(vendor_id, "com.app.Hammer_Nail.highscores")
+        self.assertRegex(vendor_id, r"^[A-Za-z0-9_.]+$")
+        attrs = board["data"]["attributes"]
+        self.assertNotIn("scoreRangeStart", attrs)
+        self.assertNotIn("scoreRangeEnd", attrs)
+        self.assertEqual(attrs["defaultFormatter"], "INTEGER")
+        self.assertEqual(attrs["submissionType"], "BEST_SCORE")
+        self.assertEqual(attrs["scoreSortType"], "DESC")
 
     def test_skips_existing_iap_creates_missing_locale_and_price(self):
         product = self.by_id["ht1"]
@@ -338,11 +341,17 @@ class IdempotentSyncTests(unittest.TestCase):
             if method == "GET" and path.endswith("/gameCenterLeaderboards"):
                 return 200, {"data": []}
             if method == "POST" and path.endswith("/gameCenterLeaderboards"):
-                self.assertEqual(
-                    body["data"]["attributes"]["vendorIdentifier"],
-                    sync.LEADERBOARD_VENDOR_ID,
-                )
-                self.assertEqual(body["data"]["attributes"]["scoreSortType"], "DESC")
+                attrs = body["data"]["attributes"]
+                vendor_id = attrs["vendorIdentifier"]
+                self.assertEqual(vendor_id, sync.LEADERBOARD_VENDOR_ID)
+                self.assertEqual(vendor_id, "com.app.Hammer_Nail.highscores")
+                self.assertRegex(vendor_id, r"^[A-Za-z0-9_.]+$")
+                # scoreRangeStart requires scoreRangeEnd; omit both for unlimited scores
+                if "scoreRangeStart" in attrs:
+                    self.assertIn("scoreRangeEnd", attrs)
+                self.assertNotIn("scoreRangeStart", attrs)
+                self.assertNotIn("scoreRangeEnd", attrs)
+                self.assertEqual(attrs["scoreSortType"], "DESC")
                 return 201, {"data": {"id": "lb-new"}}
             if method == "GET" and path.endswith("/localizations"):
                 return 200, {"data": []}

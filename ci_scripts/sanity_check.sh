@@ -65,7 +65,7 @@ done
 ok "ProductIDs enum lists all catalog IDs"
 
 # Leaderboard ID stable
-grep -q 'com.app.Hammer---Nail.highscores' "Hammer + Nail/GameCenterManager.swift" \
+grep -q 'com.app.Hammer_Nail.highscores' "Hammer + Nail/GameCenterManager.swift" \
   || fail "Leaderboard ID missing/changed"
 ok "Game Center leaderboard ID present"
 

@@ -5,7 +5,7 @@ import Testing
 struct GameCenterPresentationTests {
 
     @Test func leaderboardIDMatchesAppStoreCapability() {
-        #expect(GameCenterPresentation.leaderboardID == "com.app.Hammer---Nail.highscores")
+        #expect(GameCenterPresentation.leaderboardID == "com.app.Hammer_Nail.highscores")
     }
 
     @Test func authenticatedStatusUsesDisplayName() {
