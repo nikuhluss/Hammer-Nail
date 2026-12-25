@@ -1,0 +1,74 @@
+name: Sync App Store Connect
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Preview creates/updates without writing to App Store Connect"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: sync-app-store-connect
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Create/verify IAPs + Game Center leaderboard
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install "PyJWT==2.10.1" "cryptography==44.0.2" "requests==2.32.3"
+
+      - name: Check App Store Connect secrets
+        id: secrets
+        run: |
+          set +e
+          MISSING=()
+          [[ -n "${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}" ]] || MISSING+=("APP_STORE_CONNECT_API_KEY_P8")
+          [[ -n "${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}" ]] || MISSING+=("APP_STORE_CONNECT_API_KEY_ID")
+          [[ -n "${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}" ]] || MISSING+=("APP_STORE_CONNECT_ISSUER_ID")
+
+          if [[ ${#MISSING[@]} -gt 0 ]]; then
+            {
+              echo "## Sync failed: missing secrets"
+              echo ""
+              echo "Add these GitHub Actions secrets under **Settings → Secrets and variables → Actions**, then re-run:"
+              echo ""
+              for s in "${MISSING[@]}"; do echo "- \`$s\`"; done
+              echo ""
+              echo "See \`docs/release-pipeline.md\` for how these secrets are created (same keys as the Release workflow)."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "Missing required secrets: ${MISSING[*]}"
+            exit 1
+          fi
+
+          echo "All required App Store Connect secrets are present."
+
+      - name: Sync IAPs and Game Center leaderboard
+        env:
+          APP_STORE_CONNECT_API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          EXTRA_ARGS=()
+          if [[ "${{ inputs.dry_run }}" == "true" ]]; then
+            EXTRA_ARGS+=(--dry-run)
+            echo "Running in dry-run mode (no POST/PATCH writes)."
+          else
+            echo "Running live sync against App Store Connect."
+          fi
+          python3 ci_scripts/sync_app_store_connect.py "${EXTRA_ARGS[@]}"
