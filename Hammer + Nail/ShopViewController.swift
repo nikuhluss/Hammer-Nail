@@ -26,11 +26,19 @@ class ProductCell: UITableViewCell {
     }
 
     private func setupCellUI() {
-        nameLabel.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
-        descriptionLabel.font = UIFont.systemFont(ofSize: 13)
-        descriptionLabel.textColor = .darkGray
+        nameLabel.font = UIFont.preferredFont(forTextStyle: .headline)
+        nameLabel.adjustsFontForContentSizeCategory = true
+        nameLabel.textColor = ConstructionTheme.ink
+        nameLabel.numberOfLines = 0
+
+        descriptionLabel.font = UIFont.preferredFont(forTextStyle: .subheadline)
+        descriptionLabel.adjustsFontForContentSizeCategory = true
+        descriptionLabel.textColor = ConstructionTheme.inkSecondary
         descriptionLabel.numberOfLines = 0
-        priceLabel.font = UIFont.systemFont(ofSize: 15, weight: .medium)
+
+        priceLabel.font = UIFont.preferredFont(forTextStyle: .body)
+        priceLabel.adjustsFontForContentSizeCategory = true
+        priceLabel.textColor = ConstructionTheme.ink
         priceLabel.textAlignment = .right
 
         buyButton.layer.cornerRadius = 8
@@ -90,12 +98,21 @@ class ProductCell: UITableViewCell {
         config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14)
         config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
             var outgoing = incoming
-            outgoing.font = UIFont.systemFont(ofSize: 15, weight: .bold)
+            outgoing.font = UIFont.preferredFont(forTextStyle: .subheadline).withWeight(.bold)
             return outgoing
         }
         buyButton.configuration = config
         buyButton.isEnabled = enabled
         buyButton.alpha = processing ? 0.5 : 1.0
+    }
+}
+
+private extension UIFont {
+    func withWeight(_ weight: UIFont.Weight) -> UIFont {
+        let descriptor = fontDescriptor.addingAttributes([
+            .traits: [UIFontDescriptor.TraitKey.weight: weight]
+        ])
+        return UIFont(descriptor: descriptor, size: pointSize)
     }
 }
 
@@ -120,8 +137,12 @@ class ShopViewController: UIViewController, UITableViewDataSource, UITableViewDe
 
     private let tableView = UITableView(frame: .zero, style: .insetGrouped)
     private let activityIndicator = UIActivityIndicatorView(style: .large)
-    private let statusLabel = UILabel()
+    private let statusTitleLabel = UILabel()
+    private let statusMessageLabel = UILabel()
+    private let retryButton = UIButton(type: .system)
+    private let emptyStateStack = UIStackView()
     private var purchaseInProgressID: String?
+    private var didRequestLoadOnAppear = false
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -133,7 +154,7 @@ class ShopViewController: UIViewController, UITableViewDataSource, UITableViewDe
 
         setupNavigationBar()
         setupTableView()
-        setupStatusLabel()
+        setupEmptyState()
         setupActivityIndicator()
 
         NotificationCenter.default.addObserver(
@@ -148,8 +169,24 @@ class ShopViewController: UIViewController, UITableViewDataSource, UITableViewDe
             name: .consumableCredited,
             object: nil
         )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleCatalogStateChanged(_:)),
+            name: .shopCatalogLoadStateDidChange,
+            object: nil
+        )
 
-        reloadData()
+        applyCatalogState(storeManager.catalogLoadState)
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // Always refresh when opening if we have nothing yet (TestFlight / cold launch).
+        guard !didRequestLoadOnAppear else { return }
+        didRequestLoadOnAppear = true
+        if storeManager.availableProducts.isEmpty {
+            refreshProducts()
+        }
     }
 
     deinit {
@@ -190,33 +227,73 @@ class ShopViewController: UIViewController, UITableViewDataSource, UITableViewDe
         ])
     }
 
-    private func setupStatusLabel() {
-        statusLabel.text = "Loading Products..."
-        statusLabel.textColor = .gray
-        statusLabel.textAlignment = .center
-        statusLabel.font = UIFont.systemFont(ofSize: 16)
-        statusLabel.isHidden = true
-        statusLabel.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(statusLabel)
+    private func setupEmptyState() {
+        statusTitleLabel.font = UIFont.preferredFont(forTextStyle: .title3)
+        statusTitleLabel.adjustsFontForContentSizeCategory = true
+        statusTitleLabel.textColor = ConstructionTheme.ink
+        statusTitleLabel.textAlignment = .center
+        statusTitleLabel.numberOfLines = 0
+
+        statusMessageLabel.font = UIFont.preferredFont(forTextStyle: .subheadline)
+        statusMessageLabel.adjustsFontForContentSizeCategory = true
+        statusMessageLabel.textColor = ConstructionTheme.inkSecondary
+        statusMessageLabel.textAlignment = .center
+        statusMessageLabel.numberOfLines = 0
+
+        var retryConfig = UIButton.Configuration.filled()
+        retryConfig.title = "Retry"
+        retryConfig.baseForegroundColor = .white
+        retryConfig.baseBackgroundColor = ConstructionTheme.safetyOrange
+        retryConfig.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 24, bottom: 12, trailing: 24)
+        retryButton.configuration = retryConfig
+        retryButton.addTarget(self, action: #selector(retryTapped), for: .touchUpInside)
+        retryButton.accessibilityIdentifier = "shop.retry"
+
+        emptyStateStack.axis = .vertical
+        emptyStateStack.alignment = .center
+        emptyStateStack.spacing = 14
+        emptyStateStack.translatesAutoresizingMaskIntoConstraints = false
+        emptyStateStack.isHidden = true
+        emptyStateStack.addArrangedSubview(statusTitleLabel)
+        emptyStateStack.addArrangedSubview(statusMessageLabel)
+        emptyStateStack.addArrangedSubview(retryButton)
+        view.addSubview(emptyStateStack)
 
         NSLayoutConstraint.activate([
-            statusLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            statusLabel.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            statusLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
-            statusLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20)
+            emptyStateStack.centerYAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerYAnchor),
+            emptyStateStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 28),
+            emptyStateStack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -28)
         ])
     }
 
     private func setupActivityIndicator() {
         activityIndicator.translatesAutoresizingMaskIntoConstraints = false
+        activityIndicator.hidesWhenStopped = true
         view.addSubview(activityIndicator)
         NSLayoutConstraint.activate([
             activityIndicator.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            activityIndicator.centerYAnchor.constraint(equalTo: view.centerYAnchor)
+            activityIndicator.bottomAnchor.constraint(equalTo: emptyStateStack.topAnchor, constant: -16)
         ])
     }
 
-    private func reloadData() {
+    private func refreshProducts() {
+        Task {
+            await storeManager.requestProducts()
+            await MainActor.run {
+                self.applyCatalogState(self.storeManager.catalogLoadState)
+            }
+        }
+    }
+
+    @objc private func retryTapped() {
+        refreshProducts()
+    }
+
+    @objc private func handleCatalogStateChanged(_ notification: Notification) {
+        applyCatalogState(storeManager.catalogLoadState)
+    }
+
+    private func applyCatalogState(_ state: ShopCatalogLoadState) {
         purchasedIDs = storeManager.purchasedProductIDs
         let products = storeManager.availableProducts
 
@@ -227,16 +304,36 @@ class ShopViewController: UIViewController, UITableViewDataSource, UITableViewDe
             .sorted { $0.displayName < $1.displayName }
 
         let total = proProducts.count + crateProducts.count + colorProducts.count
-        if total == 0 {
-            statusLabel.text = "No products available. Check your StoreKit configuration."
-            statusLabel.isHidden = false
-            tableView.isHidden = true
-        } else {
-            statusLabel.isHidden = true
+
+        if total > 0 {
+            emptyStateStack.isHidden = true
             tableView.isHidden = false
             tableView.reloadData()
+            if state.isLoading {
+                activityIndicator.startAnimating()
+            } else {
+                activityIndicator.stopAnimating()
+            }
+            return
         }
-        activityIndicator.stopAnimating()
+
+        // No products yet — show honest empty / loading / error UI inside the Shop.
+        tableView.isHidden = true
+        emptyStateStack.isHidden = false
+        statusTitleLabel.text = ShopCatalogMessaging.statusTitle(for: state)
+        statusMessageLabel.text = ShopCatalogMessaging.statusMessage(for: state)
+
+        switch state {
+        case .loading, .idle:
+            activityIndicator.startAnimating()
+            retryButton.isHidden = true
+        case .emptyCatalog, .failed:
+            activityIndicator.stopAnimating()
+            retryButton.isHidden = false
+        case .loaded:
+            activityIndicator.stopAnimating()
+            retryButton.isHidden = false
+        }
     }
 
     @objc private func handlePurchasesUpdated(_ notification: Notification) {
@@ -244,7 +341,7 @@ class ShopViewController: UIViewController, UITableViewDataSource, UITableViewDe
             showErrorAlert(title: "Restore Failed", message: error)
         }
         purchaseInProgressID = nil
-        reloadData()
+        applyCatalogState(storeManager.catalogLoadState)
     }
 
     @objc private func handleConsumableCredited(_ notification: Notification) {
@@ -252,7 +349,7 @@ class ShopViewController: UIViewController, UITableViewDataSource, UITableViewDe
         if let bucks = notification.userInfo?[StoreUserInfoKey.builderBucks] as? Int, bucks > 0 {
             showErrorAlert(title: "Supply Crate Opened", message: "+\(bucks) Builder Bucks added to your wallet.")
         }
-        reloadData()
+        applyCatalogState(storeManager.catalogLoadState)
     }
 
     @objc private func closeButtonTapped() {
@@ -265,8 +362,11 @@ class ShopViewController: UIViewController, UITableViewDataSource, UITableViewDe
             await storeManager.restorePurchases()
             await MainActor.run {
                 self.activityIndicator.stopAnimating()
-                self.showErrorAlert(title: "Restore Complete", message: "Your non-consumable purchases have been refreshed.")
-                self.reloadData()
+                self.showErrorAlert(
+                    title: "Restore Complete",
+                    message: "Your non-consumable purchases have been refreshed."
+                )
+                self.applyCatalogState(self.storeManager.catalogLoadState)
             }
         }
     }
