@@ -31,6 +31,14 @@ enum ProductIDs {
     static let allProductIDs: [String] = colorIDs + [
         proHammer, crateSmall, crateMedium, crateLarge, crateMega
     ]
+
+    /// Canonical App Store Connect / StoreKit Configuration product ID set.
+    /// Keep this list in sync with `Shop.storekit/Configuration.storekit`.
+    static let expectedCatalogIDs: Set<String> = Set(allProductIDs)
+
+    static func isKnownProductID(_ id: String) -> Bool {
+        expectedCatalogIDs.contains(id)
+    }
 }
 
 let shopColorMap: [String: UIColor] = [

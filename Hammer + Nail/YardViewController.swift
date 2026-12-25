@@ -197,13 +197,19 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
 
     private func makeBuyButton(title: String, enabled: Bool) -> UIButton {
         let button = UIButton(type: .system)
-        button.setTitle(title, for: .normal)
-        button.titleLabel?.font = UIFont.systemFont(ofSize: 14, weight: .bold)
-        button.setTitleColor(.white, for: .normal)
-        button.backgroundColor = enabled ? ConstructionTheme.safetyOrange : .systemGray
+        var config = UIButton.Configuration.filled()
+        config.title = title
+        config.baseForegroundColor = .white
+        config.baseBackgroundColor = enabled ? ConstructionTheme.safetyOrange : .systemGray
+        config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12)
+        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+            var outgoing = incoming
+            outgoing.font = UIFont.systemFont(ofSize: 14, weight: .bold)
+            return outgoing
+        }
+        button.configuration = config
         button.isEnabled = enabled
         button.layer.cornerRadius = 8
-        button.contentEdgeInsets = UIEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
         button.sizeToFit()
         return button
     }

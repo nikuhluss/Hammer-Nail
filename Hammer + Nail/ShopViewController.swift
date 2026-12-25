@@ -33,9 +33,8 @@ class ProductCell: UITableViewCell {
         priceLabel.font = UIFont.systemFont(ofSize: 15, weight: .medium)
         priceLabel.textAlignment = .right
 
-        buyButton.titleLabel?.font = UIFont.systemFont(ofSize: 15, weight: .bold)
         buyButton.layer.cornerRadius = 8
-        buyButton.contentEdgeInsets = UIEdgeInsets(top: 8, left: 14, bottom: 8, right: 14)
+        applyBuyConfiguration(title: "Buy", enabled: true, processing: false)
 
         let textStack = UIStackView(arrangedSubviews: [nameLabel, descriptionLabel])
         textStack.axis = .vertical
@@ -73,23 +72,30 @@ class ProductCell: UITableViewCell {
         purchaseAction = purchaseHandler
 
         if isPurchased && !isConsumable {
-            buyButton.setTitle("Owned", for: .normal)
-            buyButton.isEnabled = false
-            buyButton.backgroundColor = .systemGray
-            buyButton.setTitleColor(.white, for: .disabled)
+            applyBuyConfiguration(title: "Owned", enabled: false, processing: false)
         } else {
-            buyButton.setTitle(isConsumable ? "Buy" : "Buy", for: .normal)
-            buyButton.isEnabled = true
-            buyButton.backgroundColor = ConstructionTheme.safetyOrange
-            buyButton.setTitleColor(.white, for: .normal)
+            applyBuyConfiguration(title: "Buy", enabled: true, processing: false)
         }
-        buyButton.alpha = 1.0
     }
 
     func showProcessing() {
-        buyButton.setTitle("...", for: .normal)
-        buyButton.isEnabled = false
-        buyButton.alpha = 0.5
+        applyBuyConfiguration(title: "...", enabled: false, processing: true)
+    }
+
+    private func applyBuyConfiguration(title: String, enabled: Bool, processing: Bool) {
+        var config = UIButton.Configuration.filled()
+        config.title = title
+        config.baseForegroundColor = .white
+        config.baseBackgroundColor = enabled ? ConstructionTheme.safetyOrange : .systemGray
+        config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14)
+        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+            var outgoing = incoming
+            outgoing.font = UIFont.systemFont(ofSize: 15, weight: .bold)
+            return outgoing
+        }
+        buyButton.configuration = config
+        buyButton.isEnabled = enabled
+        buyButton.alpha = processing ? 0.5 : 1.0
     }
 }
 
@@ -101,6 +107,10 @@ class ShopViewController: UIViewController, UITableViewDataSource, UITableViewDe
         case pro
         case crates
         case colors
+
+        static func at(_ index: Int) -> Section? {
+            Section(rawValue: index)
+        }
     }
 
     private var proProducts: [Product] = []
@@ -268,7 +278,8 @@ class ShopViewController: UIViewController, UITableViewDataSource, UITableViewDe
     }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        switch Section(rawValue: section)! {
+        guard let section = Section.at(section) else { return 0 }
+        switch section {
         case .pro: return proProducts.count
         case .crates: return crateProducts.count
         case .colors: return colorProducts.count
@@ -276,7 +287,8 @@ class ShopViewController: UIViewController, UITableViewDataSource, UITableViewDe
     }
 
     func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        switch Section(rawValue: section)! {
+        guard let section = Section.at(section) else { return nil }
+        switch section {
         case .pro: return proProducts.isEmpty ? nil : "Pro Tools"
         case .crates: return crateProducts.isEmpty ? nil : "Supply Crates (Builder Bucks)"
         case .colors: return colorProducts.isEmpty ? nil : "Hammer Color Packs"
@@ -284,7 +296,8 @@ class ShopViewController: UIViewController, UITableViewDataSource, UITableViewDe
     }
 
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        switch Section(rawValue: section)! {
+        guard let section = Section.at(section) else { return nil }
+        switch section {
         case .pro:
             return "Pro Hammer doubles nails from taps and helpers, and raises the offline cap to 16 hours."
         case .crates:
@@ -299,8 +312,10 @@ class ShopViewController: UIViewController, UITableViewDataSource, UITableViewDe
             return UITableViewCell()
         }
 
+        guard let section = Section.at(indexPath.section) else { return cell }
+
         let product: Product
-        switch Section(rawValue: indexPath.section)! {
+        switch section {
         case .pro: product = proProducts[indexPath.row]
         case .crates: product = crateProducts[indexPath.row]
         case .colors: product = colorProducts[indexPath.row]
