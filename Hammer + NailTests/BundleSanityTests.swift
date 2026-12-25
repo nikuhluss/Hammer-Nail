@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import Hammer___Nail
+@testable import HammerAndNail
 
 struct BundleSanityTests {
 
@@ -36,6 +36,20 @@ struct BundleSanityTests {
         let id = Bundle.main.bundleIdentifier ?? ""
         // Test host may be the app or a .xctest wrapper depending on runner.
         #expect(id.contains("Hammer---Nail") || id.contains("Hammer"))
+    }
+
+    @Test func executableNameIsAppStoreSafe() {
+        // App Store Connect rejects CFBundleExecutable values containing + or other
+        // reserved characters (error 90121). The home-screen name stays "Hammer + Nail".
+        let bundle = Bundle(for: GameModel.self)
+        let executable = bundle.object(forInfoDictionaryKey: "CFBundleExecutable") as? String ?? ""
+        #expect(executable == "HammerAndNail")
+
+        let forbidden = CharacterSet(charactersIn: "\\[]{}()+*")
+        #expect(executable.rangeOfCharacter(from: forbidden) == nil)
+
+        let displayName = bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+        #expect(displayName == "Hammer + Nail")
     }
 
     @Test func gameCenterLeaderboardIDIsStable() {

@@ -15,7 +15,7 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "33AE293E2DA1F60F00419CDF"
-               BuildableName = "Hammer + Nail.app"
+               BuildableName = "HammerAndNail.app"
                BlueprintName = "Hammer + Nail"
                ReferencedContainer = "container:Hammer + Nail.xcodeproj">
             </BuildableReference>
@@ -68,7 +68,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "33AE293E2DA1F60F00419CDF"
-            BuildableName = "Hammer + Nail.app"
+            BuildableName = "HammerAndNail.app"
             BlueprintName = "Hammer + Nail"
             ReferencedContainer = "container:Hammer + Nail.xcodeproj">
          </BuildableReference>
@@ -88,7 +88,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "33AE293E2DA1F60F00419CDF"
-            BuildableName = "Hammer + Nail.app"
+            BuildableName = "HammerAndNail.app"
             BlueprintName = "Hammer + Nail"
             ReferencedContainer = "container:Hammer + Nail.xcodeproj">
          </BuildableReference>

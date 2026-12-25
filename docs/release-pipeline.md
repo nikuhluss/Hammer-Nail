@@ -100,3 +100,4 @@ xcodebuild build \
 - StoreKit product ID catalog alignment (`pro1`, `bb1`–`bb4`, color packs)
 - Game Center presentation / leaderboard ID stability
 - Bundle privacy manifest + export compliance settings
+- App Store executable name (`HammerAndNail`) while the home-screen name stays **Hammer + Nail**

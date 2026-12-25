@@ -1,5 +1,5 @@
 import Testing
-@testable import Hammer___Nail
+@testable import HammerAndNail
 
 struct Hammer___NailTests {
     @Test func catalogHasExpectedContent() {

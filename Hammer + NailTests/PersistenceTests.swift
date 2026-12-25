@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import Hammer___Nail
+@testable import HammerAndNail
 
 /// Serialized + isolated temp directories so parallel suite runners cannot clobber saves.
 @Suite(.serialized)
