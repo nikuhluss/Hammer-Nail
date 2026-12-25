@@ -124,4 +124,49 @@ struct GameCenterPresentationTests {
             ) == .relyOnExistingGuidance
         )
     }
+
+    @Test func neverPresentsDashboardWhileSignedOutWithoutAuthVC() {
+        // Root cause of the blank “U” Game Center overlay on TestFlight.
+        #expect(
+            GameCenterPresentation.dashboardPresentationDecision(
+                isAuthenticated: false,
+                hasCachedAuthViewController: false
+            ) == .showSignInGuidance
+        )
+    }
+
+    @Test func signedOutWithCachedAuthVCPresentsThatSheetOnly() {
+        #expect(
+            GameCenterPresentation.dashboardPresentationDecision(
+                isAuthenticated: false,
+                hasCachedAuthViewController: true
+            ) == .presentCachedAuthViewController
+        )
+    }
+
+    @Test func authenticatedDashboardOpensLeaderboard() {
+        #expect(
+            GameCenterPresentation.dashboardPresentationDecision(
+                isAuthenticated: true,
+                hasCachedAuthViewController: false
+            ) == .presentLeaderboard
+        )
+        #expect(
+            GameCenterPresentation.dashboardPresentationDecision(
+                isAuthenticated: true,
+                hasCachedAuthViewController: true
+            ) == .presentLeaderboard
+        )
+    }
+
+    @Test func leaderboardMenuPromptsSignInWhenSignedOut() {
+        #expect(
+            GameCenterPresentation.leaderboardRequestPlan(isAuthenticated: false)
+                == .promptSignInThenLeaderboard
+        )
+        #expect(
+            GameCenterPresentation.leaderboardRequestPlan(isAuthenticated: true)
+                == .presentLeaderboard
+        )
+    }
 }

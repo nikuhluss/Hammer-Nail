@@ -48,26 +48,9 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
                 self.updateAvailableColors()
                 self.presentCustomizationScreen()
             case 2:
-                if self.storeManager.availableProducts.isEmpty {
-                    let loadingAlert = UIAlertController(title: "Loading Shop", message: nil, preferredStyle: .alert)
-                    self.present(loadingAlert, animated: true)
-
-                    Task {
-                        await self.storeManager.requestProducts()
-                        await MainActor.run {
-                            loadingAlert.dismiss(animated: true) {
-                                if self.storeManager.availableProducts.isEmpty {
-                                    self.showSimpleAlert(title: "Shop Unavailable",
-                                                      message: "Please check your internet connection and try again.")
-                                } else {
-                                    self.presentShop(manager: self.storeManager)
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    self.presentShop(manager: self.storeManager)
-                }
+                // Always open the Shop. Loading / empty / error UI lives inside Jobsite Shop
+                // so we never block behind a misleading "check your internet" alert.
+                self.presentShop(manager: self.storeManager)
             case 3:
                 self.openYard()
             case 4:

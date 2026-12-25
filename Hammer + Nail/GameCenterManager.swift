@@ -5,6 +5,9 @@
 //  Shared Game Center auth, score submission, and leaderboard presentation.
 //  Leaderboard ranks lifetime nails hammered (same metric described in the privacy policy).
 //
+//  Best practice: never present GKGameCenterViewController while the local player is
+//  unauthenticated — modern iOS often shows a blank blurred sheet with a letter avatar.
+//
 
 import GameKit
 import UIKit
@@ -42,7 +45,7 @@ enum GameCenterAuthStatus: Equatable {
     }
 }
 
-/// Pure helpers for Settings copy, score throttling, and sign-in routing — unit-tested without GameKit.
+/// Pure helpers for Settings copy, score throttling, and presentation routing — unit-tested without GameKit.
 enum GameCenterPresentation {
     static let leaderboardID = "com.app.Hammer---Nail.highscores"
     static let minimumScoreSubmitInterval: TimeInterval = 5
@@ -75,8 +78,6 @@ enum GameCenterPresentation {
     }
 
     /// What Settings should do when the player taps Sign in while signed out.
-    /// GameKit often will not re-invoke `authenticateHandler` after a prior silent failure,
-    /// so the tap must show guidance immediately rather than waiting on a callback.
     enum SignedOutSignInAction: Equatable {
         case showGuidanceAndRetryAuth
     }
@@ -107,6 +108,37 @@ enum GameCenterPresentation {
         }
         return .relyOnExistingGuidance
     }
+
+    /// Decides whether it is safe to present Apple’s Game Center dashboard / leaderboard UI.
+    /// Presenting `GKGameCenterViewController` while signed out yields the blank “U” overlay.
+    enum DashboardPresentationDecision: Equatable {
+        case presentLeaderboard
+        case presentCachedAuthViewController
+        case showSignInGuidance
+    }
+
+    static func dashboardPresentationDecision(
+        isAuthenticated: Bool,
+        hasCachedAuthViewController: Bool
+    ) -> DashboardPresentationDecision {
+        if isAuthenticated {
+            return .presentLeaderboard
+        }
+        if hasCachedAuthViewController {
+            return .presentCachedAuthViewController
+        }
+        return .showSignInGuidance
+    }
+
+    /// Leaderboard menu entry while signed out.
+    enum LeaderboardRequestPlan: Equatable {
+        case presentLeaderboard
+        case promptSignInThenLeaderboard
+    }
+
+    static func leaderboardRequestPlan(isAuthenticated: Bool) -> LeaderboardRequestPlan {
+        isAuthenticated ? .presentLeaderboard : .promptSignInThenLeaderboard
+    }
 }
 
 final class GameCenterManager: NSObject, GKGameCenterControllerDelegate {
@@ -114,6 +146,8 @@ final class GameCenterManager: NSObject, GKGameCenterControllerDelegate {
 
     private let localPlayer = GKLocalPlayer.local
     private weak var hostViewController: UIViewController?
+    /// GameKit’s login sheet from `authenticateHandler` — only valid presentation while signed out.
+    private var cachedAuthViewController: UIViewController?
     private var lastSubmittedScore: Int?
     private var lastSubmitDate: Date?
     private var lastErrorDescription: String?
@@ -171,6 +205,7 @@ final class GameCenterManager: NSObject, GKGameCenterControllerDelegate {
                 let alreadyShowedAuthSheet = self.didPresentAuthViewController
 
                 if let viewController {
+                    self.cachedAuthViewController = viewController
                     self.didPresentAuthViewController = true
                     self.presentAuthViewController(viewController)
                     // GameKit may call again after the sheet dismisses; wait for that to settle status.
@@ -181,12 +216,13 @@ final class GameCenterManager: NSObject, GKGameCenterControllerDelegate {
                 self.userInitiatedSignIn = false
                 self.didPresentAuthViewController = false
 
-                if let error {
-                    self.lastErrorDescription = Self.userFacingMessage(for: error)
-                } else if !self.localPlayer.isAuthenticated {
-                    self.lastErrorDescription = "Game Center is not signed in on this device."
-                } else {
+                if self.localPlayer.isAuthenticated {
+                    self.cachedAuthViewController = nil
                     self.lastErrorDescription = nil
+                } else if let error {
+                    self.lastErrorDescription = Self.userFacingMessage(for: error)
+                } else {
+                    self.lastErrorDescription = "Game Center is not signed in on this device."
                 }
 
                 self.refreshStatus()
@@ -271,17 +307,17 @@ final class GameCenterManager: NSObject, GKGameCenterControllerDelegate {
         hostViewController = presenter
         refreshStatus()
 
-        guard isEnabled else {
+        switch GameCenterPresentation.leaderboardRequestPlan(isAuthenticated: isEnabled) {
+        case .presentLeaderboard:
+            presentLeaderboard(from: presenter)
+        case .promptSignInThenLeaderboard:
             promptSignInThenShowLeaderboard(from: presenter)
-            return
         }
-
-        presentLeaderboard(from: presenter)
     }
 
     /// Settings entry when the player taps the Game Center control.
-    /// Always produces visible UI when signed out. Do not wait on GameKit re-calling
-    /// `authenticateHandler` — after launch auth fails it often never fires again.
+    /// Always produces visible UI when signed out. Never presents a Game Center dashboard
+    /// while unauthenticated (that produces the blank “U” overlay on modern iOS).
     func signIn(from presenter: UIViewController) {
         hostViewController = presenter
         refreshStatus()
@@ -291,12 +327,25 @@ final class GameCenterManager: NSObject, GKGameCenterControllerDelegate {
             return
         }
 
-        // Immediate, visible path (fixes the Settings no-op).
-        presentGameCenterSignInSurface(from: presenter)
+        let decision = GameCenterPresentation.dashboardPresentationDecision(
+            isAuthenticated: false,
+            hasCachedAuthViewController: cachedAuthViewController != nil
+        )
 
-        // Also retry auth in case GameKit will supply its login view controller this time.
-        // If it does, `presentAuthViewController` replaces the guidance alert.
-        authenticate(from: presenter, userInitiated: true)
+        switch decision {
+        case .presentLeaderboard:
+            presentLeaderboard(from: presenter)
+        case .presentCachedAuthViewController:
+            if let authVC = cachedAuthViewController {
+                presentAuthViewController(authVC)
+            } else {
+                presentGameCenterSignInGuidance(from: presenter)
+            }
+            authenticate(from: presenter, userInitiated: true)
+        case .showSignInGuidance:
+            presentGameCenterSignInGuidance(from: presenter)
+            authenticate(from: presenter, userInitiated: true)
+        }
     }
 
     func gameCenterViewControllerDidFinish(_ gameCenterViewController: GKGameCenterViewController) {
@@ -308,37 +357,28 @@ final class GameCenterManager: NSObject, GKGameCenterControllerDelegate {
 
     // MARK: - Private
 
-    /// Opens guidance so the player can reach Apple’s Game Center sign-in (separate from Restore Purchases).
-    private func presentGameCenterSignInSurface(from presenter: UIViewController) {
+    /// Honest sign-in path — no `GKGameCenterViewController` until authenticated.
+    private func presentGameCenterSignInGuidance(from presenter: UIViewController) {
         let alert = UIAlertController(
             title: "Sign in to Game Center",
             message: """
-            Game Center isn’t signed in yet. Tap Continue to open Apple’s Game Center sign-in. You can also sign in under the iOS Settings app → Game Center, then return here.
+            Game Center isn’t signed in yet.
+
+            Tap Open Settings to sign in under iOS Settings → Game Center, then return here and open the Leaderboard again.
+
+            If Apple shows a Game Center sign-in sheet, we’ll present it automatically.
 
             Restore Purchases is only for shop items — it does not sign you into Game Center.
             """,
             preferredStyle: .alert
         )
         alert.addAction(UIAlertAction(title: "Not Now", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Continue", style: .default) { [weak self] _ in
-            // Wait for this alert to finish dismissing before the next presentation.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                self?.continueGameCenterSignIn(from: presenter)
-            }
-        })
         alert.addAction(UIAlertAction(title: "Open Settings", style: .default) { _ in
             guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
             UIApplication.shared.open(url)
         })
 
-        let host = topPresenter(startingFrom: presenter) ?? presenter
-        if host.presentedViewController != nil {
-            host.dismiss(animated: false) {
-                host.present(alert, animated: true)
-            }
-        } else {
-            host.present(alert, animated: true)
-        }
+        presentAlertReplacingExisting(alert, from: presenter)
     }
 
     private func promptSignInThenShowLeaderboard(from presenter: UIViewController) {
@@ -351,90 +391,28 @@ final class GameCenterManager: NSObject, GKGameCenterControllerDelegate {
         alert.addAction(UIAlertAction(title: "Sign In", style: .default) { [weak self] _ in
             guard let self else { return }
             self.showLeaderboardAfterAuth = true
-            self.signIn(from: presenter)
+            // Wait for this alert to finish dismissing so we never stack Game Center UI on it.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                self.signIn(from: presenter)
+            }
         })
-        presenter.present(alert, animated: true)
+        presentAlertReplacingExisting(alert, from: presenter)
     }
 
+    /// Only call when `localPlayer.isAuthenticated` — otherwise GameKit shows a blank sheet.
     private func presentLeaderboard(from presenter: UIViewController) {
+        guard localPlayer.isAuthenticated else {
+            promptSignInThenShowLeaderboard(from: presenter)
+            return
+        }
+
         let gcVC = GKGameCenterViewController(
             leaderboardID: GameCenterPresentation.leaderboardID,
             playerScope: .global,
             timeScope: .allTime
         )
         gcVC.gameCenterDelegate = self
-        topPresenter(startingFrom: presenter)?.present(gcVC, animated: true)
-    }
-
-    /// After the guidance alert, open Apple’s Game Center UI; if sign-in never completes, show steps.
-    private func continueGameCenterSignIn(from presenter: UIViewController) {
-        refreshStatus()
-        if localPlayer.isAuthenticated {
-            presentGameCenterDashboard(from: presenter)
-            return
-        }
-
-        // Do not wait on authenticateHandler — GameKit often won’t invoke it again.
-        presentGameCenterDashboard(from: presenter, offerInstructionsIfStillSignedOut: true)
-        authenticate(from: presenter, userInitiated: true)
-    }
-
-    private func presentGameCenterDashboard(
-        from presenter: UIViewController,
-        offerInstructionsIfStillSignedOut: Bool = false
-    ) {
-        let host = topPresenter(startingFrom: presenter) ?? presenter
-        guard host.presentedViewController == nil else {
-            host.dismiss(animated: true) { [weak self] in
-                self?.presentGameCenterDashboard(
-                    from: presenter,
-                    offerInstructionsIfStillSignedOut: offerInstructionsIfStillSignedOut
-                )
-            }
-            return
-        }
-
-        let gcVC = GKGameCenterViewController(state: .localPlayerProfile)
-        gcVC.gameCenterDelegate = self
-        host.present(gcVC, animated: true)
-
-        guard offerInstructionsIfStillSignedOut else { return }
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
-            guard let self, !self.localPlayer.isAuthenticated else { return }
-            // Dismiss a blank/unavailable Game Center sheet, then explain how to sign in.
-            let top = self.topPresenter(startingFrom: presenter)
-            if top is GKGameCenterViewController {
-                top?.dismiss(animated: true) {
-                    self.presentUnableToOpenGameCenter(from: presenter)
-                }
-            } else {
-                self.presentUnableToOpenGameCenter(from: presenter)
-            }
-        }
-    }
-
-    private func presentUnableToOpenGameCenter(from presenter: UIViewController) {
-        let alert = UIAlertController(
-            title: "Sign in via iOS Settings",
-            message: """
-            Game Center didn’t show a sign-in screen in the app (common in the Simulator, or when Game Center is off).
-
-            On your iPhone: open the Settings app → Game Center → sign in with your Apple Account. Then return to Hammer + Nail and tap Sign in to Game Center again.
-
-            Restore Purchases will not sign you into Game Center.
-            """,
-            preferredStyle: .alert
-        )
-        alert.addAction(UIAlertAction(title: "OK", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Open Settings", style: .default) { _ in
-            guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
-            UIApplication.shared.open(url)
-        })
-        let host = topPresenter(startingFrom: presenter) ?? presenter
-        if host.presentedViewController == nil {
-            host.present(alert, animated: true)
-        }
+        presentGameCenterUI(gcVC, from: presenter)
     }
 
     private func presentAuthViewController(_ viewController: UIViewController) {
@@ -449,12 +427,37 @@ final class GameCenterManager: NSObject, GKGameCenterControllerDelegate {
             return
         }
 
+        // Dismiss guidance alerts / menus so Apple’s login sheet is the only modal.
         if let existing = host.presentedViewController {
+            if existing === viewController { return }
             existing.dismiss(animated: true) {
                 host.present(viewController, animated: true)
             }
         } else {
             host.present(viewController, animated: true)
+        }
+    }
+
+    private func presentGameCenterUI(_ viewController: UIViewController, from presenter: UIViewController) {
+        let host = topPresenter(startingFrom: presenter) ?? presenter
+        if let existing = host.presentedViewController {
+            // Never present GC over an alert — that yields the blurred stacked screenshot.
+            existing.dismiss(animated: true) { [weak self] in
+                self?.presentGameCenterUI(viewController, from: presenter)
+            }
+            return
+        }
+        host.present(viewController, animated: true)
+    }
+
+    private func presentAlertReplacingExisting(_ alert: UIAlertController, from presenter: UIViewController) {
+        let host = topPresenter(startingFrom: presenter) ?? presenter
+        if let existing = host.presentedViewController {
+            existing.dismiss(animated: false) {
+                host.present(alert, animated: true)
+            }
+        } else {
+            host.present(alert, animated: true)
         }
     }
 

@@ -2,6 +2,85 @@ import StoreKit
 import Combine
 import UIKit
 
+/// Catalog fetch lifecycle for the Jobsite Shop (pure cases for unit tests).
+enum ShopCatalogLoadState: Equatable {
+    case idle
+    case loading
+    /// StoreKit returned products successfully.
+    case loaded(productCount: Int)
+    /// StoreKit succeeded but returned zero products (common before IAP approval / ASC propagation).
+    case emptyCatalog
+    /// `Product.products(for:)` threw.
+    case failed(message: String, isLikelyOffline: Bool)
+
+    var hasProducts: Bool {
+        if case .loaded(let count) = self { return count > 0 }
+        return false
+    }
+
+    var isLoading: Bool {
+        if case .loading = self { return true }
+        return false
+    }
+}
+
+/// User-facing Shop empty / error copy — never blames the network when StoreKit simply returned [].
+enum ShopCatalogMessaging {
+    static func statusTitle(for state: ShopCatalogLoadState) -> String? {
+        switch state {
+        case .idle, .loading:
+            return "Loading products…"
+        case .loaded:
+            return nil
+        case .emptyCatalog:
+            return "Shop items aren’t available yet"
+        case .failed(_, let offline):
+            return offline ? "You’re offline" : "Couldn’t load the shop"
+        }
+    }
+
+    static func statusMessage(for state: ShopCatalogLoadState) -> String? {
+        switch state {
+        case .idle, .loading:
+            return "Fetching Builder Bucks crates, Pro Hammer, and color packs from the App Store."
+        case .loaded:
+            return nil
+        case .emptyCatalog:
+            return "The App Store hasn’t returned any in-app purchases for this build yet. That usually means products are still being created or propagating in App Store Connect — not a problem with your internet connection. You can Retry or Restore Purchases anytime."
+        case .failed(let message, let offline):
+            if offline {
+                return "Connect to the internet, then tap Retry. Restore Purchases is available once you’re back online."
+            }
+            return "\(message)\n\nThis isn’t always a connection issue — tap Retry, or use Restore Purchases if you already bought items."
+        }
+    }
+
+    static func classifyFetchError(_ error: Error) -> (message: String, isLikelyOffline: Bool) {
+        let nsError = error as NSError
+        if nsError.domain == NSURLErrorDomain {
+            switch nsError.code {
+            case NSURLErrorNotConnectedToInternet,
+                 NSURLErrorNetworkConnectionLost,
+                 NSURLErrorDataNotAllowed,
+                 NSURLErrorInternationalRoamingOff:
+                return ("No internet connection was available.", true)
+            default:
+                break
+            }
+        }
+        if let urlError = error as? URLError {
+            switch urlError.code {
+            case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff:
+                return ("No internet connection was available.", true)
+            default:
+                break
+            }
+        }
+        let text = error.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (text.isEmpty ? "The App Store didn’t respond." : text, false)
+    }
+}
+
 enum ProductIDs {
     // Color packs (existing)
     static let teal = "ht1"
@@ -56,6 +135,7 @@ let shopColorMap: [String: UIColor] = [
 extension Notification.Name {
     static let purchasesUpdated = Notification.Name("purchasesUpdatedNotification")
     static let consumableCredited = Notification.Name("consumableCreditedNotification")
+    static let shopCatalogLoadStateDidChange = Notification.Name("shopCatalogLoadStateDidChange")
 }
 
 enum StoreUserInfoKey {
@@ -69,8 +149,9 @@ class StoreManager: ObservableObject {
     @Published var availableProducts: [Product] = []
     /// Non-consumable product IDs the player owns (colors + Pro Hammer).
     @Published var purchasedProductIDs: Set<String> = []
+    /// Latest catalog fetch outcome for Shop UI (loading / empty / error / loaded).
+    @Published private(set) var catalogLoadState: ShopCatalogLoadState = .idle
 
-    private var productsLoaded = false
     private var updates: Task<Void, Never>? = nil
     private let productIdsToLoad: [String] = ProductIDs.allProductIDs
     private let purchasedIDsKey = "purchasedProductIDs"
@@ -100,6 +181,8 @@ class StoreManager: ObservableObject {
         print("Requesting products with IDs: \(productIdsToLoad)")
         guard !productIdsToLoad.isEmpty else { return }
 
+        setCatalogLoadState(.loading)
+
         do {
             // Allow refresh even if previously loaded so new IAPs appear after config changes.
             let storeProducts = try await Product.products(for: productIdsToLoad)
@@ -110,12 +193,29 @@ class StoreManager: ObservableObject {
             availableProducts = storeProducts.sorted { lhs, rhs in
                 shopSortRank(lhs.id) < shopSortRank(rhs.id)
             }
-            productsLoaded = true
+            if storeProducts.isEmpty {
+                // Success with [] is common on TestFlight before IAPs exist / finish propagating.
+                setCatalogLoadState(.emptyCatalog)
+            } else {
+                setCatalogLoadState(.loaded(productCount: storeProducts.count))
+            }
             await updatePurchasedStatus()
         } catch {
-            productsLoaded = false
-            print("Failed to fetch products: \(error.localizedDescription)")
+            let classified = ShopCatalogMessaging.classifyFetchError(error)
+            print("Failed to fetch products: \(classified.message) offline=\(classified.isLikelyOffline)")
+            // Keep any previously loaded products visible; only flip state for UI messaging.
+            if availableProducts.isEmpty {
+                setCatalogLoadState(.failed(message: classified.message, isLikelyOffline: classified.isLikelyOffline))
+            } else {
+                setCatalogLoadState(.loaded(productCount: availableProducts.count))
+            }
         }
+    }
+
+    @MainActor
+    private func setCatalogLoadState(_ state: ShopCatalogLoadState) {
+        catalogLoadState = state
+        NotificationCenter.default.post(name: .shopCatalogLoadStateDidChange, object: self)
     }
 
     @MainActor
