@@ -27,7 +27,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		33AE293F2DA1F60F00419CDF /* Hammer + Nail.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Hammer + Nail.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		33AE293F2DA1F60F00419CDF /* HammerAndNail.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HammerAndNail.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		33AE29542DA1F61100419CDF /* Hammer + NailTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Hammer + NailTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		33AE295E2DA1F61100419CDF /* Hammer + NailUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Hammer + NailUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		33AE29762DA7995500419CDF /* Shop.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = Shop.storekit; sourceTree = "<group>"; };
@@ -90,7 +90,7 @@
 		33AE29402DA1F60F00419CDF /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				33AE293F2DA1F60F00419CDF /* Hammer + Nail.app */,
+				33AE293F2DA1F60F00419CDF /* HammerAndNail.app */,
 				33AE29542DA1F61100419CDF /* Hammer + NailTests.xctest */,
 				33AE295E2DA1F61100419CDF /* Hammer + NailUITests.xctest */,
 			);
@@ -118,8 +118,8 @@
 			name = "Hammer + Nail";
 			packageProductDependencies = (
 			);
-			productName = "Hammer + Nail";
-			productReference = 33AE293F2DA1F60F00419CDF /* Hammer + Nail.app */;
+			productName = HammerAndNail;
+			productReference = 33AE293F2DA1F60F00419CDF /* HammerAndNail.app */;
 			productType = "com.apple.product-type.application";
 		};
 		33AE29532DA1F61100419CDF /* Hammer + NailTests */ = {
@@ -427,7 +427,7 @@
 				);
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.app.Hammer---Nail";
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_NAME = HammerAndNail;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -460,7 +460,7 @@
 				);
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.app.Hammer---Nail";
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_NAME = HammerAndNail;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -481,7 +481,7 @@
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Hammer + Nail.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Hammer + Nail";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/HammerAndNail.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/HammerAndNail";
 			};
 			name = Debug;
 		};
@@ -499,7 +499,7 @@
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Hammer + Nail.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Hammer + Nail";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/HammerAndNail.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/HammerAndNail";
 			};
 			name = Release;
 		};

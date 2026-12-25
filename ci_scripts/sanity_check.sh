@@ -32,6 +32,18 @@ grep -q 'INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO' "Hammer + Nail.xcodep
   || fail "ITSAppUsesNonExemptEncryption must be NO in project settings"
 ok "Export compliance key set (ITSAppUsesNonExemptEncryption=NO)"
 
+# App Store Connect rejects CFBundleExecutable names containing + (and other reserved chars).
+# Keep the display name as "Hammer + Nail"; the built product must be HammerAndNail.
+APP_PRODUCT_NAMES="$(awk '
+  /PRODUCT_BUNDLE_IDENTIFIER = "com.app.Hammer---Nail";/ { in_app=1 }
+  in_app && /PRODUCT_NAME = / { print; in_app=0 }
+' "Hammer + Nail.xcodeproj/project.pbxproj")"
+[[ "$(echo "$APP_PRODUCT_NAMES" | grep -c 'PRODUCT_NAME = HammerAndNail;')" -eq 2 ]] \
+  || fail "App PRODUCT_NAME must be HammerAndNail in Debug and Release (got: $APP_PRODUCT_NAMES)"
+grep -q 'INFOPLIST_KEY_CFBundleDisplayName = "Hammer + Nail"' "Hammer + Nail.xcodeproj/project.pbxproj" \
+  || fail "CFBundleDisplayName must remain Hammer + Nail"
+ok "App executable name is HammerAndNail; display name remains Hammer + Nail"
+
 # Versioning keys present
 grep -q 'MARKETING_VERSION' "Hammer + Nail.xcodeproj/project.pbxproj" || fail "MARKETING_VERSION missing"
 grep -q 'CURRENT_PROJECT_VERSION' "Hammer + Nail.xcodeproj/project.pbxproj" || fail "CURRENT_PROJECT_VERSION missing"

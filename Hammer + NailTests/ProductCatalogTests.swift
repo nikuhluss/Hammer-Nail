@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import Hammer___Nail
+@testable import HammerAndNail
 
 struct ProductCatalogTests {
 
