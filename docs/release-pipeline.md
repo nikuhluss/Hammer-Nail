@@ -6,7 +6,7 @@ Free, Apple-native delivery for **Hammer + Nail**: GitHub Actions validates ever
 
 Workflow: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
 
-On every pull request and push to `main`, CI:
+On every pull request and push to `main`, CI runs on a free Apple Silicon macOS runner (`macos-latest`) and:
 
 1. Runs `ci_scripts/sanity_check.sh` (privacy manifest, entitlements, export compliance, product IDs, workflow files).
 2. Runs the full `Hammer + NailTests` suite on an iOS Simulator (`xcodebuild test`).

@@ -12,7 +12,9 @@ concurrency:
 jobs:
   validate:
     name: Build, Test & Sanity
-    runs-on: macos-15
+    # macos-latest is Apple Silicon (same class as macos-15) and usually has more
+    # hosted-runner capacity than a pinned macos-15 label.
+    runs-on: macos-latest
     timeout-minutes: 45
 
     steps:

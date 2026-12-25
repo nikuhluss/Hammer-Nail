@@ -12,7 +12,7 @@ concurrency:
 jobs:
   validate:
     name: Pre-release validation
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 45
     steps:
       - name: Checkout
@@ -61,7 +61,7 @@ jobs:
   publish:
     name: Archive & upload to App Store Connect
     needs: validate
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - name: Checkout
