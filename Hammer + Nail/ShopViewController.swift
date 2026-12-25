@@ -6,7 +6,8 @@
 import UIKit
 import StoreKit
 
-class ProductCell: UITableViewCell {
+/// High-contrast shop row — opaque card, Dynamic Type, vertical text + price/buy row.
+final class ProductCell: UITableViewCell {
     static let identifier = "ProductCell"
 
     let nameLabel = UILabel()
@@ -14,6 +15,10 @@ class ProductCell: UITableViewCell {
     let priceLabel = UILabel()
     let buyButton = UIButton(type: .system)
     var purchaseAction: (() -> Void)?
+
+    private let textStack = UIStackView()
+    private let actionStack = UIStackView()
+    private let mainStack = UIStackView()
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -25,48 +30,81 @@ class ProductCell: UITableViewCell {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        purchaseAction = nil
+        nameLabel.textColor = ConstructionTheme.ink
+        descriptionLabel.textColor = ConstructionTheme.inkSecondary
+        priceLabel.textColor = ConstructionTheme.ink
+        refreshFonts()
+    }
+
     private func setupCellUI() {
-        nameLabel.font = UIFont.preferredFont(forTextStyle: .headline)
-        nameLabel.adjustsFontForContentSizeCategory = true
+        selectionStyle = .none
+        backgroundColor = ConstructionTheme.cardFill
+        contentView.backgroundColor = ConstructionTheme.cardFill
+
         nameLabel.textColor = ConstructionTheme.ink
         nameLabel.numberOfLines = 0
+        nameLabel.adjustsFontForContentSizeCategory = true
+        nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        descriptionLabel.font = UIFont.preferredFont(forTextStyle: .subheadline)
-        descriptionLabel.adjustsFontForContentSizeCategory = true
         descriptionLabel.textColor = ConstructionTheme.inkSecondary
         descriptionLabel.numberOfLines = 0
+        descriptionLabel.adjustsFontForContentSizeCategory = true
+        descriptionLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        priceLabel.font = UIFont.preferredFont(forTextStyle: .body)
-        priceLabel.adjustsFontForContentSizeCategory = true
         priceLabel.textColor = ConstructionTheme.ink
-        priceLabel.textAlignment = .right
+        priceLabel.textAlignment = .left
+        priceLabel.adjustsFontForContentSizeCategory = true
+        priceLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        priceLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-        buyButton.layer.cornerRadius = 8
+        buyButton.setContentHuggingPriority(.required, for: .horizontal)
+        buyButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         applyBuyConfiguration(title: "Buy", enabled: true, processing: false)
 
-        let textStack = UIStackView(arrangedSubviews: [nameLabel, descriptionLabel])
         textStack.axis = .vertical
-        textStack.spacing = 4
+        textStack.spacing = 6
+        textStack.alignment = .fill
+        textStack.addArrangedSubview(nameLabel)
+        textStack.addArrangedSubview(descriptionLabel)
 
-        let mainStack = UIStackView(arrangedSubviews: [textStack, priceLabel, buyButton])
-        mainStack.axis = .horizontal
-        mainStack.alignment = .center
-        mainStack.spacing = 10
+        actionStack.axis = .horizontal
+        actionStack.alignment = .center
+        actionStack.spacing = 12
+        actionStack.distribution = .fill
+        actionStack.addArrangedSubview(priceLabel)
+        actionStack.addArrangedSubview(buyButton)
+
+        mainStack.axis = .vertical
+        mainStack.spacing = 12
+        mainStack.alignment = .fill
+        mainStack.addArrangedSubview(textStack)
+        mainStack.addArrangedSubview(actionStack)
         mainStack.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(mainStack)
 
-        textStack.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        textStack.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        priceLabel.setContentHuggingPriority(.defaultHigh, for: .horizontal)
-        buyButton.setContentHuggingPriority(.defaultHigh, for: .horizontal)
-
         NSLayoutConstraint.activate([
-            mainStack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 10),
-            mainStack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -10),
-            mainStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 15),
-            mainStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -15),
-            buyButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 80)
+            mainStack.topAnchor.constraint(equalTo: contentView.layoutMarginsGuide.topAnchor, constant: 4),
+            mainStack.bottomAnchor.constraint(equalTo: contentView.layoutMarginsGuide.bottomAnchor, constant: -4),
+            mainStack.leadingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.leadingAnchor),
+            mainStack.trailingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.trailingAnchor),
+            buyButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 88)
         ])
+
+        refreshFonts()
+    }
+
+    func refreshFonts() {
+        nameLabel.font = ConstructionTheme.yardTitleFont()
+        descriptionLabel.font = ConstructionTheme.yardBodyFont()
+        priceLabel.font = ConstructionTheme.shopPriceFont()
+        if let currentTitle = buyButton.configuration?.title {
+            let enabled = buyButton.isEnabled
+            let processing = buyButton.alpha < 1
+            applyBuyConfiguration(title: currentTitle, enabled: enabled, processing: processing)
+        }
     }
 
     @objc private func buyButtonTapped() {
@@ -77,17 +115,21 @@ class ProductCell: UITableViewCell {
         nameLabel.text = product.displayName
         descriptionLabel.text = product.description
         priceLabel.text = product.displayPrice
+        priceLabel.accessibilityLabel = "Price \(product.displayPrice)"
         purchaseAction = purchaseHandler
+        refreshFonts()
 
         if isPurchased && !isConsumable {
-            applyBuyConfiguration(title: "Owned", enabled: false, processing: false)
+            applyBuyConfiguration(title: ShopRowCopy.ownedBadgeTitle(), enabled: false, processing: false)
+            priceLabel.textColor = ConstructionTheme.inkSecondary
         } else {
             applyBuyConfiguration(title: "Buy", enabled: true, processing: false)
+            priceLabel.textColor = ConstructionTheme.ink
         }
     }
 
     func showProcessing() {
-        applyBuyConfiguration(title: "...", enabled: false, processing: true)
+        applyBuyConfiguration(title: "…", enabled: false, processing: true)
     }
 
     private func applyBuyConfiguration(title: String, enabled: Bool, processing: Bool) {
@@ -95,28 +137,21 @@ class ProductCell: UITableViewCell {
         config.title = title
         config.baseForegroundColor = .white
         config.baseBackgroundColor = enabled ? ConstructionTheme.safetyOrange : .systemGray
-        config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14)
+        config.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16)
+        config.cornerStyle = .medium
         config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
             var outgoing = incoming
-            outgoing.font = UIFont.preferredFont(forTextStyle: .subheadline).withWeight(.bold)
+            outgoing.font = ConstructionTheme.yardBuyFont()
             return outgoing
         }
         buyButton.configuration = config
         buyButton.isEnabled = enabled
-        buyButton.alpha = processing ? 0.5 : 1.0
+        buyButton.alpha = processing ? 0.55 : 1.0
+        buyButton.accessibilityLabel = enabled ? "Buy \(nameLabel.text ?? "item")" : title
     }
 }
 
-private extension UIFont {
-    func withWeight(_ weight: UIFont.Weight) -> UIFont {
-        let descriptor = fontDescriptor.addingAttributes([
-            .traits: [UIFontDescriptor.TraitKey.weight: weight]
-        ])
-        return UIFont(descriptor: descriptor, size: pointSize)
-    }
-}
-
-class ShopViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
+final class ShopViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
 
     var storeManager: StoreManager!
 
@@ -189,6 +224,19 @@ class ShopViewController: UIViewController, UITableViewDataSource, UITableViewDe
         }
     }
 
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        guard traitCollection.preferredContentSizeCategory != previousTraitCollection?.preferredContentSizeCategory else {
+            return
+        }
+        statusTitleLabel.font = ConstructionTheme.yardHeaderFont()
+        statusMessageLabel.font = ConstructionTheme.yardBodyFont()
+        if let nav = navigationController {
+            ConstructionTheme.applyReadableNavigationBar(to: nav)
+        }
+        tableView.reloadData()
+    }
+
     deinit {
         NotificationCenter.default.removeObserver(self)
     }
@@ -206,6 +254,9 @@ class ShopViewController: UIViewController, UITableViewDataSource, UITableViewDe
             target: self,
             action: #selector(restoreTapped)
         )
+        if let nav = navigationController {
+            ConstructionTheme.applyReadableNavigationBar(to: nav)
+        }
     }
 
     private func setupTableView() {
@@ -213,10 +264,11 @@ class ShopViewController: UIViewController, UITableViewDataSource, UITableViewDe
         tableView.delegate = self
         tableView.register(ProductCell.self, forCellReuseIdentifier: ProductCell.identifier)
         tableView.rowHeight = UITableView.automaticDimension
-        tableView.estimatedRowHeight = 90
+        tableView.estimatedRowHeight = 120
         tableView.translatesAutoresizingMaskIntoConstraints = false
         tableView.allowsSelection = false
         tableView.backgroundColor = .clear
+        tableView.separatorInset = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
         view.addSubview(tableView)
 
         NSLayoutConstraint.activate([
@@ -228,13 +280,13 @@ class ShopViewController: UIViewController, UITableViewDataSource, UITableViewDe
     }
 
     private func setupEmptyState() {
-        statusTitleLabel.font = UIFont.preferredFont(forTextStyle: .title3)
+        statusTitleLabel.font = ConstructionTheme.yardHeaderFont()
         statusTitleLabel.adjustsFontForContentSizeCategory = true
         statusTitleLabel.textColor = ConstructionTheme.ink
         statusTitleLabel.textAlignment = .center
         statusTitleLabel.numberOfLines = 0
 
-        statusMessageLabel.font = UIFont.preferredFont(forTextStyle: .subheadline)
+        statusMessageLabel.font = ConstructionTheme.yardBodyFont()
         statusMessageLabel.adjustsFontForContentSizeCategory = true
         statusMessageLabel.textColor = ConstructionTheme.inkSecondary
         statusMessageLabel.textAlignment = .center
@@ -245,6 +297,11 @@ class ShopViewController: UIViewController, UITableViewDataSource, UITableViewDe
         retryConfig.baseForegroundColor = .white
         retryConfig.baseBackgroundColor = ConstructionTheme.safetyOrange
         retryConfig.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 24, bottom: 12, trailing: 24)
+        retryConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+            var outgoing = incoming
+            outgoing.font = ConstructionTheme.yardBuyFont()
+            return outgoing
+        }
         retryButton.configuration = retryConfig
         retryButton.addTarget(self, action: #selector(retryTapped), for: .touchUpInside)
         retryButton.accessibilityIdentifier = "shop.retry"
@@ -386,25 +443,58 @@ class ShopViewController: UIViewController, UITableViewDataSource, UITableViewDe
         }
     }
 
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        guard let section = Section.at(section) else { return nil }
-        switch section {
-        case .pro: return proProducts.isEmpty ? nil : "Pro Tools"
-        case .crates: return crateProducts.isEmpty ? nil : "Supply Crates (Builder Bucks)"
-        case .colors: return colorProducts.isEmpty ? nil : "Hammer Color Packs"
+    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        guard let sectionKind = Section.at(section) else { return nil }
+        let hasProducts: Bool
+        switch sectionKind {
+        case .pro: hasProducts = !proProducts.isEmpty
+        case .crates: hasProducts = !crateProducts.isEmpty
+        case .colors: hasProducts = !colorProducts.isEmpty
         }
+        guard let title = ShopRowCopy.sectionHeader(for: section, hasProducts: hasProducts) else {
+            return nil
+        }
+
+        let label = UILabel()
+        label.text = title
+        label.font = ConstructionTheme.yardSectionFont()
+        label.textColor = ConstructionTheme.ink
+        label.adjustsFontForContentSizeCategory = true
+        label.numberOfLines = 0
+
+        let container = UIView()
+        label.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.topAnchor.constraint(equalTo: container.topAnchor, constant: 10),
+            label.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -4),
+            label.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 4),
+            label.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -4)
+        ])
+        return container
     }
 
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         guard let section = Section.at(section) else { return nil }
         switch section {
         case .pro:
-            return "Pro Hammer doubles nails from taps and helpers, and raises the offline cap to 16 hours."
+            return proProducts.isEmpty ? nil
+                : "Pro Hammer doubles nails from taps and helpers, and raises the offline cap to 16 hours."
         case .crates:
-            return "Consumable crates credit Builder Bucks immediately. Restore Purchases does not re-grant crates."
+            return crateProducts.isEmpty ? nil
+                : "Consumable crates credit Builder Bucks immediately. Restore Purchases does not re-grant crates."
         case .colors:
-            return "Purchases are processed by Apple. Restore recovers color packs and Pro Hammer. See Settings → Privacy Policy."
+            return colorProducts.isEmpty ? nil
+                : "Purchases are processed by Apple. Restore recovers color packs and Pro Hammer. See Settings → Privacy Policy."
         }
+    }
+
+    func tableView(_ tableView: UITableView, willDisplayFooterView view: UIView, forSection section: Int) {
+        guard let footer = view as? UITableViewHeaderFooterView else { return }
+        footer.textLabel?.textColor = ConstructionTheme.inkSecondary
+        footer.textLabel?.font = ConstructionTheme.yardMetaFont()
+        footer.textLabel?.numberOfLines = 0
+        footer.textLabel?.adjustsFontForContentSizeCategory = true
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {

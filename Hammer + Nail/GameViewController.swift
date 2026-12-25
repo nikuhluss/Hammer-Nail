@@ -82,7 +82,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         view.addSubview(overlayView)
 
         menuView = UIView()
-        menuView.backgroundColor = UIColor(white: 0.95, alpha: 1)
+        // Opaque card fill — forced light surface so Dark Mode `.label` never washes out titles.
+        menuView.backgroundColor = ConstructionTheme.cardFill
         menuView.layer.cornerRadius = 15
         menuView.layer.shadowOpacity = 0.3
         menuView.layer.shadowRadius = 10
@@ -99,26 +100,30 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         menuStackView.translatesAutoresizingMaskIntoConstraints = false
         menuView.addSubview(menuStackView)
 
-        let titleLabel = UILabel()
-        titleLabel.text = "Menu"
-        titleLabel.font = UIFont.systemFont(ofSize: 20, weight: .bold)
-        titleLabel.textAlignment = .center
-        menuStackView.addArrangedSubview(titleLabel)
-        menuStackView.setCustomSpacing(15, after: titleLabel)
+        menuTitleLabel = UILabel()
+        menuTitleLabel.text = "Menu"
+        menuTitleLabel.font = ConstructionTheme.menuTitleFont()
+        menuTitleLabel.textColor = ConstructionTheme.ink
+        menuTitleLabel.textAlignment = .center
+        menuTitleLabel.adjustsFontForContentSizeCategory = true
+        menuTitleLabel.accessibilityTraits = .header
+        menuStackView.addArrangedSubview(menuTitleLabel)
+        menuStackView.setCustomSpacing(18, after: menuTitleLabel)
 
         let options = ["Leaderboard", "Customize", "Shop", "Contractor Yard", "Settings", "Share"]
 
         for (index, option) in options.enumerated() {
             let button = UIButton(type: .system)
             button.setTitle(option, for: .normal)
-            button.setTitleColor(.black, for: .normal)
-            button.titleLabel?.font = UIFont.systemFont(ofSize: 18, weight: .medium)
+            button.setTitleColor(ConstructionTheme.ink, for: .normal)
+            button.titleLabel?.font = ConstructionTheme.menuOptionFont()
+            button.titleLabel?.adjustsFontForContentSizeCategory = true
             button.contentHorizontalAlignment = .center
             button.tag = index
             button.addTarget(self, action: #selector(menuOptionSelected(_:)), for: .touchUpInside)
 
             menuStackView.addArrangedSubview(button)
-            button.heightAnchor.constraint(equalToConstant: 50).isActive = true
+            button.heightAnchor.constraint(greaterThanOrEqualToConstant: 50).isActive = true
 
             if index < options.count - 1 {
                 let separator = createSeparator()
@@ -134,11 +139,12 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
         let closeButton = UIButton(type: .system)
         closeButton.setTitle("Close", for: .normal)
-        closeButton.setTitleColor(.systemRed, for: .normal)
-        closeButton.titleLabel?.font = UIFont.systemFont(ofSize: 18, weight: .semibold)
+        closeButton.setTitleColor(UIColor(red: 0.75, green: 0.12, blue: 0.12, alpha: 1), for: .normal)
+        closeButton.titleLabel?.font = ConstructionTheme.menuOptionFont()
+        closeButton.titleLabel?.adjustsFontForContentSizeCategory = true
         closeButton.addTarget(self, action: #selector(toggleMenu), for: .touchUpInside)
         menuStackView.addArrangedSubview(closeButton)
-        closeButton.heightAnchor.constraint(equalToConstant: 50).isActive = true
+        closeButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 50).isActive = true
 
         // --- Constraints (Keep Original + Add StackView Constraints) ---
         NSLayoutConstraint.activate([
@@ -229,6 +235,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     // Menu Elements
     var menuButton: UIButton!
     var menuView: UIView!
+    var menuTitleLabel: UILabel!
     var isMenuOpen = false
     var overlayView: UIView!
 
@@ -482,7 +489,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     // Helper for menu separators
     func createSeparator() -> UIView {
         let separator = UIView()
-        separator.backgroundColor = UIColor.lightGray.withAlphaComponent(0.3)
+        separator.backgroundColor = ConstructionTheme.steel.withAlphaComponent(0.35)
         separator.translatesAutoresizingMaskIntoConstraints = false
         separator.heightAnchor.constraint(equalToConstant: 1).isActive = true
         return separator
@@ -493,7 +500,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     func setupCustomizationUI() {
         // Main Container for Customization
         customizationContainerView = UIView()
-        customizationContainerView.backgroundColor = UIColor(white: 0.9, alpha: 0.95)
+        customizationContainerView.backgroundColor = ConstructionTheme.cardFill
         customizationContainerView.layer.cornerRadius = 20
         customizationContainerView.layer.shadowColor = UIColor.black.cgColor
         customizationContainerView.layer.shadowOffset = CGSize(width: 0, height: 5)
@@ -511,11 +518,13 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         closeButton.translatesAutoresizingMaskIntoConstraints = false
         customizationContainerView.addSubview(closeButton)
 
-        // Title Label
+        // Title Label — explicit ink on light card (Dark Mode `.label` would wash out).
         let titleLabel = UILabel()
         titleLabel.text = "Customize Hammer"
-        titleLabel.font = UIFont.systemFont(ofSize: 22, weight: .bold)
+        titleLabel.font = ConstructionTheme.menuTitleFont()
+        titleLabel.textColor = ConstructionTheme.ink
         titleLabel.textAlignment = .center
+        titleLabel.adjustsFontForContentSizeCategory = true
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         customizationContainerView.addSubview(titleLabel)
 
@@ -530,8 +539,10 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         // Head Color Section Label
         let headLabel = UILabel()
         headLabel.text = "Head Color"
-        headLabel.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
+        headLabel.font = ConstructionTheme.yardTitleFont()
+        headLabel.textColor = ConstructionTheme.ink
         headLabel.textAlignment = .center
+        headLabel.adjustsFontForContentSizeCategory = true
         headLabel.translatesAutoresizingMaskIntoConstraints = false
         customizationContainerView.addSubview(headLabel)
 
@@ -542,8 +553,10 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         // Handle Color Section Label
         let handleLabel = UILabel()
         handleLabel.text = "Handle Color"
-        handleLabel.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
+        handleLabel.font = ConstructionTheme.yardTitleFont()
+        handleLabel.textColor = ConstructionTheme.ink
         handleLabel.textAlignment = .center
+        handleLabel.adjustsFontForContentSizeCategory = true
         handleLabel.translatesAutoresizingMaskIntoConstraints = false
         customizationContainerView.addSubview(handleLabel)
 
@@ -832,6 +845,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
         // Embed in a Navigation Controller for the title bar and close button
         let navController = UINavigationController(rootViewController: shopVC)
+        ConstructionTheme.applyReadableNavigationBar(to: navController)
         navController.modalPresentationStyle = .pageSheet // Or .formSheet etc.
         self.present(navController, animated: true, completion: nil)
     }
@@ -1359,6 +1373,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         settings.storeManager = storeManager
         settings.gameCenter = gameCenter
         let nav = UINavigationController(rootViewController: settings)
+        ConstructionTheme.applyReadableNavigationBar(to: nav)
         nav.modalPresentationStyle = .pageSheet
         present(nav, animated: true)
     }
@@ -1367,6 +1382,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         let yard = YardViewController(gameModel: gameModel)
         yard.delegate = self
         let nav = UINavigationController(rootViewController: yard)
+        ConstructionTheme.applyReadableNavigationBar(to: nav)
         nav.modalPresentationStyle = .pageSheet
         present(nav, animated: true)
     }
