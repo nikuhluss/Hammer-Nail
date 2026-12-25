@@ -226,7 +226,10 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     // Idle clicker game model (persisted)
     var gameModel: GameModel!
     var idleTimer: Timer?
+    var autosaveTimer: Timer?
     var lastTickDate: Date = Date()
+    /// Periodic disk flush so a mid-session crash loses at most ~30s of idle progress.
+    private let autosaveInterval: TimeInterval = 30
 
     // UI Elements
     var nailsLabel: UILabel!
@@ -320,6 +323,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
         authenticateLocalPlayer()
         startIdleTimer()
+        startAutosaveTimer()
 
         let offline = gameModel.applyOfflineProgress()
         refreshHUD()
@@ -1318,6 +1322,13 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         }
     }
 
+    func startAutosaveTimer() {
+        autosaveTimer?.invalidate()
+        autosaveTimer = Timer.scheduledTimer(withTimeInterval: autosaveInterval, repeats: true) { [weak self] _ in
+            self?.persistGame()
+        }
+    }
+
     func idleTick() {
         let now = Date()
         let delta = now.timeIntervalSince(lastTickDate)
@@ -1341,6 +1352,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         }
         idleTimer?.invalidate()
         idleTimer = nil
+        autosaveTimer?.invalidate()
+        autosaveTimer = nil
     }
 
     @objc func appWillEnterForeground() {
@@ -1348,6 +1361,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         refreshHUD()
         persistGame()
         startIdleTimer()
+        startAutosaveTimer()
         if let offline, offline.nailsEarned > 0 || offline.builderBucksEarned > 0 {
             showOfflineSummary(offline)
         }

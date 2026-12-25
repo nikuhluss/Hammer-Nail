@@ -1,0 +1,171 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Pre-release validation
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          XCODE_APP="$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)"
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+
+      - name: Config sanity checks
+        run: |
+          chmod +x ci_scripts/sanity_check.sh
+          ./ci_scripts/sanity_check.sh
+
+      - name: Resolve iOS Simulator destination
+        id: sim
+        run: |
+          set -euo pipefail
+          LINE="$(xcrun simctl list devices available | grep -E 'iPhone' | grep -v unavailable | head -1 || true)"
+          [[ -n "$LINE" ]] || { xcrun simctl list devices; exit 1; }
+          UDID="$(echo "$LINE" | sed -E 's/.*\(([A-F0-9-]+)\).*/\1/')"
+          echo "destination=platform=iOS Simulator,id=${UDID}" >> "$GITHUB_OUTPUT"
+
+      - name: Unit tests
+        run: |
+          set -euo pipefail
+          xcodebuild test \
+            -project "Hammer + Nail.xcodeproj" \
+            -scheme "Hammer + Nail" \
+            -destination "${{ steps.sim.outputs.destination }}" \
+            -only-testing:"Hammer + NailTests" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Release build (unsigned)
+        run: |
+          set -euo pipefail
+          xcodebuild build \
+            -project "Hammer + Nail.xcodeproj" \
+            -scheme "Hammer + Nail" \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO
+
+  publish:
+    name: Archive & upload to App Store Connect
+    needs: validate
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check App Store Connect secrets
+        id: secrets
+        run: |
+          set +e
+          MISSING=()
+          [[ -n "${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}" ]] || MISSING+=("APP_STORE_CONNECT_API_KEY_P8")
+          [[ -n "${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}" ]] || MISSING+=("APP_STORE_CONNECT_API_KEY_ID")
+          [[ -n "${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}" ]] || MISSING+=("APP_STORE_CONNECT_ISSUER_ID")
+          [[ -n "${{ secrets.APPLE_TEAM_ID }}" ]] || MISSING+=("APPLE_TEAM_ID")
+
+          if [[ ${#MISSING[@]} -gt 0 ]]; then
+            {
+              echo "## Release upload skipped"
+              echo ""
+              echo "Validation passed, but App Store Connect upload was **skipped** because these GitHub Secrets are not set yet:"
+              echo ""
+              for s in "${MISSING[@]}"; do echo "- \`$s\`"; done
+              echo ""
+              echo "Add them under **Settings → Secrets and variables → Actions**, then re-run this workflow or merge again."
+              echo "See \`docs/release-pipeline.md\` for exact setup steps."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Missing secrets: ${MISSING[*]}"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "All App Store Connect secrets are present."
+          fi
+
+      - name: Skip notice
+        if: steps.secrets.outputs.ready != 'true'
+        run: |
+          echo "Skipping archive/upload — secrets not configured. Main stays green."
+
+      - name: Select Xcode
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          XCODE_APP="$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)"
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+
+      - name: Write API key
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
+          echo "${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}" > "$KEY_PATH"
+          chmod 600 "$KEY_PATH"
+          echo "API_KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+
+      - name: Prepare ExportOptions
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          # Inject Team ID into ExportOptions for automatic signing.
+          EXPORT="$RUNNER_TEMP/ExportOptions.plist"
+          cp ci_scripts/ExportOptions.plist "$EXPORT"
+          /usr/libexec/PlistBuddy -c "Add :teamID string ${{ secrets.APPLE_TEAM_ID }}" "$EXPORT" 2>/dev/null \
+            || /usr/libexec/PlistBuddy -c "Set :teamID ${{ secrets.APPLE_TEAM_ID }}" "$EXPORT"
+          echo "EXPORT_OPTIONS=$EXPORT" >> "$GITHUB_ENV"
+
+      - name: Archive
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          BUILD_NUMBER="${{ github.run_number }}"
+          echo "Using CURRENT_PROJECT_VERSION=$BUILD_NUMBER"
+
+          xcodebuild archive \
+            -project "Hammer + Nail.xcodeproj" \
+            -scheme "Hammer + Nail" \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/HammerNail.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$API_KEY_PATH" \
+            -authenticationKeyID "${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}" \
+            -authenticationKeyIssuerID "${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            DEVELOPMENT_TEAM="${{ secrets.APPLE_TEAM_ID }}"
+
+      - name: Export & upload to App Store Connect
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/HammerNail.xcarchive" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -exportOptionsPlist "$EXPORT_OPTIONS" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$API_KEY_PATH" \
+            -authenticationKeyID "${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}" \
+            -authenticationKeyIssuerID "${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}"
+
+          {
+            echo "## Uploaded to App Store Connect"
+            echo ""
+            echo "- Build number: \`${{ github.run_number }}\`"
+            echo "- Commit: \`${{ github.sha }}\`"
+            echo "- Check TestFlight in App Store Connect once processing finishes."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Cleanup API key
+        if: always() && steps.secrets.outputs.ready == 'true'
+        run: rm -f "$API_KEY_PATH"

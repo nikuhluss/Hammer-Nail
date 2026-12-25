@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Build, Test & Sanity
+    # macos-latest is Apple Silicon (same class as macos-15) and usually has more
+    # hosted-runner capacity than a pinned macos-15 label.
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          # Prefer the newest installed Xcode on the runner.
+          XCODE_APP="$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)"
+          if [[ -z "$XCODE_APP" ]]; then
+            echo "No Xcode.app found" >&2
+            exit 1
+          fi
+          echo "Using $XCODE_APP"
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+
+      - name: Config sanity checks
+        run: |
+          chmod +x ci_scripts/sanity_check.sh
+          ./ci_scripts/sanity_check.sh
+
+      - name: Resolve iOS Simulator destination
+        id: sim
+        run: |
+          set -euo pipefail
+          # Prefer a modern iPhone simulator; fall back to any available iPhone.
+          LINE="$(xcrun simctl list devices available | grep -E 'iPhone' | grep -v unavailable | head -1 || true)"
+          if [[ -z "$LINE" ]]; then
+            echo "No available iPhone simulator" >&2
+            xcrun simctl list devices
+            exit 1
+          fi
+          # Example: "    iPhone 16 (ABCD-UUID) (Shutdown)"
+          NAME="$(echo "$LINE" | sed -E 's/^[[:space:]]*([^(]+) \(.*/\1/' | sed 's/[[:space:]]*$//')"
+          UDID="$(echo "$LINE" | sed -E 's/.*\(([A-F0-9-]+)\).*/\1/')"
+          echo "destination=platform=iOS Simulator,id=${UDID}" >> "$GITHUB_OUTPUT"
+          echo "Resolved simulator: ${NAME} (${UDID})"
+
+      - name: Unit tests
+        run: |
+          set -euo pipefail
+          set -o pipefail
+          xcodebuild test \
+            -project "Hammer + Nail.xcodeproj" \
+            -scheme "Hammer + Nail" \
+            -destination "${{ steps.sim.outputs.destination }}" \
+            -only-testing:"Hammer + NailTests" \
+            -resultBundlePath TestResults.xcresult \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee xcodebuild-test.log
+
+      - name: Release build (unsigned, generic iOS)
+        run: |
+          set -euo pipefail
+          set -o pipefail
+          xcodebuild build \
+            -project "Hammer + Nail.xcodeproj" \
+            -scheme "Hammer + Nail" \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee xcodebuild-release.log
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcresult-${{ github.run_id }}
+          path: |
+            TestResults.xcresult
+            xcodebuild-test.log
+            xcodebuild-release.log
+          if-no-files-found: ignore

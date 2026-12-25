@@ -1,0 +1,102 @@
+#!/bin/bash
+# Static config sanity checks for Hammer + Nail (runs in CI and locally).
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+fail() { echo "❌ $1" >&2; exit 1; }
+ok() { echo "✅ $1"; }
+
+echo "==> Hammer + Nail config sanity"
+
+# Required project files
+[[ -f "Hammer + Nail/PrivacyInfo.xcprivacy" ]] || fail "Missing PrivacyInfo.xcprivacy"
+[[ -f "Hammer + Nail/Hammer + Nail.entitlements" ]] || fail "Missing entitlements"
+[[ -f "Shop.storekit/Configuration.storekit" ]] || fail "Missing StoreKit configuration"
+[[ -f "Hammer + Nail.xcodeproj/project.pbxproj" ]] || fail "Missing Xcode project"
+ok "Required project files present"
+
+# Privacy manifest basics
+/usr/libexec/PlistBuddy -c 'Print :NSPrivacyTracking' "Hammer + Nail/PrivacyInfo.xcprivacy" | grep -q 'false' \
+  || fail "NSPrivacyTracking must be false"
+ok "PrivacyInfo.xcprivacy tracking disabled"
+
+# Entitlements include Game Center
+/usr/libexec/PlistBuddy -c 'Print :com.apple.developer.game-center' "Hammer + Nail/Hammer + Nail.entitlements" | grep -q 'true' \
+  || fail "Game Center entitlement missing"
+ok "Game Center entitlement enabled"
+
+# Export compliance key in generated Info.plist settings
+grep -q 'INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO' "Hammer + Nail.xcodeproj/project.pbxproj" \
+  || fail "ITSAppUsesNonExemptEncryption must be NO in project settings"
+ok "Export compliance key set (ITSAppUsesNonExemptEncryption=NO)"
+
+# Versioning keys present
+grep -q 'MARKETING_VERSION' "Hammer + Nail.xcodeproj/project.pbxproj" || fail "MARKETING_VERSION missing"
+grep -q 'CURRENT_PROJECT_VERSION' "Hammer + Nail.xcodeproj/project.pbxproj" || fail "CURRENT_PROJECT_VERSION missing"
+grep -q 'dwarf-with-dsym' "Hammer + Nail.xcodeproj/project.pbxproj" || fail "Release dSYM generation missing"
+ok "Versioning and Release dSYM settings present"
+
+# Product IDs must appear in StoreKit config
+REQUIRED_IDS=(pro1 bb1 bb2 bb3 bb4 ht1 ho1 hp1 hy1 hdb1 hw1 hbs1 hsg1)
+STOREKIT="Shop.storekit/Configuration.storekit"
+for id in "${REQUIRED_IDS[@]}"; do
+  grep -q "\"productID\" : \"$id\"" "$STOREKIT" || fail "StoreKit config missing productID $id"
+done
+ok "StoreKit configuration contains all ${#REQUIRED_IDS[@]} product IDs"
+
+# Source of truth in ProductIDs enum
+for id in "${REQUIRED_IDS[@]}"; do
+  grep -q "\"$id\"" "Hammer + Nail/StoreManager.swift" || fail "ProductIDs missing $id"
+done
+ok "ProductIDs enum lists all catalog IDs"
+
+# Leaderboard ID stable
+grep -q 'com.app.Hammer---Nail.highscores' "Hammer + Nail/GameCenterManager.swift" \
+  || fail "Leaderboard ID missing/changed"
+ok "Game Center leaderboard ID present"
+
+# No retired currency name in product sources (exclude tests that assert the ban).
+BANNED_HITS="$(grep -RIn --include='*.swift' --include='*.storyboard' --include='*.storekit' -e 'Job Pay' \
+  "Hammer + Nail" "Shop.storekit" 2>/dev/null || true)"
+if [[ -n "$BANNED_HITS" ]]; then
+  echo "$BANNED_HITS"
+  fail "Found retired currency name in product sources"
+fi
+ok "Currency copy uses Builder Bucks (no retired currency label in sources)"
+
+# Workflow files are valid-enough YAML (python if available)
+if command -v python3 >/dev/null 2>&1; then
+  python3 - <<'PY'
+import sys, pathlib
+try:
+    import yaml  # type: ignore
+except ImportError:
+    # Fallback: minimal structural check without PyYAML
+    for path in pathlib.Path('.github/workflows').glob('*.yml'):
+        text = path.read_text()
+        assert text.lstrip().startswith('name:'), f"{path} missing name"
+        assert 'on:' in text or 'on :' in text, f"{path} missing on:"
+        assert 'jobs:' in text, f"{path} missing jobs:"
+        print(f"YAML structure OK (no PyYAML): {path}")
+    sys.exit(0)
+
+for path in pathlib.Path('.github/workflows').glob('*.yml'):
+    with path.open() as f:
+        yaml.safe_load(f)
+    print(f"YAML parsed OK: {path}")
+PY
+  ok "GitHub Actions workflow YAML validated"
+else
+  echo "⚠️  python3 unavailable; skipped YAML parse check"
+fi
+
+# Release pipeline artifacts
+[[ -f "ci_scripts/ExportOptions.plist" ]] || fail "Missing ci_scripts/ExportOptions.plist"
+[[ -f "docs/release-pipeline.md" ]] || fail "Missing docs/release-pipeline.md"
+[[ -f ".github/workflows/ci.yml" ]] || fail "Missing .github/workflows/ci.yml"
+[[ -f ".github/workflows/release.yml" ]] || fail "Missing .github/workflows/release.yml"
+ok "CI/CD pipeline files present"
+
+echo "==> All sanity checks passed"

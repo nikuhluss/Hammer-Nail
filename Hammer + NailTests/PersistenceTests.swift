@@ -1,0 +1,176 @@
+import Foundation
+import Testing
+@testable import Hammer___Nail
+
+/// Serialized + isolated temp directories so parallel suite runners cannot clobber saves.
+@Suite(.serialized)
+struct PersistenceTests {
+
+    private func withIsolatedStore(_ body: () throws -> Void) rethrows {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("HammerNailTests-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let previous = GamePersistence.directoryOverride
+        GamePersistence.directoryOverride = dir
+        defer {
+            GamePersistence.directoryOverride = previous
+            try? FileManager.default.removeItem(at: dir)
+        }
+        try body()
+    }
+
+    @Test func gameStateRoundTripsThroughPersistence() throws {
+        try withIsolatedStore {
+            var state = GameState.fresh()
+            state.builderBucks = 321
+            state.totalNailsHammered = 999
+            state.handleTier = 2
+            state.helperCounts["framing"] = 3
+            state.currentJobIndex = 2
+            state.currentJobProgress = 40
+            state.hasProHammer = true
+            state.creditedTransactionIDs = ["tx-a", "tx-b"]
+
+            GamePersistence.save(state)
+            let loaded = try #require(GamePersistence.load())
+            #expect(loaded.builderBucks == state.builderBucks)
+            #expect(loaded.totalNailsHammered == state.totalNailsHammered)
+            #expect(loaded.handleTier == state.handleTier)
+            #expect(loaded.helperCounts["framing"] == 3)
+            #expect(loaded.currentJobIndex == 2)
+            #expect(loaded.currentJobProgress == 40)
+            #expect(loaded.hasProHammer)
+            #expect(loaded.creditedTransactionIDs == ["tx-a", "tx-b"])
+            #expect(loaded.schemaVersion == GameState.currentSchemaVersion)
+        }
+    }
+
+    @Test func loadDetailedReportsMissingWhenNoSaveExists() throws {
+        try withIsolatedStore {
+            #expect(GamePersistence.loadDetailed() == .missing)
+            #expect(GamePersistence.load() == nil)
+        }
+    }
+
+    @Test func saveAlsoWritesLastGoodBackup() throws {
+        try withIsolatedStore {
+            var state = GameState.fresh()
+            state.builderBucks = 42
+            GamePersistence.save(state)
+
+            #expect(FileManager.default.fileExists(atPath: GamePersistence.saveURL.path))
+            #expect(FileManager.default.fileExists(atPath: GamePersistence.backupURL.path))
+
+            try FileManager.default.removeItem(at: GamePersistence.saveURL)
+            let outcome = GamePersistence.loadDetailed()
+            guard case .recoveredFromBackup(let recovered) = outcome else {
+                Issue.record("Expected backup recovery, got \(outcome)")
+                return
+            }
+            #expect(recovered.builderBucks == 42)
+        }
+    }
+
+    @Test func corruptPrimaryFallsBackToBackupWithoutWipingProgress() throws {
+        try withIsolatedStore {
+            var state = GameState.fresh()
+            state.totalNailsHammered = 7_777
+            state.builderBucks = 888
+            GamePersistence.save(state)
+
+            try Data("not-json{{{".utf8).write(to: GamePersistence.saveURL, options: [.atomic])
+
+            let outcome = GamePersistence.loadDetailed()
+            guard case .recoveredFromBackup(let recovered) = outcome else {
+                Issue.record("Expected backup recovery after corrupt primary, got \(outcome)")
+                return
+            }
+            #expect(recovered.totalNailsHammered == 7_777)
+            #expect(recovered.builderBucks == 888)
+        }
+    }
+
+    @Test func completelyCorruptSavesDoNotCrashAndReportFailure() throws {
+        try withIsolatedStore {
+            try Data("%%%corrupt%%%".utf8).write(to: GamePersistence.saveURL, options: [.atomic])
+            try Data("%%%also-corrupt%%%".utf8).write(to: GamePersistence.backupURL, options: [.atomic])
+
+            let outcome = GamePersistence.loadDetailed()
+            #expect(outcome == .failedCorrupt)
+            #expect(GamePersistence.load() == nil)
+        }
+    }
+
+    @Test func legacyPayloadWithoutSchemaVersionStillLoads() throws {
+        try withIsolatedStore {
+            // Mimics saves written before schemaVersion existed.
+            let legacyJSON = """
+            {
+              "totalNailsHammered": 120,
+              "builderBucks": 45,
+              "currentJobIndex": 1,
+              "currentJobProgress": 10,
+              "handleTier": 1,
+              "helperCounts": {"apprentice": 2},
+              "lastSaveDate": 0,
+              "hasProHammer": false,
+              "creditedTransactionIDs": []
+            }
+            """
+            try Data(legacyJSON.utf8).write(to: GamePersistence.saveURL, options: [.atomic])
+
+            let loaded = try #require(GamePersistence.load())
+            #expect(loaded.totalNailsHammered == 120)
+            #expect(loaded.builderBucks == 45)
+            #expect(loaded.currentJobIndex == 1)
+            #expect(loaded.handleTier == 1)
+            #expect(loaded.helperCounts["apprentice"] == 2)
+            #expect(loaded.schemaVersion == GameState.currentSchemaVersion)
+            for helper in GameCatalog.helpers {
+                #expect(loaded.helperCounts[helper.id] != nil)
+            }
+        }
+    }
+
+    @Test func migrationClampsNegativeAndOutOfRangeValues() {
+        var raw = GameState.fresh()
+        raw.totalNailsHammered = -5
+        raw.builderBucks = -20
+        raw.handleTier = 99
+        raw.helperCounts = ["apprentice": -3, "mystery": 9]
+        raw.currentJobProgress = -1
+
+        let migrated = GameState.migrated(from: raw)
+        #expect(migrated.totalNailsHammered == 0)
+        #expect(migrated.builderBucks == 0)
+        #expect(migrated.handleTier == GameCatalog.handles.count - 1)
+        #expect(migrated.helperCounts["apprentice"] == 0)
+        #expect(migrated.helperCounts["mystery"] == nil)
+        #expect(migrated.currentJobProgress == 0)
+        #expect(migrated.schemaVersion == GameState.currentSchemaVersion)
+    }
+
+    @Test func futureUnknownKeysDoNotBreakDecode() throws {
+        let json = """
+        {
+          "schemaVersion": 1,
+          "totalNailsHammered": 50,
+          "builderBucks": 10,
+          "currentJobIndex": 0,
+          "currentJobProgress": 5,
+          "handleTier": 0,
+          "helperCounts": {},
+          "lastSaveDate": 100,
+          "hasProHammer": false,
+          "creditedTransactionIDs": [],
+          "futureCosmeticSlot": "neon",
+          "futureSeasonPass": true
+        }
+        """
+        let data = Data(json.utf8)
+        let decoded = try JSONDecoder().decode(GameState.self, from: data)
+        let migrated = GameState.migrated(from: decoded)
+        #expect(migrated.totalNailsHammered == 50)
+        #expect(migrated.builderBucks == 10)
+    }
+}

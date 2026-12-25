@@ -27,6 +27,10 @@ struct PurchaseResult: Equatable {
 }
 
 struct GameState: Codable, Equatable {
+    /// Bump when adding/renaming persisted fields. Load path migrates older payloads.
+    static let currentSchemaVersion = 1
+
+    var schemaVersion: Int
     var totalNailsHammered: Int
     var builderBucks: Int
     var currentJobIndex: Int
@@ -41,6 +45,7 @@ struct GameState: Codable, Equatable {
 
     static func fresh(now: Date = Date()) -> GameState {
         GameState(
+            schemaVersion: currentSchemaVersion,
             totalNailsHammered: 0,
             builderBucks: 0,
             currentJobIndex: 0,
@@ -52,6 +57,97 @@ struct GameState: Codable, Equatable {
             creditedTransactionIDs: []
         )
     }
+
+    /// Normalizes values after decode so older or partially bad saves remain playable.
+    static func migrated(from raw: GameState) -> GameState {
+        var state = raw
+        state.schemaVersion = currentSchemaVersion
+        state.totalNailsHammered = max(0, state.totalNailsHammered)
+        state.builderBucks = max(0, state.builderBucks)
+        state.currentJobIndex = max(0, state.currentJobIndex)
+        state.currentJobProgress = max(0, state.currentJobProgress)
+        state.handleTier = max(0, min(state.handleTier, GameCatalog.handles.count - 1))
+
+        // Ensure every catalog helper key exists; drop unknown helper keys gently.
+        var helpers: [String: Int] = [:]
+        for helper in GameCatalog.helpers {
+            helpers[helper.id] = max(0, state.helperCounts[helper.id] ?? 0)
+        }
+        state.helperCounts = helpers
+
+        // Bound credited TX list.
+        if state.creditedTransactionIDs.count > 200 {
+            state.creditedTransactionIDs = Array(state.creditedTransactionIDs.suffix(200))
+        }
+
+        return state
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case schemaVersion
+        case totalNailsHammered
+        case builderBucks
+        case currentJobIndex
+        case currentJobProgress
+        case handleTier
+        case helperCounts
+        case lastSaveDate
+        case hasProHammer
+        case creditedTransactionIDs
+    }
+
+    init(
+        schemaVersion: Int = GameState.currentSchemaVersion,
+        totalNailsHammered: Int,
+        builderBucks: Int,
+        currentJobIndex: Int,
+        currentJobProgress: Int,
+        handleTier: Int,
+        helperCounts: [String: Int],
+        lastSaveDate: Date,
+        hasProHammer: Bool,
+        creditedTransactionIDs: [String]
+    ) {
+        self.schemaVersion = schemaVersion
+        self.totalNailsHammered = totalNailsHammered
+        self.builderBucks = builderBucks
+        self.currentJobIndex = currentJobIndex
+        self.currentJobProgress = currentJobProgress
+        self.handleTier = handleTier
+        self.helperCounts = helperCounts
+        self.lastSaveDate = lastSaveDate
+        self.hasProHammer = hasProHammer
+        self.creditedTransactionIDs = creditedTransactionIDs
+    }
+
+    /// Tolerant decode: missing fields use safe defaults so schema additions don't wipe progress.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 0
+        totalNailsHammered = try container.decodeIfPresent(Int.self, forKey: .totalNailsHammered) ?? 0
+        builderBucks = try container.decodeIfPresent(Int.self, forKey: .builderBucks) ?? 0
+        currentJobIndex = try container.decodeIfPresent(Int.self, forKey: .currentJobIndex) ?? 0
+        currentJobProgress = try container.decodeIfPresent(Int.self, forKey: .currentJobProgress) ?? 0
+        handleTier = try container.decodeIfPresent(Int.self, forKey: .handleTier) ?? 0
+        helperCounts = try container.decodeIfPresent([String: Int].self, forKey: .helperCounts) ?? [:]
+        lastSaveDate = try container.decodeIfPresent(Date.self, forKey: .lastSaveDate) ?? Date()
+        hasProHammer = try container.decodeIfPresent(Bool.self, forKey: .hasProHammer) ?? false
+        creditedTransactionIDs = try container.decodeIfPresent([String].self, forKey: .creditedTransactionIDs) ?? []
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(schemaVersion, forKey: .schemaVersion)
+        try container.encode(totalNailsHammered, forKey: .totalNailsHammered)
+        try container.encode(builderBucks, forKey: .builderBucks)
+        try container.encode(currentJobIndex, forKey: .currentJobIndex)
+        try container.encode(currentJobProgress, forKey: .currentJobProgress)
+        try container.encode(handleTier, forKey: .handleTier)
+        try container.encode(helperCounts, forKey: .helperCounts)
+        try container.encode(lastSaveDate, forKey: .lastSaveDate)
+        try container.encode(hasProHammer, forKey: .hasProHammer)
+        try container.encode(creditedTransactionIDs, forKey: .creditedTransactionIDs)
+    }
 }
 
 final class GameModel {
@@ -61,11 +157,7 @@ final class GameModel {
     var onStateChange: (() -> Void)?
 
     init(state: GameState = .fresh()) {
-        self.state = state
-        // Ensure every catalog helper has a count key.
-        for helper in GameCatalog.helpers where self.state.helperCounts[helper.id] == nil {
-            self.state.helperCounts[helper.id] = 0
-        }
+        self.state = GameState.migrated(from: state)
     }
 
     // MARK: - Derived stats
@@ -275,10 +367,7 @@ final class GameModel {
     }
 
     func replaceState(_ newState: GameState) {
-        state = newState
-        for helper in GameCatalog.helpers where state.helperCounts[helper.id] == nil {
-            state.helperCounts[helper.id] = 0
-        }
+        state = GameState.migrated(from: newState)
         nailRemainder = 0
         notify()
     }

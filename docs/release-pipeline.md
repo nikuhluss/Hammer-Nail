@@ -1,0 +1,102 @@
+# Release pipeline
+
+Free, Apple-native delivery for **Hammer + Nail**: GitHub Actions validates every PR, and merges to `main` can upload to App Store Connect / TestFlight using your App Store Connect API key (no paid CI or third-party release tools).
+
+## PR validation gate
+
+Workflow: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
+
+On every pull request and push to `main`, CI runs on a free Apple Silicon macOS runner (`macos-latest`) and:
+
+1. Runs `ci_scripts/sanity_check.sh` (privacy manifest, entitlements, export compliance, product IDs, workflow files).
+2. Runs the full `Hammer + NailTests` suite on an iOS Simulator (`xcodebuild test`).
+3. Builds an unsigned **Release** binary for `generic/platform=iOS` (catches Release-only compile/link issues).
+
+### Require CI before merging
+
+In GitHub: **Settings → Branches → Add branch protection rule** for `main`:
+
+- Enable **Require a pull request before merging**
+- Enable **Require status checks to pass before merging**
+- Add the check named **Build, Test & Sanity** (job from `CI`)
+- Optionally require branches to be up to date before merging
+
+Until secrets for upload are configured, release upload is skipped on `main` without failing the branch.
+
+## Automatic TestFlight / App Store Connect upload
+
+Workflow: [`.github/workflows/release.yml`](../.github/workflows/release.yml)
+
+Triggers: push to `main`, or **Actions → Release → Run workflow**.
+
+1. Re-runs validation (tests + Release build + sanity).
+2. If the four secrets below are present, archives with Apple cloud signing and uploads via `xcodebuild -exportArchive`.
+3. If any secret is missing, prints a clear summary and **skips upload** (validation still must pass; `main` stays green).
+
+Build numbers use `CURRENT_PROJECT_VERSION=${{ github.run_number }}` so App Store Connect never rejects a duplicate build number.
+
+### GitHub Secrets to add
+
+**Settings → Secrets and variables → Actions → New repository secret**
+
+| Secret | Value |
+|--------|--------|
+| `APP_STORE_CONNECT_API_KEY_P8` | Full contents of the `.p8` private key file from App Store Connect |
+| `APP_STORE_CONNECT_API_KEY_ID` | Key ID (e.g. `AB12CD34EF`) |
+| `APP_STORE_CONNECT_ISSUER_ID` | Issuer ID (UUID on the App Store Connect API keys page) |
+| `APPLE_TEAM_ID` | Your 10-character Team ID (Apple Developer membership details) |
+
+#### Create the API key (free, Apple-native)
+
+1. [App Store Connect](https://appstoreconnect.apple.com) → **Users and Access** → **Integrations** → **App Store Connect API**
+2. Create a key with **App Manager** (or Admin) access
+3. Download the `.p8` once; paste its full text into `APP_STORE_CONNECT_API_KEY_P8`
+4. Copy Key ID → `APP_STORE_CONNECT_API_KEY_ID`
+5. Copy Issuer ID → `APP_STORE_CONNECT_ISSUER_ID`
+6. Copy Team ID from [developer.apple.com/account](https://developer.apple.com/account) → `APPLE_TEAM_ID`
+
+Signing uses `-authenticationKeyPath` / `-authenticationKeyID` / `-authenticationKeyIssuerID` with `-allowProvisioningUpdates`. No manual `.p12` or provisioning profile rotation.
+
+After upload, open **App Store Connect → TestFlight** and wait for processing. Submit for review from App Store Connect when ready.
+
+## Optional: Xcode Cloud (also free with Apple Developer)
+
+Apple includes **25 compute hours/month** of [Xcode Cloud](https://developer.apple.com/xcode-cloud/) with the Apple Developer Program. You can use it as a companion or alternative:
+
+1. Open the project in Xcode → **Product → Xcode Cloud → Create Workflow**
+2. Connect the GitHub repo `nikuhluss/Hammer-Nail`
+3. Archive for **App Store Connect** on changes to `main`
+4. Keep GitHub Actions CI as the PR gate (fast unit tests), and/or mirror TestFlight uploads in Xcode Cloud
+
+Xcode Cloud and this GitHub Actions release workflow both talk to the same App Store Connect app; use one or both. Neither requires a paid third-party service.
+
+## Local commands
+
+```bash
+# Static config checks
+./ci_scripts/sanity_check.sh
+
+# Unit tests (pick any available iPhone simulator)
+xcodebuild test \
+  -project "Hammer + Nail.xcodeproj" \
+  -scheme "Hammer + Nail" \
+  -destination 'platform=iOS Simulator,name=iPhone 16' \
+  -only-testing:"Hammer + NailTests" \
+  CODE_SIGNING_ALLOWED=NO
+
+# Unsigned Release build
+xcodebuild build \
+  -project "Hammer + Nail.xcodeproj" \
+  -scheme "Hammer + Nail" \
+  -configuration Release \
+  -destination 'generic/platform=iOS' \
+  CODE_SIGNING_ALLOWED=NO
+```
+
+## What the validation layer protects
+
+- Idle economy math (nails/tap, Builder Bucks jobs, helpers, Pro 2×, offline 8h / 16h Pro)
+- Persistence round-trips, legacy save migration, corrupt-save backup recovery
+- StoreKit product ID catalog alignment (`pro1`, `bb1`–`bb4`, color packs)
+- Game Center presentation / leaderboard ID stability
+- Bundle privacy manifest + export compliance settings
