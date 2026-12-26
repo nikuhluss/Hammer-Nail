@@ -12,24 +12,25 @@ enum NailProgressDepth {
     static let fullyRaisedY: Float = 0.5
     /// Nail nearly flush with the maple face when the job is about to finish.
     static let fullySeatedY: Float = -0.28
-    /// Fake cycle length used after all contractor jobs are done so hammering still sinks a nail.
-    static let postCampaignCycleNails = 100
+    static let minimumCycleNails = 100
+
+    /// Nails per visible nail once every job is done. Scales with output so that each hit or
+    /// helper tick is a small step; a fixed length would wrap and make the nail appear to rise.
+    static func cycleNails(nailsPerHit: Int, nailsPerSecond: Double) -> Int {
+        max(minimumCycleNails, nailsPerHit * 12, Int((nailsPerSecond * 3).rounded(.up)))
+    }
 
     /// 0…1 progress for the visible nail, including a looping cycle when every job is done.
     static func progress(
         currentJobProgress: Int,
         nailsRequired: Int?,
         isAllJobsComplete: Bool,
-        totalNailsHammered: Int
+        totalNailsHammered: Int,
+        cycleNails: Int
     ) -> Float {
         if isAllJobsComplete {
-            let cycle = max(postCampaignCycleNails, 1)
-            let within = totalNailsHammered % cycle
-            // Snap back to a fresh nail right after a cycle completes.
-            if within == 0 && totalNailsHammered > 0 {
-                return 0
-            }
-            return Float(within) / Float(cycle)
+            let cycle = max(cycleNails, 1)
+            return Float(totalNailsHammered % cycle) / Float(cycle)
         }
 
         guard let nailsRequired, nailsRequired > 0 else { return 0 }
@@ -46,13 +47,13 @@ enum NailProgressDepth {
     static func shouldPresentFreshNail(
         jobsJustCompleted: Int,
         isAllJobsComplete: Bool,
-        totalNailsHammered: Int
+        previousTotal: Int,
+        totalNailsHammered: Int,
+        cycleNails: Int
     ) -> Bool {
         if jobsJustCompleted > 0 { return true }
-        if isAllJobsComplete {
-            let cycle = max(postCampaignCycleNails, 1)
-            return totalNailsHammered > 0 && totalNailsHammered % cycle == 0
-        }
-        return false
+        guard isAllJobsComplete else { return false }
+        let cycle = max(cycleNails, 1)
+        return totalNailsHammered / cycle > previousTotal / cycle
     }
 }

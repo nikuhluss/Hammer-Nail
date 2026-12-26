@@ -191,6 +191,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     func hammerAction(fromHold: Bool = false) {
         guard hammerNode != nil, nailNode != nil, gameModel != nil else { return }
 
+        let nailsBefore = gameModel.state.totalNailsHammered
         let resolution: HitResolution
         if fromHold {
             resolution = GameplayHitScoring.resolveHoldTick(model: gameModel)
@@ -202,10 +203,9 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         }
 
         animateHammerSwing(jobsCompleted: resolution.jobsCompleted.count)
-        updateNailDepth(animated: true, presentFreshNail: NailProgressDepth.shouldPresentFreshNail(
+        updateNailDepth(animated: true, presentFreshNail: finishedNail(
             jobsJustCompleted: resolution.jobsCompleted.count,
-            isAllJobsComplete: gameModel.isAllJobsComplete,
-            totalNailsHammered: gameModel.state.totalNailsHammered
+            nailsBefore: nailsBefore
         ))
         refreshHUD()
         playHitFeedback(resolution: resolution)
@@ -1027,7 +1027,6 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
                      self.hammerButton.isUserInteractionEnabled = true
                      self.menuButton.isUserInteractionEnabled = true
                 }
-                self.flushJobCompletionBannersIfNeeded()
             }
         }
 
@@ -1494,43 +1493,53 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
         nailNode.removeAction(forKey: nailAnimationKey)
 
-        if presentFreshNail {
-            // Pop a fresh nail proud of the board, then settle to the new job's depth.
-            let raised = NailProgressDepth.fullyRaisedY
-            if UIAccessibility.isReduceMotionEnabled || !animated {
-                nailNode.position.y = raised
-                applyCurrentNailProgress(animated: false)
-            } else {
-                let pop = SCNAction.move(to: SCNVector3(0, raised, 0), duration: 0.12)
-                pop.timingMode = .easeOut
-                nailNode.runAction(pop, forKey: nailAnimationKey) { [weak self] in
-                    self?.applyCurrentNailProgress(animated: true)
-                }
-            }
-            return
-        }
-
-        applyCurrentNailProgress(animated: animated)
-    }
-
-    private func applyCurrentNailProgress(animated: Bool) {
-        let progress = NailProgressDepth.progress(
+        let target = nailPosition(progress: NailProgressDepth.progress(
             currentJobProgress: gameModel.state.currentJobProgress,
             nailsRequired: gameModel.currentJob?.nailsRequired,
             isAllJobsComplete: gameModel.isAllJobsComplete,
-            totalNailsHammered: gameModel.state.totalNailsHammered
-        )
-        let targetY = NailProgressDepth.worldY(progress: progress)
-        let target = SCNVector3(nailNode.position.x, targetY, nailNode.position.z)
+            totalNailsHammered: gameModel.state.totalNailsHammered,
+            cycleNails: postCampaignCycleNails
+        ))
 
-        if !animated || UIAccessibility.isReduceMotionEnabled {
+        guard animated, !UIAccessibility.isReduceMotionEnabled else {
             nailNode.position = target
             return
         }
 
-        let sink = SCNAction.move(to: target, duration: 0.08)
-        sink.timingMode = .easeIn
-        nailNode.runAction(sink, forKey: nailAnimationKey)
+        let settle = SCNAction.move(to: target, duration: 0.08)
+        settle.timingMode = .easeIn
+        guard presentFreshNail else {
+            nailNode.runAction(settle, forKey: nailAnimationKey)
+            return
+        }
+
+        // Drive the finished nail home before the next one pops up.
+        let seat = SCNAction.move(to: nailPosition(progress: 1), duration: 0.06)
+        seat.timingMode = .easeIn
+        let pop = SCNAction.move(to: nailPosition(progress: 0), duration: 0.12)
+        pop.timingMode = .easeOut
+        nailNode.runAction(.sequence([seat, .wait(duration: 0.12), pop, settle]), forKey: nailAnimationKey)
+    }
+
+    private func nailPosition(progress: Float) -> SCNVector3 {
+        SCNVector3(0, NailProgressDepth.worldY(progress: progress), 0)
+    }
+
+    private var postCampaignCycleNails: Int {
+        NailProgressDepth.cycleNails(
+            nailsPerHit: gameModel.nailsPerHit,
+            nailsPerSecond: gameModel.nailsPerSecond
+        )
+    }
+
+    private func finishedNail(jobsJustCompleted: Int, nailsBefore: Int) -> Bool {
+        NailProgressDepth.shouldPresentFreshNail(
+            jobsJustCompleted: jobsJustCompleted,
+            isAllJobsComplete: gameModel.isAllJobsComplete,
+            previousTotal: nailsBefore,
+            totalNailsHammered: gameModel.state.totalNailsHammered,
+            cycleNails: postCampaignCycleNails
+        )
     }
 
 
@@ -1607,15 +1616,19 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         let now = Date()
         let delta = now.timeIntervalSince(lastTickDate)
         lastTickDate = now
+        // UIKit sends no appearance callback when a page sheet or alert closes, so
+        // banners queued behind one are released from this tick instead.
+        flushJobCompletionBannersIfNeeded()
+
+        let nailsBefore = gameModel.state.totalNailsHammered
         let result = gameModel.tick(delta: delta)
         if result.nailsAdded > 0 {
             refreshHUD()
             updateNailDepth(
                 animated: true,
-                presentFreshNail: NailProgressDepth.shouldPresentFreshNail(
+                presentFreshNail: finishedNail(
                     jobsJustCompleted: result.jobsCompleted.count,
-                    isAllJobsComplete: gameModel.isAllJobsComplete,
-                    totalNailsHammered: gameModel.state.totalNailsHammered
+                    nailsBefore: nailsBefore
                 )
             )
             if !result.jobsCompleted.isEmpty {
@@ -1625,16 +1638,6 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
                 gameCenter.submitScore(gameModel.state.totalNailsHammered)
             }
         }
-    }
-
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        flushJobCompletionBannersIfNeeded()
-    }
-
-    override func viewDidDisappear(_ animated: Bool) {
-        super.viewDidDisappear(animated)
-        // Keep queued celebrations; they show when play returns.
     }
 
     @objc func appDidEnterBackground() {
@@ -1701,11 +1704,14 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
     /// Shows queued job-complete toasts when the main screen is visible and free.
     func flushJobCompletionBannersIfNeeded() {
-        guard isViewLoaded, view.window != nil else { return }
-        // Don't fight another modal — wait until the player is back on the jobsite.
-        guard presentedViewController == nil, !isMenuOpen else { return }
+        guard isViewLoaded, view.window != nil, !isJobsiteCovered else { return }
         guard let item = jobBannerQueue.dequeueIfIdle() else { return }
         presentJobCompletionBanner(item)
+    }
+
+    /// Menu and Customize are in-view panels, so `presentedViewController` alone misses them.
+    private var isJobsiteCovered: Bool {
+        presentedViewController != nil || isMenuOpen || !customizationContainerView.isHidden
     }
 
     private func presentJobCompletionBanner(_ item: JobCompletionBannerItem) {
@@ -1744,16 +1750,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
         banner.addSubview(title)
         banner.addSubview(body)
-        view.addSubview(banner)
-        if let floatingFeedbackContainer {
-            view.bringSubviewToFront(floatingFeedbackContainer)
-        }
-        if let overlayView {
-            view.bringSubviewToFront(overlayView)
-        }
-        if let menuView {
-            view.bringSubviewToFront(menuView)
-        }
+        // Stay under the dimming overlay so Menu and Customize always open above the banner.
+        view.insertSubview(banner, belowSubview: overlayView)
 
         NSLayoutConstraint.activate([
             banner.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
@@ -1781,7 +1779,10 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         }
 
         let hide = DispatchWorkItem { [weak self] in
-            self?.dismissJobCompletionBanner()
+            guard let self else { return }
+            // A screen opened over the banner, so save it for when the player returns.
+            if self.isJobsiteCovered { self.jobBannerQueue.requeueFirst(item) }
+            self.dismissJobCompletionBanner()
         }
         jobBannerHideWorkItem = hide
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6, execute: hide)

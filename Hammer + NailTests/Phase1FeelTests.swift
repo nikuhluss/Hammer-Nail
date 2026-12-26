@@ -53,38 +53,48 @@ struct Phase1FeelTests {
             currentJobProgress: 12,
             nailsRequired: 25,
             isAllJobsComplete: false,
-            totalNailsHammered: 12
+            totalNailsHammered: 12,
+            cycleNails: NailProgressDepth.minimumCycleNails
         )
         #expect(abs(mid - 0.48) < 0.001)
         let midY = NailProgressDepth.worldY(progress: mid)
         #expect(midY < raised && midY > seated)
     }
 
-    @Test func nailPresentsFreshAfterJobCompleteAndCyclesWhenCampaignDone() {
-        #expect(
-            NailProgressDepth.shouldPresentFreshNail(
-                jobsJustCompleted: 1,
-                isAllJobsComplete: false,
-                totalNailsHammered: 25
-            )
-        )
+    @Test func nailPresentsFreshAfterJobComplete() {
+        #expect(NailProgressDepth.shouldPresentFreshNail(
+            jobsJustCompleted: 1, isAllJobsComplete: false,
+            previousTotal: 24, totalNailsHammered: 25, cycleNails: 100
+        ))
+        #expect(!NailProgressDepth.shouldPresentFreshNail(
+            jobsJustCompleted: 0, isAllJobsComplete: false,
+            previousTotal: 99, totalNailsHammered: 100, cycleNails: 100
+        ))
+    }
 
-        let cycle = NailProgressDepth.postCampaignCycleNails
-        #expect(
-            NailProgressDepth.shouldPresentFreshNail(
-                jobsJustCompleted: 0,
-                isAllJobsComplete: true,
-                totalNailsHammered: cycle
+    /// 75 and 150 are Titanium Core without and with Pro Hammer.
+    @Test(arguments: [1, 16, 75, 150])
+    func postCampaignNailOnlyRisesWhenAFreshNailIsPresented(nailsPerHit: Int) {
+        let cycle = NailProgressDepth.cycleNails(nailsPerHit: nailsPerHit, nailsPerSecond: 0)
+        var total = 73_455
+        var freshNails = 0
+        func depth(_ total: Int) -> Float {
+            NailProgressDepth.progress(
+                currentJobProgress: 0, nailsRequired: nil,
+                isAllJobsComplete: true, totalNailsHammered: total, cycleNails: cycle
             )
-        )
+        }
 
-        let loopProgress = NailProgressDepth.progress(
-            currentJobProgress: 0,
-            nailsRequired: nil,
-            isAllJobsComplete: true,
-            totalNailsHammered: cycle
-        )
-        #expect(loopProgress == 0)
+        for _ in 0..<300 {
+            let next = total + nailsPerHit
+            let fresh = NailProgressDepth.shouldPresentFreshNail(
+                jobsJustCompleted: 0, isAllJobsComplete: true,
+                previousTotal: total, totalNailsHammered: next, cycleNails: cycle
+            )
+            if fresh { freshNails += 1 } else { #expect(depth(next) > depth(total)) }
+            total = next
+        }
+        #expect(freshNails >= 2)
     }
 
     // MARK: - Sound / haptics preferences
@@ -142,6 +152,20 @@ struct Phase1FeelTests {
         let second = queue.dequeueIfIdle()
         #expect(second?.completedJobCount == 1)
         #expect(second?.jobName == GameCatalog.jobs[1].name)
+    }
+
+    @Test func coveredBannerIsShownAgainBeforeLaterOnes() {
+        let queue = JobCompletionBannerQueue()
+        queue.enqueue(jobs: [GameCatalog.jobs[0]], bucks: 25)
+        queue.enqueue(jobs: [GameCatalog.jobs[1]], bucks: 45)
+
+        let covered = queue.dequeueIfIdle()!
+        queue.requeueFirst(covered)
+        queue.markDisplayFinished()
+
+        #expect(queue.dequeueIfIdle() == covered)
+        queue.markDisplayFinished()
+        #expect(queue.dequeueIfIdle()?.jobName == GameCatalog.jobs[1].name)
     }
 
     @Test func multiJobBannerUsesPluralCopy() {

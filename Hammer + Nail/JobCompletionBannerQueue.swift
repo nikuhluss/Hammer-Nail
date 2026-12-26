@@ -52,6 +52,11 @@ final class JobCompletionBannerQueue {
         enqueue(item)
     }
 
+    /// Puts back a banner that was covered before the player could read it.
+    func requeueFirst(_ item: JobCompletionBannerItem) {
+        pending.insert(item, at: 0)
+    }
+
     /// Returns the next item to show, or nil if busy / empty.
     func dequeueIfIdle() -> JobCompletionBannerItem? {
         guard !isShowing, !pending.isEmpty else { return nil }
