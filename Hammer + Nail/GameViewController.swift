@@ -556,25 +556,27 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         customizationContainerView.addSubview(titleLabel)
 
-        // Preview stack: SceneKit hammer + high-contrast color name / status chrome
+        // Preview chrome: label header is OUTSIDE the SceneKit viewport (never overlays the hammer).
         let previewChrome = UIView()
-        previewChrome.backgroundColor = ConstructionTheme.sawdust
+        previewChrome.backgroundColor = ConstructionTheme.cardFill
         previewChrome.layer.cornerRadius = 14
+        previewChrome.layer.borderWidth = 1
+        previewChrome.layer.borderColor = ConstructionTheme.steel.withAlphaComponent(0.25).cgColor
         previewChrome.clipsToBounds = true
         previewChrome.translatesAutoresizingMaskIntoConstraints = false
         customizationContainerView.addSubview(previewChrome)
 
-        hammerPreviewView = SCNView()
-        hammerPreviewView.backgroundColor = ConstructionTheme.sawdust
-        hammerPreviewView.translatesAutoresizingMaskIntoConstraints = false
-        previewChrome.addSubview(hammerPreviewView)
-        setupPreviewScene()
+        let previewHeader = UIStackView()
+        previewHeader.axis = .vertical
+        previewHeader.alignment = .fill
+        previewHeader.spacing = 6
+        previewHeader.translatesAutoresizingMaskIntoConstraints = false
+        previewChrome.addSubview(previewHeader)
 
         let namePill = UIView()
-        namePill.backgroundColor = ConstructionTheme.cardFill.withAlphaComponent(0.96)
+        namePill.backgroundColor = ConstructionTheme.sawdust
         namePill.layer.cornerRadius = 10
         namePill.translatesAutoresizingMaskIntoConstraints = false
-        previewChrome.addSubview(namePill)
 
         previewColorNameLabel = UILabel()
         previewColorNameLabel.font = ConstructionTheme.yardTitleFont()
@@ -584,7 +586,10 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         previewColorNameLabel.adjustsFontForContentSizeCategory = true
         previewColorNameLabel.translatesAutoresizingMaskIntoConstraints = false
         namePill.addSubview(previewColorNameLabel)
+        previewHeader.addArrangedSubview(namePill)
 
+        let statusRow = UIView()
+        statusRow.translatesAutoresizingMaskIntoConstraints = false
         previewStatusBadge = UILabel()
         previewStatusBadge.font = ConstructionTheme.yardMetaFont()
         previewStatusBadge.textAlignment = .center
@@ -592,7 +597,16 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         previewStatusBadge.layer.cornerRadius = 10
         previewStatusBadge.clipsToBounds = true
         previewStatusBadge.translatesAutoresizingMaskIntoConstraints = false
-        previewChrome.addSubview(previewStatusBadge)
+        statusRow.addSubview(previewStatusBadge)
+        previewHeader.addArrangedSubview(statusRow)
+
+        hammerPreviewView = SCNView()
+        hammerPreviewView.backgroundColor = ConstructionTheme.sawdust
+        hammerPreviewView.layer.cornerRadius = 10
+        hammerPreviewView.clipsToBounds = true
+        hammerPreviewView.translatesAutoresizingMaskIntoConstraints = false
+        previewChrome.addSubview(hammerPreviewView)
+        setupPreviewScene()
 
         let headLabel = UILabel()
         headLabel.text = "Head Color"
@@ -652,27 +666,32 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             previewChrome.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 12),
             previewChrome.leadingAnchor.constraint(equalTo: customizationContainerView.leadingAnchor, constant: padding),
             previewChrome.trailingAnchor.constraint(equalTo: customizationContainerView.trailingAnchor, constant: -padding),
-            previewChrome.heightAnchor.constraint(equalTo: customizationContainerView.widthAnchor, multiplier: 0.62),
 
-            hammerPreviewView.topAnchor.constraint(equalTo: previewChrome.topAnchor),
-            hammerPreviewView.leadingAnchor.constraint(equalTo: previewChrome.leadingAnchor),
-            hammerPreviewView.trailingAnchor.constraint(equalTo: previewChrome.trailingAnchor),
-            hammerPreviewView.bottomAnchor.constraint(equalTo: previewChrome.bottomAnchor),
-
-            namePill.leadingAnchor.constraint(equalTo: previewChrome.leadingAnchor, constant: 10),
-            namePill.trailingAnchor.constraint(equalTo: previewChrome.trailingAnchor, constant: -10),
-            namePill.topAnchor.constraint(equalTo: previewChrome.topAnchor, constant: 10),
+            previewHeader.topAnchor.constraint(equalTo: previewChrome.topAnchor, constant: 10),
+            previewHeader.leadingAnchor.constraint(equalTo: previewChrome.leadingAnchor, constant: 10),
+            previewHeader.trailingAnchor.constraint(equalTo: previewChrome.trailingAnchor, constant: -10),
 
             previewColorNameLabel.topAnchor.constraint(equalTo: namePill.topAnchor, constant: 8),
             previewColorNameLabel.bottomAnchor.constraint(equalTo: namePill.bottomAnchor, constant: -8),
             previewColorNameLabel.leadingAnchor.constraint(equalTo: namePill.leadingAnchor, constant: 10),
             previewColorNameLabel.trailingAnchor.constraint(equalTo: namePill.trailingAnchor, constant: -10),
 
-            previewStatusBadge.topAnchor.constraint(equalTo: namePill.bottomAnchor, constant: 6),
-            previewStatusBadge.centerXAnchor.constraint(equalTo: previewChrome.centerXAnchor),
-            previewStatusBadge.heightAnchor.constraint(greaterThanOrEqualToConstant: 24),
+            previewStatusBadge.topAnchor.constraint(equalTo: statusRow.topAnchor),
+            previewStatusBadge.bottomAnchor.constraint(equalTo: statusRow.bottomAnchor),
+            previewStatusBadge.centerXAnchor.constraint(equalTo: statusRow.centerXAnchor),
+            previewStatusBadge.leadingAnchor.constraint(greaterThanOrEqualTo: statusRow.leadingAnchor),
+            previewStatusBadge.trailingAnchor.constraint(lessThanOrEqualTo: statusRow.trailingAnchor),
+            previewStatusBadge.heightAnchor.constraint(greaterThanOrEqualToConstant: 26),
 
-            headLabel.topAnchor.constraint(equalTo: previewChrome.bottomAnchor, constant: 14),
+            // SceneKit viewport is dedicated hammer space — labels never overlay it.
+            hammerPreviewView.topAnchor.constraint(equalTo: previewHeader.bottomAnchor, constant: 10),
+            hammerPreviewView.leadingAnchor.constraint(equalTo: previewChrome.leadingAnchor, constant: 8),
+            hammerPreviewView.trailingAnchor.constraint(equalTo: previewChrome.trailingAnchor, constant: -8),
+            hammerPreviewView.bottomAnchor.constraint(equalTo: previewChrome.bottomAnchor, constant: -8),
+            // Tall enough viewport for a vertical hammer with padding at both ends.
+            hammerPreviewView.heightAnchor.constraint(equalTo: customizationContainerView.widthAnchor, multiplier: 0.58),
+
+            headLabel.topAnchor.constraint(equalTo: previewChrome.bottomAnchor, constant: 12),
             headLabel.leadingAnchor.constraint(equalTo: customizationContainerView.leadingAnchor, constant: padding),
             headLabel.trailingAnchor.constraint(equalTo: customizationContainerView.trailingAnchor, constant: -padding),
 
@@ -681,7 +700,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             headColorCollectionView.trailingAnchor.constraint(equalTo: customizationContainerView.trailingAnchor),
             headColorCollectionView.heightAnchor.constraint(equalToConstant: carouselHeight),
 
-            handleLabel.topAnchor.constraint(equalTo: headColorCollectionView.bottomAnchor, constant: 12),
+            handleLabel.topAnchor.constraint(equalTo: headColorCollectionView.bottomAnchor, constant: 10),
             handleLabel.leadingAnchor.constraint(equalTo: customizationContainerView.leadingAnchor, constant: padding),
             handleLabel.trailingAnchor.constraint(equalTo: customizationContainerView.trailingAnchor, constant: -padding),
 
@@ -690,7 +709,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             handleColorCollectionView.trailingAnchor.constraint(equalTo: customizationContainerView.trailingAnchor),
             handleColorCollectionView.heightAnchor.constraint(equalToConstant: carouselHeight),
 
-            customizeSaveButton.topAnchor.constraint(equalTo: handleColorCollectionView.bottomAnchor, constant: 16),
+            customizeSaveButton.topAnchor.constraint(equalTo: handleColorCollectionView.bottomAnchor, constant: 14),
             customizeSaveButton.leadingAnchor.constraint(equalTo: customizationContainerView.leadingAnchor, constant: padding),
             customizeSaveButton.trailingAnchor.constraint(equalTo: customizationContainerView.trailingAnchor, constant: -padding),
             customizeSaveButton.heightAnchor.constraint(equalToConstant: 48),
@@ -724,23 +743,27 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         previewScene = SCNScene()
         previewScene.background.contents = ConstructionTheme.sawdust
         hammerPreviewView.scene = previewScene
-        hammerPreviewView.allowsCameraControl = true
+        // Disable free camera control so framing stays consistent (no accidental clip).
+        hammerPreviewView.allowsCameraControl = false
         hammerPreviewView.autoenablesDefaultLighting = false
         hammerPreviewView.isPlaying = true
 
         let cameraNode = SCNNode()
         cameraNode.name = "previewCamera"
         cameraNode.camera = SCNCamera()
-        cameraNode.camera?.fieldOfView = 38
-        cameraNode.position = SCNVector3(0, 0.35, 5.2)
-        cameraNode.look(at: SCNVector3(0, 0.15, 0))
+        // Vertical FOV framed for a tall hammer with comfortable top/bottom padding.
+        cameraNode.camera?.fieldOfView = 40
+        cameraNode.camera?.zNear = 0.1
+        cameraNode.camera?.zFar = 100
+        cameraNode.position = SCNVector3(0, 0, 5.4)
+        cameraNode.look(at: SCNVector3(0, 0, 0))
         previewScene.rootNode.addChildNode(cameraNode)
 
         let ambientLight = SCNNode()
         ambientLight.light = SCNLight()
         ambientLight.light?.type = .ambient
-        ambientLight.light?.intensity = 680
-        ambientLight.light?.color = UIColor(white: 0.88, alpha: 1.0)
+        ambientLight.light?.intensity = 700
+        ambientLight.light?.color = UIColor(white: 0.9, alpha: 1.0)
         previewScene.rootNode.addChildNode(ambientLight)
 
         let directionalLight = SCNNode()
@@ -754,31 +777,45 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     }
 
     /// Centered hammer used only in the Customize preview (avoids in-game pivot offsets).
+    /// Geometry is balanced around the origin so head + handle stay fully framed while spinning.
     func makePreviewHammerNode() -> SCNNode {
         let headColor = CustomizeColorCatalog.swatch(at: selectedHeadColorIndex)?.color
             ?? CustomizeColorCatalog.baseSwatches[0].color
         let handleColor = CustomizeColorCatalog.swatch(at: selectedHandleColorIndex)?.color
             ?? CustomizeColorCatalog.baseSwatches[1].color
 
-        let headGeo = SCNBox(width: 1.0, height: 0.3, length: 0.5, chamferRadius: 0.05)
+        let handleHeight: Float = 1.85
+        let headHeight: Float = 0.28
+        let headGeo = SCNBox(width: 0.85, height: CGFloat(headHeight), length: 0.42, chamferRadius: 0.05)
         headGeo.firstMaterial?.diffuse.contents = headColor
         let headNode = SCNNode(geometry: headGeo)
         headNode.name = "hammerHead"
-        headNode.position = SCNVector3(0, 1.15, 0)
+        // Sit the head on top of the handle; overall assembly centered near y=0.
+        headNode.position = SCNVector3(0, handleHeight / 2 + headHeight / 2, 0)
 
-        let handleGeo = SCNCylinder(radius: 0.09, height: 2.6)
+        let handleGeo = SCNCylinder(radius: 0.075, height: CGFloat(handleHeight))
         handleGeo.firstMaterial?.diffuse.contents = handleColor
         let handleNode = SCNNode(geometry: handleGeo)
         handleNode.name = "hammerHandle"
         handleNode.position = SCNVector3(0, 0, 0)
 
+        let assembly = SCNNode()
+        assembly.addChildNode(handleNode)
+        assembly.addChildNode(headNode)
+        // Shift so visual center (mid handle↔head) sits at origin for even top/bottom padding.
+        let topY = handleHeight / 2 + headHeight
+        let bottomY = -handleHeight / 2
+        let visualCenterY = (topY + bottomY) / 2
+        assembly.position = SCNVector3(0, -visualCenterY, 0)
+
         let root = SCNNode()
         root.name = "previewHammer"
-        root.addChildNode(handleNode)
-        root.addChildNode(headNode)
-        // Slight tilt so head + handle both read clearly in the preview frame.
-        root.eulerAngles = SCNVector3(0, Float.pi / 7, -Float.pi / 14)
-        root.position = SCNVector3(0, -0.35, 0)
+        root.addChildNode(assembly)
+        // Gentle yaw-only start pose — no pitch/roll that would clip while spinning.
+        root.eulerAngles = SCNVector3(0, Float.pi / 8, 0)
+        root.position = SCNVector3(0, 0, 0)
+        // Uniform scale: readable size with clear top/bottom padding while spinning.
+        root.scale = SCNVector3(0.88, 0.88, 0.88)
         return root
     }
 
