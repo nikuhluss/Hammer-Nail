@@ -21,6 +21,12 @@ enum ConstructionTheme {
     static let steel = UIColor(red: 0.45, green: 0.48, blue: 0.52, alpha: 1)
     /// Opaque card fill — translucent white washed out secondary text.
     static let cardFill = UIColor(red: 0.99, green: 0.97, blue: 0.93, alpha: 1)
+    /// Deep jobsite green for Owned badges — pairs with near-white label for WCAG AAA contrast.
+    static let ownedBadgeFill = UIColor(red: 0.06, green: 0.33, blue: 0.22, alpha: 1)
+    /// Near-white mint on `ownedBadgeFill` (not dimmed gray-on-gray).
+    static let ownedBadgeLabel = UIColor(red: 0.94, green: 0.99, blue: 0.95, alpha: 1)
+    /// Shop Buy pill — slightly deeper than `safetyOrange` so white label clears large-text AA (3:1).
+    static let shopBuyFill = UIColor(red: 0.85, green: 0.38, blue: 0.08, alpha: 1)
 
     // MARK: - Dynamic Type (Contractor Yard / Shop readability)
 
@@ -193,6 +199,12 @@ enum YardRowCopy {
 
 /// Pure Shop row / section copy — unit-tested without StoreKit Product cells.
 enum ShopRowCopy {
+    enum PurchaseControlStyle: Equatable {
+        case buy
+        case owned
+        case processing
+    }
+
     static func sectionHeader(for section: Int, hasProducts: Bool) -> String? {
         guard hasProducts else { return nil }
         switch section {
@@ -203,11 +215,153 @@ enum ShopRowCopy {
         }
     }
 
-    static func buyButtonTitle(isPurchased: Bool, isConsumable: Bool, processing: Bool) -> String {
-        if processing { return "…" }
-        if isPurchased && !isConsumable { return "Owned" }
-        return "Buy"
+    static func purchaseControlStyle(isPurchased: Bool, isConsumable: Bool, processing: Bool) -> PurchaseControlStyle {
+        if processing { return .processing }
+        if isPurchased && !isConsumable { return .owned }
+        return .buy
     }
 
-    static func ownedBadgeTitle() -> String { "Owned" }
+    static func buyButtonTitle(isPurchased: Bool, isConsumable: Bool, processing: Bool) -> String {
+        switch purchaseControlStyle(isPurchased: isPurchased, isConsumable: isConsumable, processing: processing) {
+        case .processing: return "…"
+        case .owned: return ownedBadgeTitle()
+        case .buy: return "Buy"
+        }
+    }
+
+    /// Crisp Owned pill copy — checkmark makes ownership obvious at a glance.
+    static func ownedBadgeTitle() -> String { "✓ Owned" }
+
+    /// Soften / hide price once owned so the badge is the primary status signal.
+    static func showsPrice(for style: PurchaseControlStyle) -> Bool {
+        style != .owned
+    }
+
+    static func ownedBadgeBackgroundColor() -> UIColor { ConstructionTheme.ownedBadgeFill }
+    static func ownedBadgeForegroundColor() -> UIColor { ConstructionTheme.ownedBadgeLabel }
+    static func buyButtonBackgroundColor() -> UIColor { ConstructionTheme.shopBuyFill }
+    /// Explicit opaque white (not dynamic `.white`) so contrast math stays deterministic in tests.
+    static func buyButtonForegroundColor() -> UIColor { UIColor(white: 1, alpha: 1) }
+
+    static func backgroundColor(for style: PurchaseControlStyle) -> UIColor {
+        switch style {
+        case .buy, .processing: return buyButtonBackgroundColor()
+        case .owned: return ownedBadgeBackgroundColor()
+        }
+    }
+
+    static func foregroundColor(for style: PurchaseControlStyle) -> UIColor {
+        switch style {
+        case .buy, .processing: return buyButtonForegroundColor()
+        case .owned: return ownedBadgeForegroundColor()
+        }
+    }
+
+    /// WCAG relative-luminance contrast ratio between two opaque sRGB colors.
+    static func contrastRatio(foreground: UIColor, background: UIColor) -> CGFloat {
+        let fg = relativeLuminance(of: foreground)
+        let bg = relativeLuminance(of: background)
+        let lighter = max(fg, bg)
+        let darker = min(fg, bg)
+        return (lighter + 0.05) / (darker + 0.05)
+    }
+
+    private static func relativeLuminance(of color: UIColor) -> CGFloat {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        guard color.getRed(&r, green: &g, blue: &b, alpha: &a) else {
+            // Fallback for grayscale / pattern colors.
+            var white: CGFloat = 0
+            if color.getWhite(&white, alpha: &a) {
+                let c = linearize(white)
+                return c
+            }
+            return 0
+        }
+        let rl = linearize(r)
+        let gl = linearize(g)
+        let bl = linearize(b)
+        return 0.2126 * rl + 0.7152 * gl + 0.0722 * bl
+    }
+
+    private static func linearize(_ channel: CGFloat) -> CGFloat {
+        if channel <= 0.04045 {
+            return channel / 12.92
+        }
+        return pow((channel + 0.055) / 1.055, 2.4)
+    }
+}
+
+/// Single source of truth for numeric Shop copy.
+/// Crate payouts come from `GameCatalog.crateBuilderBucks` (same map StoreManager credits).
+/// Pro Hammer numbers come from `GameCatalog` production / offline constants.
+enum ShopProductCopy {
+    /// Exact Builder Bucks credited for a consumable crate — matches purchase grant logic.
+    static func builderBucksGrant(forProductID id: String) -> Int? {
+        GameCatalog.crateBuilderBucks[id]
+    }
+
+    /// Always shows the full integer with grouping separators (e.g. `10,000`), never K/M shorthand.
+    static func formatExactCount(_ value: Int) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        // en_US (not POSIX) so Shop copy always uses `,` grouping regardless of device locale.
+        formatter.locale = Locale(identifier: "en_US")
+        formatter.usesGroupingSeparator = true
+        formatter.groupingSeparator = ","
+        return formatter.string(from: NSNumber(value: value)) ?? "\(value)"
+    }
+
+    static func formatMultiplier(_ value: Double) -> String {
+        if value.rounded() == value {
+            return "\(Int(value))×"
+        }
+        return String(format: "%.1f×", value)
+    }
+
+    static func offlineCapHours(pro: Bool) -> Int {
+        let seconds = pro ? GameCatalog.proOfflineCapSeconds : GameCatalog.offlineCapSeconds
+        return Int(seconds / 3600)
+    }
+
+    /// In-app Shop row description. Prefer this over StoreKit `Product.description`,
+    /// which may still carry vague App Store Connect / StoreKit Configuration copy.
+    static func shopDescription(forProductID id: String, storeKitFallback: String) -> String {
+        if let amount = builderBucksGrant(forProductID: id) {
+            return "+\(formatExactCount(amount)) Builder Bucks"
+        }
+        if id == ProductIDs.proHammer {
+            return proHammerShopDescription()
+        }
+        return storeKitFallback
+    }
+
+    static func proHammerShopDescription() -> String {
+        let mult = formatMultiplier(GameCatalog.proProductionMultiplier)
+        let proHours = offlineCapHours(pro: true)
+        let baseHours = offlineCapHours(pro: false)
+        return "\(mult) nails from taps and helpers. Raises offline cap to \(proHours) hr (from \(baseHours) hr)."
+    }
+
+    static func proHammerSectionFooter() -> String {
+        let mult = formatMultiplier(GameCatalog.proProductionMultiplier)
+        let proHours = offlineCapHours(pro: true)
+        return "Pro Hammer grants a \(mult) nails boost from taps and helpers, and raises the offline cap to \(proHours) hours."
+    }
+
+    static func crateCreditedAlertMessage(bucks: Int) -> String {
+        "+\(formatExactCount(bucks)) Builder Bucks added to your wallet."
+    }
+
+    /// StoreKit Configuration / App Store Connect localization (keep ≤ 55 chars for Apple).
+    static func storeKitLocalizationDescription(forProductID id: String) -> String? {
+        if let amount = builderBucksGrant(forProductID: id) {
+            return "Adds +\(formatExactCount(amount)) Builder Bucks to your wallet."
+        }
+        if id == ProductIDs.proHammer {
+            let mult = formatMultiplier(GameCatalog.proProductionMultiplier)
+            let proHours = offlineCapHours(pro: true)
+            return "\(mult) nails from taps/helpers. Offline cap \(proHours) hr."
+        }
+        return nil
+    }
 }
