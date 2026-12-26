@@ -1,7 +1,10 @@
+name: Auto re-run Release
+
+# ci_scripts/sanity_check.sh requires `name:` to be the first line.
+#
 # Automatically re-run a failed/cancelled Release on main when hosted macOS
 # runners never pick up the job (or other transient failures). Uses only the
 # built-in GITHUB_TOKEN — no extra secrets or paid tools.
-name: Auto re-run Release
 
 on:
   workflow_run:
@@ -35,6 +38,7 @@ jobs:
           RUN_ID: ${{ github.event.workflow_run.id }}
           RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
 
@@ -45,11 +49,18 @@ jobs:
             exit 0
           fi
 
+          # Re-running a superseded release would upload an older commit and could
+          # displace the newer Release waiting in the release-main concurrency group.
+          main_sha="$(gh api "repos/${REPOSITORY}/commits/main" --jq .sha)"
+          if [[ "${HEAD_SHA}" != "${main_sha}" ]]; then
+            echo "main has moved to ${main_sha}; not re-running ${HEAD_SHA}."
+            exit 0
+          fi
+
           jobs_json="$(gh api "repos/${REPOSITORY}/actions/runs/${RUN_ID}/jobs?per_page=100")"
 
-          # Jobs cancelled/failed before a runner started them have empty steps
-          # and no runner. rerun-failed-jobs is unreliable for that shape; use a
-          # full re-run instead.
+          # Jobs that never got a runner have no steps, and a run cancelled while
+          # pending may have no failed jobs at all. Use a full re-run for both.
           never_started="$(jq '[
             .jobs[]
             | select(.conclusion == "cancelled" or .conclusion == "failure")
@@ -63,12 +74,7 @@ jobs:
 
           echo "never_started=${never_started} cancelled_or_failed=${cancelled_or_failed}"
 
-          if [[ "${cancelled_or_failed}" -eq 0 ]]; then
-            echo "No cancelled/failed jobs to re-run; exiting."
-            exit 0
-          fi
-
-          if [[ "${never_started}" -gt 0 ]]; then
+          if [[ "${never_started}" -gt 0 || "${cancelled_or_failed}" -eq 0 ]]; then
             echo "Jobs never started on a runner — requesting full workflow re-run."
             gh api -X POST "repos/${REPOSITORY}/actions/runs/${RUN_ID}/rerun"
           else

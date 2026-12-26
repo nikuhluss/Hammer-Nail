@@ -13,7 +13,8 @@ jobs:
   validate:
     name: Pre-release validation
     runs-on: macos-latest
-    # Allow slow macos-latest acquisition / simulator boot without cancelling early.
+    # Limits execution only. GitHub drops jobs that get no hosted runner in ~15 min
+    # regardless of this value; auto-rerun-release.yml recovers those.
     timeout-minutes: 90
     steps:
       - name: Checkout
@@ -63,7 +64,7 @@ jobs:
     name: Archive & upload to App Store Connect
     needs: validate
     runs-on: macos-latest
-    # Archive + ASC upload can queue behind hosted macOS capacity; keep headroom.
+    # Headroom for slow archives and App Store Connect uploads.
     timeout-minutes: 90
     steps:
       - name: Checkout
