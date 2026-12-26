@@ -13,7 +13,8 @@ jobs:
   validate:
     name: Pre-release validation
     runs-on: macos-latest
-    timeout-minutes: 45
+    # Allow slow macos-latest acquisition / simulator boot without cancelling early.
+    timeout-minutes: 90
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -62,7 +63,8 @@ jobs:
     name: Archive & upload to App Store Connect
     needs: validate
     runs-on: macos-latest
-    timeout-minutes: 60
+    # Archive + ASC upload can queue behind hosted macOS capacity; keep headroom.
+    timeout-minutes: 90
     steps:
       - name: Checkout
         uses: actions/checkout@v4
