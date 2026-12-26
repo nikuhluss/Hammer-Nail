@@ -268,7 +268,6 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     var hammerButton: UIButton!
     var autoHammerTimer: Timer?
     var isAutoHammering = false
-    var pendingJobToast: UIAlertController?
 
     // Phase 1 feel — sound/haptics, nail sink, banners, perfect strike
     var perfectStrikeTiming = PerfectStrikeTiming()
