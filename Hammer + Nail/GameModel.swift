@@ -200,11 +200,11 @@ final class GameModel {
     // MARK: - Core actions
 
     @discardableResult
-    func hammer(times: Int = 1) -> HammerResult {
+    func hammer(times: Int = 1, extraNails: Int = 0) -> HammerResult {
         guard times > 0 else {
             return HammerResult(nailsAdded: 0, jobsCompleted: [], builderBucksEarned: 0)
         }
-        let nails = nailsPerHit * times
+        let nails = nailsPerHit * times + max(0, extraNails)
         return applyNails(nails)
     }
 
