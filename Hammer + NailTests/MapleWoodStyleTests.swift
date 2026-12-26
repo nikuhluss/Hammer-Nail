@@ -22,11 +22,14 @@ struct MapleWoodStyleTests {
     @Test func boxMaterialsProvideFaceAndEndGrain() {
         let materials = MapleWoodStyle.boxMaterials()
         #expect(materials.count == 6)
-        // Ends (±X) differ from faces (±Y/±Z) so short sides read as end-grain.
-        #expect(materials[0].diffuse.contents is UIImage)
-        #expect(materials[1].diffuse.contents is UIImage)
-        #expect(materials[2].diffuse.contents is UIImage)
-        #expect(materials[4].diffuse.contents is UIImage)
+        // SceneKit order: front, right, back, left, top, bottom.
+        // Faces use maple grain; short ±X sides use end-grain rings.
+        #expect(materials[0].diffuse.contents is UIImage) // front face
+        #expect(materials[1].diffuse.contents is UIImage) // right end
+        #expect(materials[2].diffuse.contents is UIImage) // back face
+        #expect(materials[3].diffuse.contents is UIImage) // left end
+        #expect(materials[4].diffuse.contents is UIImage) // top face
+        #expect(materials[5].diffuse.contents is UIImage) // bottom face
     }
 
     @Test func proceduralTexturesRenderNonEmptyImages() {

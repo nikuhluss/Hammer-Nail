@@ -300,9 +300,19 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     let handleColorIDKey = "selectedHandleColorID"
     var storeManager: StoreManager!
 
+    /// Unit tests host this app process. Skip gameplay bootstrap so autosave / load
+    /// cannot race isolated `GamePersistence.directoryOverride` fixtures.
+    private var isRunningUnitTests: Bool {
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    }
+
     // MARK: - Lifecycle
     override func viewDidLoad() {
         super.viewDidLoad()
+
+        if isRunningUnitTests {
+            return
+        }
 
         storeManager = StoreManager()
         loadOrCreateGame()

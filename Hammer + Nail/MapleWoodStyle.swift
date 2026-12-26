@@ -35,11 +35,28 @@ enum MapleWoodStyle {
     }
 
     static func faceMaterial() -> SCNMaterial {
-        makeMaterial(contents: faceGrainImage())
+        makeMaterial(contents: cachedFaceGrainImage())
     }
 
     static func endGrainMaterial() -> SCNMaterial {
-        makeMaterial(contents: endGrainImage())
+        makeMaterial(contents: cachedEndGrainImage())
+    }
+
+    private static var faceGrainCache: UIImage?
+    private static var endGrainCache: UIImage?
+
+    private static func cachedFaceGrainImage() -> UIImage {
+        if let faceGrainCache { return faceGrainCache }
+        let image = faceGrainImage()
+        faceGrainCache = image
+        return image
+    }
+
+    private static func cachedEndGrainImage() -> UIImage {
+        if let endGrainCache { return endGrainCache }
+        let image = endGrainImage()
+        endGrainCache = image
+        return image
     }
 
     private static func makeMaterial(contents: Any) -> SCNMaterial {
