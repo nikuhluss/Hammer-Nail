@@ -5,19 +5,33 @@ import SceneKit
 class ColorCell: UICollectionViewCell {
     static let identifier = "ColorCell"
     let colorView = UIView()
-    
+    private let lockBadge = UIImageView()
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         contentView.addSubview(colorView)
-        colorView.layer.cornerRadius = frame.height / 2
+        colorView.layer.cornerRadius = 22
         colorView.layer.borderWidth = 2
-        colorView.layer.borderColor = UIColor.clear.cgColor // Default: not selected
+        colorView.layer.borderColor = UIColor.clear.cgColor
         colorView.translatesAutoresizingMaskIntoConstraints = false
+
+        lockBadge.image = UIImage(systemName: "lock.fill")
+        lockBadge.tintColor = ConstructionTheme.ink
+        lockBadge.contentMode = .scaleAspectFit
+        lockBadge.isHidden = true
+        lockBadge.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(lockBadge)
+
         NSLayoutConstraint.activate([
             colorView.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 4),
             colorView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -4),
             colorView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 4),
             colorView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -4),
+
+            lockBadge.centerXAnchor.constraint(equalTo: colorView.centerXAnchor),
+            lockBadge.centerYAnchor.constraint(equalTo: colorView.centerYAnchor),
+            lockBadge.widthAnchor.constraint(equalToConstant: 14),
+            lockBadge.heightAnchor.constraint(equalToConstant: 14)
         ])
     }
 
@@ -25,10 +39,13 @@ class ColorCell: UICollectionViewCell {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func configure(color: UIColor, isSelected: Bool) {
+    func configure(color: UIColor, isSelected: Bool, isLocked: Bool = false) {
         colorView.backgroundColor = color
-        colorView.layer.borderColor = isSelected ? UIColor.black.cgColor : UIColor.clear.cgColor
-        colorView.layer.borderWidth = isSelected ? 3 : 2 // Make selected border thicker
+        colorView.layer.borderColor = isSelected ? ConstructionTheme.ink.cgColor : ConstructionTheme.steel.withAlphaComponent(0.35).cgColor
+        colorView.layer.borderWidth = isSelected ? 3 : 1.5
+        colorView.alpha = isLocked ? 0.72 : 1
+        lockBadge.isHidden = !isLocked
+        accessibilityTraits = isSelected ? [.button, .selected] : .button
     }
 }
 
@@ -67,7 +84,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         // Use original menu button and view setup, including overlay
         menuButton = UIButton(type: .system)
         menuButton.setImage(UIImage(systemName: "line.horizontal.3"), for: .normal)
-        menuButton.tintColor = .black
+        menuButton.tintColor = ConstructionTheme.ink
+        menuButton.accessibilityLabel = "Menu"
         menuButton.addTarget(self, action: #selector(toggleMenu), for: .touchUpInside)
         menuButton.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(menuButton)
@@ -251,29 +269,50 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     var previewHammerHandleNode: SCNNode?  // Reference to the handle part of the preview hammer
     var headColorCollectionView: UICollectionView!
     var handleColorCollectionView: UICollectionView!
+    var previewColorNameLabel: UILabel!
+    var previewStatusBadge: UILabel!
+    var customizeSaveButton: UIButton!
+    var lastEditedCustomizePart: CustomizePart = .head
 
-    // Color options
-    var colorOptions: [UIColor] = [
-        .darkGray, .brown, .red, .blue, .green, .yellow, .purple, .orange, .black, .white, .systemTeal, .magenta
-    ]
-    
-    let baseColorOptions: [UIColor] = [
-        .darkGray, .brown, .red, .blue, .green, .yellow, .purple, .orange, .black, .white, .systemTeal, .magenta
-    ]
-    
+    enum CustomizePart {
+        case head
+        case handle
+    }
+
+    /// Full Customize palette (free + Shop packs, including locked).
+    var customizePalette: [HammerColorSwatch] = CustomizeColorCatalog.allSwatches
+    /// Equippable colors only (free + owned Shop packs) — used when applying to the game hammer.
     var availableColorOptions: [UIColor] = []
-    // Store selected indices for saving/loading
-    var selectedHeadColorIndex: Int = 0 // Default head color index (e.g., darkGray)
-    var selectedHandleColorIndex: Int = 1 // Default handle color index (e.g., brown)
+    /// Legacy base colors kept for fallback apply paths.
+    let baseColorOptions: [UIColor] = CustomizeColorCatalog.baseSwatches.map(\.color)
+
+    // Preview / equip indices into `customizePalette`
+    var selectedHeadColorIndex: Int = 0
+    var selectedHandleColorIndex: Int = 1
+    /// Last equipped indices (owned only) — restored if preview lands on a locked Shop color.
+    var equippedHeadColorIndex: Int = 0
+    var equippedHandleColorIndex: Int = 1
 
     // Keys for UserDefaults persistence
     let headColorIndexKey = "selectedHeadColorIndex"
     let handleColorIndexKey = "selectedHandleColorIndex"
+    let headColorIDKey = "selectedHeadColorID"
+    let handleColorIDKey = "selectedHandleColorID"
     var storeManager: StoreManager!
+
+    /// Unit tests host this app process. Skip gameplay bootstrap so autosave / load
+    /// cannot race isolated `GamePersistence.directoryOverride` fixtures.
+    private var isRunningUnitTests: Bool {
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    }
 
     // MARK: - Lifecycle
     override func viewDidLoad() {
         super.viewDidLoad()
+
+        if isRunningUnitTests {
+            return
+        }
 
         storeManager = StoreManager()
         loadOrCreateGame()
@@ -496,9 +535,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     }
 
 
-    // --- NEW: Customization UI Setup ---
+    // --- Customization UI Setup ---
     func setupCustomizationUI() {
-        // Main Container for Customization
         customizationContainerView = UIView()
         customizationContainerView.backgroundColor = ConstructionTheme.cardFill
         customizationContainerView.layer.cornerRadius = 20
@@ -506,136 +544,189 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         customizationContainerView.layer.shadowOffset = CGSize(width: 0, height: 5)
         customizationContainerView.layer.shadowRadius = 15
         customizationContainerView.layer.shadowOpacity = 0.3
-        customizationContainerView.isHidden = true // Start hidden
+        customizationContainerView.isHidden = true
         customizationContainerView.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(customizationContainerView) // Add to main view
+        view.addSubview(customizationContainerView)
 
-        // Back/Close Button (Top Left)
         let closeButton = UIButton(type: .system)
         closeButton.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal)
-        closeButton.tintColor = .gray
-        closeButton.addTarget(self, action: #selector(hideCustomizationScreenWrapper), for: .touchUpInside) // Wrapper to ensure correct dismissal
+        closeButton.tintColor = ConstructionTheme.inkSecondary
+        closeButton.accessibilityLabel = "Close customize"
+        closeButton.addTarget(self, action: #selector(hideCustomizationScreenWrapper), for: .touchUpInside)
         closeButton.translatesAutoresizingMaskIntoConstraints = false
         customizationContainerView.addSubview(closeButton)
 
-        // Title Label — explicit ink on light card (Dark Mode `.label` would wash out).
         let titleLabel = UILabel()
         titleLabel.text = "Customize Hammer"
         titleLabel.font = ConstructionTheme.menuTitleFont()
         titleLabel.textColor = ConstructionTheme.ink
         titleLabel.textAlignment = .center
         titleLabel.adjustsFontForContentSizeCategory = true
+        titleLabel.accessibilityTraits = .header
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         customizationContainerView.addSubview(titleLabel)
 
-        // Hammer Preview SCNView
-        hammerPreviewView = SCNView()
-        hammerPreviewView.backgroundColor = UIColor.lightGray.withAlphaComponent(0.5)
-        hammerPreviewView.layer.cornerRadius = 10
-        hammerPreviewView.translatesAutoresizingMaskIntoConstraints = false
-        customizationContainerView.addSubview(hammerPreviewView)
-        setupPreviewScene() // Setup scene, camera, lights for the preview
+        // Preview chrome: label header is OUTSIDE the SceneKit viewport (never overlays the hammer).
+        let previewChrome = UIView()
+        previewChrome.backgroundColor = ConstructionTheme.cardFill
+        previewChrome.layer.cornerRadius = 14
+        previewChrome.layer.borderWidth = 1
+        previewChrome.layer.borderColor = ConstructionTheme.steel.withAlphaComponent(0.25).cgColor
+        previewChrome.clipsToBounds = true
+        previewChrome.translatesAutoresizingMaskIntoConstraints = false
+        customizationContainerView.addSubview(previewChrome)
 
-        // Head Color Section Label
+        let previewHeader = UIStackView()
+        previewHeader.axis = .vertical
+        previewHeader.alignment = .fill
+        previewHeader.spacing = 6
+        previewHeader.translatesAutoresizingMaskIntoConstraints = false
+        previewChrome.addSubview(previewHeader)
+
+        let namePill = UIView()
+        namePill.backgroundColor = ConstructionTheme.sawdust
+        namePill.layer.cornerRadius = 10
+        namePill.translatesAutoresizingMaskIntoConstraints = false
+
+        previewColorNameLabel = UILabel()
+        previewColorNameLabel.font = ConstructionTheme.yardTitleFont()
+        previewColorNameLabel.textColor = ConstructionTheme.ink
+        previewColorNameLabel.textAlignment = .center
+        previewColorNameLabel.numberOfLines = 2
+        previewColorNameLabel.adjustsFontForContentSizeCategory = true
+        previewColorNameLabel.translatesAutoresizingMaskIntoConstraints = false
+        namePill.addSubview(previewColorNameLabel)
+        previewHeader.addArrangedSubview(namePill)
+
+        let statusRow = UIView()
+        statusRow.translatesAutoresizingMaskIntoConstraints = false
+        previewStatusBadge = UILabel()
+        previewStatusBadge.font = ConstructionTheme.yardMetaFont()
+        previewStatusBadge.textAlignment = .center
+        previewStatusBadge.adjustsFontForContentSizeCategory = true
+        previewStatusBadge.layer.cornerRadius = 10
+        previewStatusBadge.clipsToBounds = true
+        previewStatusBadge.translatesAutoresizingMaskIntoConstraints = false
+        statusRow.addSubview(previewStatusBadge)
+        previewHeader.addArrangedSubview(statusRow)
+
+        hammerPreviewView = SCNView()
+        hammerPreviewView.backgroundColor = ConstructionTheme.sawdust
+        hammerPreviewView.layer.cornerRadius = 10
+        hammerPreviewView.clipsToBounds = true
+        hammerPreviewView.translatesAutoresizingMaskIntoConstraints = false
+        previewChrome.addSubview(hammerPreviewView)
+        setupPreviewScene()
+
         let headLabel = UILabel()
         headLabel.text = "Head Color"
         headLabel.font = ConstructionTheme.yardTitleFont()
         headLabel.textColor = ConstructionTheme.ink
-        headLabel.textAlignment = .center
+        headLabel.textAlignment = .left
         headLabel.adjustsFontForContentSizeCategory = true
         headLabel.translatesAutoresizingMaskIntoConstraints = false
         customizationContainerView.addSubview(headLabel)
 
-        // Head Color Collection View
         headColorCollectionView = createColorCollectionView()
         customizationContainerView.addSubview(headColorCollectionView)
 
-        // Handle Color Section Label
         let handleLabel = UILabel()
         handleLabel.text = "Handle Color"
         handleLabel.font = ConstructionTheme.yardTitleFont()
         handleLabel.textColor = ConstructionTheme.ink
-        handleLabel.textAlignment = .center
+        handleLabel.textAlignment = .left
         handleLabel.adjustsFontForContentSizeCategory = true
         handleLabel.translatesAutoresizingMaskIntoConstraints = false
         customizationContainerView.addSubview(handleLabel)
 
-        // Handle Color Collection View
         handleColorCollectionView = createColorCollectionView()
         customizationContainerView.addSubview(handleColorCollectionView)
 
-        // Save Button
-        let saveButton = UIButton(type: .system)
-        saveButton.setTitle("Save & Close", for: .normal)
-        saveButton.titleLabel?.font = UIFont.systemFont(ofSize: 18, weight: .bold)
-        saveButton.setTitleColor(.white, for: .normal)
-        saveButton.backgroundColor = .systemGreen
-        saveButton.layer.cornerRadius = 10
-        saveButton.addTarget(self, action: #selector(saveCustomizationAndClose), for: .touchUpInside) // Calls save then hide
-        saveButton.translatesAutoresizingMaskIntoConstraints = false
-        customizationContainerView.addSubview(saveButton)
+        customizeSaveButton = UIButton(type: .system)
+        customizeSaveButton.setTitle("Save & Close", for: .normal)
+        customizeSaveButton.titleLabel?.font = ConstructionTheme.yardBuyFont()
+        customizeSaveButton.titleLabel?.adjustsFontForContentSizeCategory = true
+        customizeSaveButton.setTitleColor(ShopRowCopy.buyButtonForegroundColor(), for: .normal)
+        customizeSaveButton.backgroundColor = ConstructionTheme.ownedBadgeFill
+        customizeSaveButton.layer.cornerRadius = 12
+        customizeSaveButton.addTarget(self, action: #selector(saveCustomizationAndClose), for: .touchUpInside)
+        customizeSaveButton.translatesAutoresizingMaskIntoConstraints = false
+        customizationContainerView.addSubview(customizeSaveButton)
 
-        // --- Constraints (Layout similar to working version) ---
-        let padding: CGFloat = 20
-        let carouselHeight: CGFloat = 60 // Height for collection view row
+        let padding: CGFloat = 16
+        let carouselHeight: CGFloat = 58
 
         NSLayoutConstraint.activate([
-            // Container (adjust size multipliers as needed)
             customizationContainerView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             customizationContainerView.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            customizationContainerView.widthAnchor.constraint(equalTo: view.widthAnchor, multiplier: 0.85),
-            // Allow height to be flexible based on content
-            // customizationContainerView.heightAnchor.constraint(equalTo: view.heightAnchor, multiplier: 0.7), // Removed fixed height
+            customizationContainerView.widthAnchor.constraint(equalTo: view.widthAnchor, multiplier: 0.9),
+            customizationContainerView.topAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
+            customizationContainerView.bottomAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -12),
 
-            // Close Button
-            closeButton.topAnchor.constraint(equalTo: customizationContainerView.topAnchor, constant: padding / 2),
-            closeButton.leadingAnchor.constraint(equalTo: customizationContainerView.leadingAnchor, constant: padding / 2),
+            closeButton.topAnchor.constraint(equalTo: customizationContainerView.topAnchor, constant: 8),
+            closeButton.leadingAnchor.constraint(equalTo: customizationContainerView.leadingAnchor, constant: 8),
             closeButton.widthAnchor.constraint(equalToConstant: 40),
             closeButton.heightAnchor.constraint(equalToConstant: 40),
 
-            // Title
             titleLabel.topAnchor.constraint(equalTo: customizationContainerView.topAnchor, constant: padding),
             titleLabel.centerXAnchor.constraint(equalTo: customizationContainerView.centerXAnchor),
-            titleLabel.leadingAnchor.constraint(greaterThanOrEqualTo: closeButton.trailingAnchor, constant: 5), // Ensure space
-            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: customizationContainerView.trailingAnchor, constant: -padding), // Allow space on right
+            titleLabel.leadingAnchor.constraint(greaterThanOrEqualTo: closeButton.trailingAnchor, constant: 4),
+            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: customizationContainerView.trailingAnchor, constant: -padding),
 
-            // Preview View
-            hammerPreviewView.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: padding),
-            hammerPreviewView.leadingAnchor.constraint(equalTo: customizationContainerView.leadingAnchor, constant: padding),
-            hammerPreviewView.trailingAnchor.constraint(equalTo: customizationContainerView.trailingAnchor, constant: -padding),
-            // Set aspect ratio or fixed height for preview
-             hammerPreviewView.heightAnchor.constraint(equalTo: customizationContainerView.widthAnchor, multiplier: 0.5), // Example: Height is half the container width
+            previewChrome.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 12),
+            previewChrome.leadingAnchor.constraint(equalTo: customizationContainerView.leadingAnchor, constant: padding),
+            previewChrome.trailingAnchor.constraint(equalTo: customizationContainerView.trailingAnchor, constant: -padding),
 
-            // Head Label
-            headLabel.topAnchor.constraint(equalTo: hammerPreviewView.bottomAnchor, constant: padding),
+            previewHeader.topAnchor.constraint(equalTo: previewChrome.topAnchor, constant: 10),
+            previewHeader.leadingAnchor.constraint(equalTo: previewChrome.leadingAnchor, constant: 10),
+            previewHeader.trailingAnchor.constraint(equalTo: previewChrome.trailingAnchor, constant: -10),
+
+            previewColorNameLabel.topAnchor.constraint(equalTo: namePill.topAnchor, constant: 8),
+            previewColorNameLabel.bottomAnchor.constraint(equalTo: namePill.bottomAnchor, constant: -8),
+            previewColorNameLabel.leadingAnchor.constraint(equalTo: namePill.leadingAnchor, constant: 10),
+            previewColorNameLabel.trailingAnchor.constraint(equalTo: namePill.trailingAnchor, constant: -10),
+
+            previewStatusBadge.topAnchor.constraint(equalTo: statusRow.topAnchor),
+            previewStatusBadge.bottomAnchor.constraint(equalTo: statusRow.bottomAnchor),
+            previewStatusBadge.centerXAnchor.constraint(equalTo: statusRow.centerXAnchor),
+            previewStatusBadge.leadingAnchor.constraint(greaterThanOrEqualTo: statusRow.leadingAnchor),
+            previewStatusBadge.trailingAnchor.constraint(lessThanOrEqualTo: statusRow.trailingAnchor),
+            previewStatusBadge.heightAnchor.constraint(greaterThanOrEqualToConstant: 26),
+
+            // SceneKit viewport is dedicated hammer space — labels never overlay it.
+            hammerPreviewView.topAnchor.constraint(equalTo: previewHeader.bottomAnchor, constant: 10),
+            hammerPreviewView.leadingAnchor.constraint(equalTo: previewChrome.leadingAnchor, constant: 8),
+            hammerPreviewView.trailingAnchor.constraint(equalTo: previewChrome.trailingAnchor, constant: -8),
+            hammerPreviewView.bottomAnchor.constraint(equalTo: previewChrome.bottomAnchor, constant: -8),
+            // Tall enough viewport for a vertical hammer with padding at both ends.
+            hammerPreviewView.heightAnchor.constraint(equalTo: customizationContainerView.widthAnchor, multiplier: 0.58),
+
+            headLabel.topAnchor.constraint(equalTo: previewChrome.bottomAnchor, constant: 12),
             headLabel.leadingAnchor.constraint(equalTo: customizationContainerView.leadingAnchor, constant: padding),
             headLabel.trailingAnchor.constraint(equalTo: customizationContainerView.trailingAnchor, constant: -padding),
 
-            // Head Collection View
-            headColorCollectionView.topAnchor.constraint(equalTo: headLabel.bottomAnchor, constant: 5),
-            headColorCollectionView.leadingAnchor.constraint(equalTo: customizationContainerView.leadingAnchor), // Span full width
+            headColorCollectionView.topAnchor.constraint(equalTo: headLabel.bottomAnchor, constant: 4),
+            headColorCollectionView.leadingAnchor.constraint(equalTo: customizationContainerView.leadingAnchor),
             headColorCollectionView.trailingAnchor.constraint(equalTo: customizationContainerView.trailingAnchor),
             headColorCollectionView.heightAnchor.constraint(equalToConstant: carouselHeight),
 
-            // Handle Label
-            handleLabel.topAnchor.constraint(equalTo: headColorCollectionView.bottomAnchor, constant: padding),
+            handleLabel.topAnchor.constraint(equalTo: headColorCollectionView.bottomAnchor, constant: 10),
             handleLabel.leadingAnchor.constraint(equalTo: customizationContainerView.leadingAnchor, constant: padding),
             handleLabel.trailingAnchor.constraint(equalTo: customizationContainerView.trailingAnchor, constant: -padding),
 
-            // Handle Collection View
-            handleColorCollectionView.topAnchor.constraint(equalTo: handleLabel.bottomAnchor, constant: 5),
-            handleColorCollectionView.leadingAnchor.constraint(equalTo: customizationContainerView.leadingAnchor), // Span full width
+            handleColorCollectionView.topAnchor.constraint(equalTo: handleLabel.bottomAnchor, constant: 4),
+            handleColorCollectionView.leadingAnchor.constraint(equalTo: customizationContainerView.leadingAnchor),
             handleColorCollectionView.trailingAnchor.constraint(equalTo: customizationContainerView.trailingAnchor),
             handleColorCollectionView.heightAnchor.constraint(equalToConstant: carouselHeight),
 
-            // Save Button
-            saveButton.topAnchor.constraint(equalTo: handleColorCollectionView.bottomAnchor, constant: padding * 1.5), // More space before save
-            saveButton.centerXAnchor.constraint(equalTo: customizationContainerView.centerXAnchor),
-            saveButton.widthAnchor.constraint(equalToConstant: 150),
-            saveButton.heightAnchor.constraint(equalToConstant: 50),
-            // Anchor Save button to container bottom
-            saveButton.bottomAnchor.constraint(equalTo: customizationContainerView.bottomAnchor, constant: -padding) // Ensure button is within bounds
+            customizeSaveButton.topAnchor.constraint(equalTo: handleColorCollectionView.bottomAnchor, constant: 14),
+            customizeSaveButton.leadingAnchor.constraint(equalTo: customizationContainerView.leadingAnchor, constant: padding),
+            customizeSaveButton.trailingAnchor.constraint(equalTo: customizationContainerView.trailingAnchor, constant: -padding),
+            customizeSaveButton.heightAnchor.constraint(equalToConstant: 48),
+            customizeSaveButton.bottomAnchor.constraint(equalTo: customizationContainerView.bottomAnchor, constant: -padding)
         ])
+
+        refreshCustomizePreviewChrome()
     }
 
     // --- NEW: Helper to create Collection Views ---
@@ -657,37 +748,85 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         return collectionView
     }
 
-    // --- NEW: Setup Preview Scene ---
+    // --- Setup Preview Scene ---
     func setupPreviewScene() {
         previewScene = SCNScene()
+        previewScene.background.contents = ConstructionTheme.sawdust
         hammerPreviewView.scene = previewScene
-        hammerPreviewView.allowsCameraControl = true // Allow user interaction with preview
-        hammerPreviewView.autoenablesDefaultLighting = false // Use custom lights below
+        // Disable free camera control so framing stays consistent (no accidental clip).
+        hammerPreviewView.allowsCameraControl = false
+        hammerPreviewView.autoenablesDefaultLighting = false
+        hammerPreviewView.isPlaying = true
 
-        // Preview Camera
         let cameraNode = SCNNode()
+        cameraNode.name = "previewCamera"
         cameraNode.camera = SCNCamera()
-        // Position camera to view the hammer well (adjust as needed)
-        cameraNode.position = SCNVector3(2, 0.5, 2) // Slightly above center, further back
-        cameraNode.eulerAngles = SCNVector3(x: -Float.pi / 12, y: 0, z: -1) // Slight downward tilt
+        // Vertical FOV framed for a tall hammer with comfortable top/bottom padding.
+        cameraNode.camera?.fieldOfView = 40
+        cameraNode.camera?.zNear = 0.1
+        cameraNode.camera?.zFar = 100
+        cameraNode.position = SCNVector3(0, 0, 5.4)
+        cameraNode.look(at: SCNVector3(0, 0, 0))
         previewScene.rootNode.addChildNode(cameraNode)
 
-        // Preview Lighting (simpler than main scene perhaps)
         let ambientLight = SCNNode()
         ambientLight.light = SCNLight()
         ambientLight.light?.type = .ambient
-        ambientLight.light?.intensity = 500 // Decent ambient light
-        ambientLight.light?.color = UIColor(white: 0.8, alpha: 1.0)
+        ambientLight.light?.intensity = 700
+        ambientLight.light?.color = UIColor(white: 0.9, alpha: 1.0)
         previewScene.rootNode.addChildNode(ambientLight)
 
         let directionalLight = SCNNode()
         directionalLight.light = SCNLight()
         directionalLight.light?.type = .directional
-        directionalLight.light?.intensity = 800 // Stronger directional light
+        directionalLight.light?.intensity = 950
         directionalLight.light?.color = UIColor.white
-        directionalLight.position = SCNVector3(-3, 5, 4) // Position light source
-        directionalLight.eulerAngles = SCNVector3(-Float.pi/4, -Float.pi/4, 0) // Angle light
+        directionalLight.position = SCNVector3(-2.5, 4.5, 5)
+        directionalLight.eulerAngles = SCNVector3(-Float.pi / 5, -Float.pi / 6, 0)
         previewScene.rootNode.addChildNode(directionalLight)
+    }
+
+    /// Centered hammer used only in the Customize preview (avoids in-game pivot offsets).
+    /// Geometry is balanced around the origin so head + handle stay fully framed while spinning.
+    func makePreviewHammerNode() -> SCNNode {
+        let headColor = CustomizeColorCatalog.swatch(at: selectedHeadColorIndex)?.color
+            ?? CustomizeColorCatalog.baseSwatches[0].color
+        let handleColor = CustomizeColorCatalog.swatch(at: selectedHandleColorIndex)?.color
+            ?? CustomizeColorCatalog.baseSwatches[1].color
+
+        let handleHeight: Float = 1.85
+        let headHeight: Float = 0.28
+        let headGeo = SCNBox(width: 0.85, height: CGFloat(headHeight), length: 0.42, chamferRadius: 0.05)
+        headGeo.firstMaterial?.diffuse.contents = headColor
+        let headNode = SCNNode(geometry: headGeo)
+        headNode.name = "hammerHead"
+        // Sit the head on top of the handle; overall assembly centered near y=0.
+        headNode.position = SCNVector3(0, handleHeight / 2 + headHeight / 2, 0)
+
+        let handleGeo = SCNCylinder(radius: 0.075, height: CGFloat(handleHeight))
+        handleGeo.firstMaterial?.diffuse.contents = handleColor
+        let handleNode = SCNNode(geometry: handleGeo)
+        handleNode.name = "hammerHandle"
+        handleNode.position = SCNVector3(0, 0, 0)
+
+        let assembly = SCNNode()
+        assembly.addChildNode(handleNode)
+        assembly.addChildNode(headNode)
+        // Shift so visual center (mid handle↔head) sits at origin for even top/bottom padding.
+        let topY = handleHeight / 2 + headHeight
+        let bottomY = -handleHeight / 2
+        let visualCenterY = (topY + bottomY) / 2
+        assembly.position = SCNVector3(0, -visualCenterY, 0)
+
+        let root = SCNNode()
+        root.name = "previewHammer"
+        root.addChildNode(assembly)
+        // Gentle yaw-only start pose — no pitch/roll that would clip while spinning.
+        root.eulerAngles = SCNVector3(0, Float.pi / 8, 0)
+        root.position = SCNVector3(0, 0, 0)
+        // Uniform scale: readable size with clear top/bottom padding while spinning.
+        root.scale = SCNVector3(0.88, 0.88, 0.88)
+        return root
     }
 
     // MARK: - Game Object Creation (Original + Naming)
@@ -696,14 +835,16 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         // Use original geometry and positioning
         let hammerHeadGeo = SCNBox(width: 1.0, height: 0.3, length: 0.5, chamferRadius: 0.05)
         // Initial color set here, will be overridden by applyHammerColors
-        hammerHeadGeo.firstMaterial?.diffuse.contents = colorOptions[selectedHeadColorIndex]
+        let headSwatch = CustomizeColorCatalog.swatch(at: selectedHeadColorIndex) ?? CustomizeColorCatalog.baseSwatches[0]
+        hammerHeadGeo.firstMaterial?.diffuse.contents = headSwatch.color
         let hammerHeadNode = SCNNode(geometry: hammerHeadGeo)
         hammerHeadNode.position = SCNVector3(x: 0, y: 1.5, z: 0) // Original relative position
         hammerHeadNode.name = "hammerHead" // *** Assign Name ***
 
         let hammerHandleGeo = SCNCylinder(radius: 0.08, height: 3.0)
         // Initial color set here, will be overridden by applyHammerColors
-        hammerHandleGeo.firstMaterial?.diffuse.contents = colorOptions[selectedHandleColorIndex]
+        let handleSwatch = CustomizeColorCatalog.swatch(at: selectedHandleColorIndex) ?? CustomizeColorCatalog.baseSwatches[1]
+        hammerHandleGeo.firstMaterial?.diffuse.contents = handleSwatch.color
         let hammerHandleNode = SCNNode(geometry: hammerHandleGeo)
         hammerHandleNode.position = SCNVector3(x: 0, y: 0, z: 0) // Original relative position
         hammerHandleNode.name = "hammerHandle" // *** Assign Name ***
@@ -743,13 +884,12 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         nailNode.addChildNode(nailShaftNode)
         nailNode.position = SCNVector3(x: 0, y: 0.5, z: 0) // Original nail position
 
-        // Original board setup
-        let boardGeo = SCNBox(width: 3.0, height: 1.5, length: 2, chamferRadius: 0.02)
-        let woodMaterial = SCNMaterial()
-        woodMaterial.diffuse.contents = UIColor(red: 0.6, green: 0.4, blue: 0.2, alpha: 1)
-        boardGeo.materials = [woodMaterial]
+        // Cartoon maple wood board (warm honey face grain + end-grain sides)
+        let boardGeo = SCNBox(width: 3.0, height: 1.5, length: 2, chamferRadius: 0.06)
+        boardGeo.materials = MapleWoodStyle.boxMaterials()
 
         let boardNode = SCNNode(geometry: boardGeo)
+        boardNode.name = "mapleWoodBoard"
         boardNode.position = SCNVector3(x: 0, y: -1.0, z: 0) // Original board position
         scnScene.rootNode.addChildNode(boardNode)
 
@@ -874,7 +1014,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     // MARK: - Customization Screen Presentation/Dismissal (NEW)
 
     func presentCustomizationScreen() {
-        guard let mainHammer = self.hammerNode else {
+        guard self.hammerNode != nil else {
             print("Error: Main hammer node not found.")
             return
         }
@@ -886,50 +1026,34 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         // Show overlay
         overlayView.isHidden = false // Make sure overlay view is part of the hierarchy
 
-        // --- Setup Preview Hammer ---
-        previewHammerNode?.removeFromParentNode() // Clear old preview if any
+        // --- Setup Preview Hammer (dedicated centered prop — not the offset in-game clone) ---
+        previewHammerNode?.removeFromParentNode()
+        let previewRoot = makePreviewHammerNode()
+        previewHammerNode = previewRoot
+        previewHammerHeadNode = previewRoot.childNode(withName: "hammerHead", recursively: true)
+        previewHammerHandleNode = previewRoot.childNode(withName: "hammerHandle", recursively: true)
+        previewScene.rootNode.addChildNode(previewRoot)
+        let rotateAction = SCNAction.repeatForever(SCNAction.rotateBy(x: 0, y: CGFloat.pi * 2, z: 0, duration: 16))
+        previewRoot.runAction(rotateAction, forKey: "previewRotation")
 
-        previewHammerNode = mainHammer.clone() // Clone the *entire* main hammer
-        previewHammerNode?.position = SCNVector3(0, 0, 0) // Center in preview scene
-        previewHammerNode?.eulerAngles = SCNVector3(0, 0, 0) // Reset rotation for preview
+        // Sync preview selection to currently equipped paints, then refresh chrome.
+        selectedHeadColorIndex = equippedHeadColorIndex
+        selectedHandleColorIndex = equippedHandleColorIndex
+        lastEditedCustomizePart = .head
+        applyPreviewColors()
+        refreshCustomizePreviewChrome()
 
-        // Find parts *by name* within the cloned node
-        previewHammerHeadNode = previewHammerNode?.childNode(withName: "hammerHead", recursively: true)
-        previewHammerHandleNode = previewHammerNode?.childNode(withName: "hammerHandle", recursively: true)
-
-        if previewHammerHeadNode == nil { print("Warning: Preview hammer head node not found by name.") }
-        if previewHammerHandleNode == nil { print("Warning: Preview hammer handle node not found by name.") }
-
-
-        // Add the cloned hammer to the preview scene
-        if let previewHammer = previewHammerNode {
-            previewScene.rootNode.addChildNode(previewHammer)
-             // Optional: Add slow rotation if desired
-             // let rotateAction = SCNAction.repeatForever(SCNAction.rotateBy(x: 0, y: 1, z: 0, duration: 10))
-             // previewHammer.runAction(rotateAction, forKey: "previewRotation")
-        } else {
-            print("Error: Failed to clone hammer for preview.")
-            overlayView.isHidden = true // Hide overlay if preview fails
-            hammerButton.isUserInteractionEnabled = true
-            menuButton.isUserInteractionEnabled = true
-            return
-        }
-
-        // Update collection views to reflect current selection state
         headColorCollectionView.reloadData()
         handleColorCollectionView.reloadData()
-
-        // Scroll to initially selected colors
         scrollToSelected(collectionView: headColorCollectionView, index: selectedHeadColorIndex)
         scrollToSelected(collectionView: handleColorCollectionView, index: selectedHandleColorIndex)
 
-        // Prepare and animate the customization view in
         customizationContainerView.isHidden = false
         customizationContainerView.alpha = 0
         customizationContainerView.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
 
         UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0.5, options: [], animations: {
-            self.overlayView.alpha = 1 // Ensure overlay is visible
+            self.overlayView.alpha = 1
             self.customizationContainerView.alpha = 1
             self.customizationContainerView.transform = .identity
         })
@@ -970,61 +1094,104 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     }
 
 
-    // MARK: - Customization Logic (NEW)
+    // MARK: - Customization Logic
 
-    // MARK: - Customization Logic (MODIFIED)
     @objc func saveCustomizationAndClose() {
-        // Apply colors using the potentially filtered availableColorOptions indices
-        applyHammerColors(headColorIndex: selectedHeadColorIndex, handleColorIndex: selectedHandleColorIndex)
+        let purchased = storeManager?.purchasedProductIDs ?? []
+        guard let head = CustomizeColorCatalog.swatch(at: selectedHeadColorIndex),
+              let handle = CustomizeColorCatalog.swatch(at: selectedHandleColorIndex) else {
+            hideCustomizationScreen(animated: true)
+            return
+        }
 
-        // Save the selected indices persistently
-        UserDefaults.standard.set(selectedHeadColorIndex, forKey: headColorIndexKey)
-        UserDefaults.standard.set(selectedHandleColorIndex, forKey: handleColorIndexKey)
-        print("Customization Saved: Head Index \(selectedHeadColorIndex), Handle Index \(selectedHandleColorIndex) (relative to available options)")
+        let headOwned = CustomizeColorCatalog.canEquip(head, purchasedProductIDs: purchased)
+        let handleOwned = CustomizeColorCatalog.canEquip(handle, purchasedProductIDs: purchased)
 
+        if !headOwned || !handleOwned {
+            showSimpleAlert(
+                title: "Color Locked",
+                message: "That paint is available in the Shop. Pick an owned color, or open Shop from the menu to unlock it."
+            )
+            return
+        }
+
+        equippedHeadColorIndex = selectedHeadColorIndex
+        equippedHandleColorIndex = selectedHandleColorIndex
+        applyHammerColors(headColorIndex: equippedHeadColorIndex, handleColorIndex: equippedHandleColorIndex)
+        persistCustomizationSelection()
         hideCustomizationScreen(animated: true)
     }
 
-    // --- NEW: Load Customization Function ---
-    func loadCustomization() {
-        // Load saved indices
-        let savedHeadIndex = UserDefaults.standard.object(forKey: headColorIndexKey) as? Int
-        let savedHandleIndex = UserDefaults.standard.object(forKey: handleColorIndexKey) as? Int
-
-        // Use saved index if valid and within bounds of *currently available* colors, otherwise use default
-        selectedHeadColorIndex = (savedHeadIndex != nil && savedHeadIndex! >= 0 && savedHeadIndex! < availableColorOptions.count) ? savedHeadIndex! : 0
-        selectedHandleColorIndex = (savedHandleIndex != nil && savedHandleIndex! >= 0 && savedHandleIndex! < availableColorOptions.count) ? savedHandleIndex! : min(1, availableColorOptions.count - 1) // Default handle index (avoid index out of bounds)
-
-        print("Customization Loaded: Head Index \(selectedHeadColorIndex), Handle Index \(selectedHandleColorIndex) (relative to \(availableColorOptions.count) available options)")
-
-        // Ensure indices are valid if available options changed drastically
-        if selectedHeadColorIndex >= availableColorOptions.count { selectedHeadColorIndex = 0 }
-        if selectedHandleColorIndex >= availableColorOptions.count { selectedHandleColorIndex = min(1, availableColorOptions.count - 1)}
-        if availableColorOptions.isEmpty {
-             selectedHeadColorIndex = 0
-             selectedHandleColorIndex = 0
+    func persistCustomizationSelection() {
+        UserDefaults.standard.set(equippedHeadColorIndex, forKey: headColorIndexKey)
+        UserDefaults.standard.set(equippedHandleColorIndex, forKey: handleColorIndexKey)
+        if let head = CustomizeColorCatalog.swatch(at: equippedHeadColorIndex) {
+            UserDefaults.standard.set(head.id, forKey: headColorIDKey)
         }
-
+        if let handle = CustomizeColorCatalog.swatch(at: equippedHandleColorIndex) {
+            UserDefaults.standard.set(handle.id, forKey: handleColorIDKey)
+        }
     }
 
-    // --- NEW: Function to Apply Colors ---
-    // --- MODIFIED: Apply colors using availableColorOptions ---
+    func loadCustomization() {
+        customizePalette = CustomizeColorCatalog.allSwatches
+        let purchased = storeManager?.purchasedProductIDs ?? []
+        let count = customizePalette.count
+
+        equippedHeadColorIndex = resolveSavedColorIndex(
+            idKey: headColorIDKey,
+            indexKey: headColorIndexKey,
+            fallback: 0,
+            purchasedProductIDs: purchased
+        )
+        equippedHandleColorIndex = resolveSavedColorIndex(
+            idKey: handleColorIDKey,
+            indexKey: handleColorIndexKey,
+            fallback: min(1, max(count - 1, 0)),
+            purchasedProductIDs: purchased
+        )
+
+        selectedHeadColorIndex = equippedHeadColorIndex
+        selectedHandleColorIndex = equippedHandleColorIndex
+    }
+
+    /// Prefer stable swatch IDs; fall back to legacy indices (clamped to free paints if locked).
+    private func resolveSavedColorIndex(
+        idKey: String,
+        indexKey: String,
+        fallback: Int,
+        purchasedProductIDs: Set<String>
+    ) -> Int {
+        let palette = customizePalette
+        if let savedID = UserDefaults.standard.string(forKey: idKey),
+           let idx = palette.firstIndex(where: { $0.id == savedID }),
+           CustomizeColorCatalog.canEquip(palette[idx], purchasedProductIDs: purchasedProductIDs) {
+            return idx
+        }
+
+        let legacy = UserDefaults.standard.object(forKey: indexKey) as? Int
+        let candidate = CustomizeColorCatalog.clampedIndex(legacy, count: palette.count, fallback: fallback)
+        if let swatch = CustomizeColorCatalog.swatch(at: candidate, in: palette),
+           CustomizeColorCatalog.canEquip(swatch, purchasedProductIDs: purchasedProductIDs) {
+            return candidate
+        }
+
+        // Locked or out-of-range → first owned swatch near fallback.
+        if let ownedIdx = palette.indices.first(where: {
+            CustomizeColorCatalog.canEquip(palette[$0], purchasedProductIDs: purchasedProductIDs)
+        }) {
+            return ownedIdx
+        }
+        return CustomizeColorCatalog.clampedIndex(nil, count: palette.count, fallback: fallback)
+    }
+
     func applyHammerColors(headColorIndex: Int, handleColorIndex: Int) {
-        // Validate indices against *available* colors
-        guard !availableColorOptions.isEmpty,
-              headColorIndex >= 0 && headColorIndex < availableColorOptions.count,
-              handleColorIndex >= 0 && handleColorIndex < availableColorOptions.count else {
-            print("Error: Invalid color index provided during apply. Head: \(headColorIndex), Handle: \(handleColorIndex) (Available: \(availableColorOptions.count))")
-            // Fallback to default colors if indices invalid
+        guard let head = CustomizeColorCatalog.swatch(at: headColorIndex),
+              let handle = CustomizeColorCatalog.swatch(at: handleColorIndex) else {
             applyFallbackColors()
             return
         }
 
-        let headColor = availableColorOptions[headColorIndex]
-        let handleColor = availableColorOptions[handleColorIndex]
-
-        // Find the main game hammer parts by name
-        // ... (Keep the rest of the geometry finding logic) ...
         guard let mainHammer = hammerNode,
               let gameHammerHead = mainHammer.childNode(withName: "hammerHead", recursively: true),
               let gameHammerHandle = mainHammer.childNode(withName: "hammerHandle", recursively: true) else {
@@ -1032,18 +1199,16 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             return
         }
 
-        // ... (Keep the material creation and SCNTransaction logic) ...
         let newHeadMaterial = SCNMaterial()
-        newHeadMaterial.diffuse.contents = headColor
+        newHeadMaterial.diffuse.contents = head.color
         let newHandleMaterial = SCNMaterial()
-        newHandleMaterial.diffuse.contents = handleColor
+        newHandleMaterial.diffuse.contents = handle.color
 
         SCNTransaction.begin()
         gameHammerHead.geometry?.materials = [newHeadMaterial]
         gameHammerHandle.geometry?.materials = [newHandleMaterial]
         SCNTransaction.commit()
         _ = scnView.snapshot()
-        print("Applied colors (Head: \(headColorIndex), Handle: \(handleColorIndex)) from available options and forced snapshot.")
     }
 
     // --- NEW: Fallback color application ---
@@ -1069,45 +1234,21 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
          _ = scnView.snapshot()
     }
     
-    // --- NEW: Update Available Colors based on Purchases ---
+    // --- Update Available Colors based on Purchases ---
     func updateAvailableColors() {
-        guard let manager = storeManager else {
-            print("Warning: StoreManager not initialized yet for color update.")
-            availableColorOptions = baseColorOptions // Use base if manager unavailable
-            return
-        }
+        customizePalette = CustomizeColorCatalog.allSwatches
+        let purchased = storeManager?.purchasedProductIDs ?? []
+        availableColorOptions = CustomizeColorCatalog.equippableColors(purchasedProductIDs: purchased)
 
-        var currentAvailable = baseColorOptions // Start with base colors
+        loadCustomization()
 
-        // Add purchased colors
-        for purchasedID in manager.purchasedProductIDs {
-            if let color = shopColorMap[purchasedID] { // Use the map from StoreManager
-                if !currentAvailable.contains(color) { // Avoid duplicates if base includes purchasable ones
-                    currentAvailable.append(color)
-                    print("Added purchased color for ID: \(purchasedID)")
-                }
-            }
-        }
-
-        if availableColorOptions != currentAvailable {
-            print("Available colors updated. Count: \(currentAvailable.count)")
-            availableColorOptions = currentAvailable
-
-            // If customization screen is visible, reload its data
-            if customizationContainerView != nil && !customizationContainerView.isHidden {
-                headColorCollectionView.reloadData()
-                handleColorCollectionView.reloadData()
-                // Re-validate selected indices after reload
-                loadCustomization()
-                applyPreviewColors() // Update preview immediately
-            }
-             // Also re-apply to main hammer if colors changed significantly
-             // and customization isn't open (to avoid conflict)
-             else {
-                 // Re-load indices and apply to main hammer
-                 loadCustomization()
-                 applyHammerColors(headColorIndex: selectedHeadColorIndex, handleColorIndex: selectedHandleColorIndex)
-             }
+        if customizationContainerView != nil && !customizationContainerView.isHidden {
+            headColorCollectionView.reloadData()
+            handleColorCollectionView.reloadData()
+            applyPreviewColors()
+            refreshCustomizePreviewChrome()
+        } else {
+            applyHammerColors(headColorIndex: equippedHeadColorIndex, handleColorIndex: equippedHandleColorIndex)
         }
     }
     
@@ -1129,88 +1270,132 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         }
     }
     
-    // --- NEW: Apply colors to preview hammer ---
     func applyPreviewColors() {
-         guard selectedHeadColorIndex >= 0 && selectedHeadColorIndex < availableColorOptions.count,
-               selectedHandleColorIndex >= 0 && selectedHandleColorIndex < availableColorOptions.count else {
-             print("Preview Apply Error: Invalid indices (\(selectedHeadColorIndex), \(selectedHandleColorIndex)) for available options (\(availableColorOptions.count))")
-             return
-         }
-         previewHammerHeadNode?.geometry?.firstMaterial?.diffuse.contents = availableColorOptions[selectedHeadColorIndex]
-         previewHammerHandleNode?.geometry?.firstMaterial?.diffuse.contents = availableColorOptions[selectedHandleColorIndex]
-         // print("Applied preview colors.")
-     }
+        guard let head = CustomizeColorCatalog.swatch(at: selectedHeadColorIndex),
+              let handle = CustomizeColorCatalog.swatch(at: selectedHandleColorIndex) else {
+            return
+        }
 
+        let headMaterial = SCNMaterial()
+        headMaterial.diffuse.contents = head.color
+        let handleMaterial = SCNMaterial()
+        handleMaterial.diffuse.contents = handle.color
 
-    // MARK: - UICollectionViewDataSource (NEW)
+        SCNTransaction.begin()
+        previewHammerHeadNode?.geometry?.materials = [headMaterial]
+        previewHammerHandleNode?.geometry?.materials = [handleMaterial]
+        SCNTransaction.commit()
+        refreshCustomizePreviewChrome()
+    }
+
+    func refreshCustomizePreviewChrome() {
+        guard previewColorNameLabel != nil, previewStatusBadge != nil else { return }
+        let purchased = storeManager?.purchasedProductIDs ?? []
+        let head = CustomizeColorCatalog.swatch(at: selectedHeadColorIndex)
+        let handle = CustomizeColorCatalog.swatch(at: selectedHandleColorIndex)
+        let headName = head?.name ?? "—"
+        let handleName = handle?.name ?? "—"
+
+        previewColorNameLabel.text = "  " + CustomizeColorCatalog.previewCombinedLabel(
+            headName: headName,
+            handleName: handleName
+        ) + "  "
+
+        let focus = (lastEditedCustomizePart == .head) ? head : handle
+        let focusIndex = (lastEditedCustomizePart == .head) ? selectedHeadColorIndex : selectedHandleColorIndex
+        let equippedIndex = (lastEditedCustomizePart == .head) ? equippedHeadColorIndex : equippedHandleColorIndex
+        let availability: CustomizeColorAvailability
+        if let focus {
+            availability = CustomizeColorCatalog.availability(
+                for: focus,
+                purchasedProductIDs: purchased,
+                isEquipped: focusIndex == equippedIndex
+            )
+        } else {
+            availability = .owned
+        }
+
+        let partTitle = lastEditedCustomizePart == .head ? "Head" : "Handle"
+        let colorTitle = focus?.name ?? "Color"
+        previewStatusBadge.text = "  \(partTitle) · \(colorTitle) · \(CustomizeColorCatalog.statusTitle(for: availability))  "
+        previewStatusBadge.backgroundColor = CustomizeColorCatalog.statusBadgeBackground(for: availability)
+        previewStatusBadge.textColor = CustomizeColorCatalog.statusBadgeForeground(for: availability)
+
+        let canSave = (head.map { CustomizeColorCatalog.canEquip($0, purchasedProductIDs: purchased) } ?? false)
+            && (handle.map { CustomizeColorCatalog.canEquip($0, purchasedProductIDs: purchased) } ?? false)
+        customizeSaveButton?.isEnabled = canSave
+        customizeSaveButton?.alpha = canSave ? 1 : 0.55
+        customizeSaveButton?.setTitle(canSave ? "Save & Close" : "Unlock in Shop to Save", for: .normal)
+        customizeSaveButton?.backgroundColor = canSave ? ConstructionTheme.ownedBadgeFill : ConstructionTheme.shopBuyFill
+    }
+
+    // MARK: - UICollectionViewDataSource
 
     func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
-       // Use the dynamic list of available colors
-       return availableColorOptions.count
-   }
-
+        customizePalette.count
+    }
 
     func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
         guard let cell = collectionView.dequeueReusableCell(withReuseIdentifier: ColorCell.identifier, for: indexPath) as? ColorCell else {
             fatalError("Unable to dequeue ColorCell")
         }
-        // Use the dynamic list of available colors
-        guard indexPath.item < availableColorOptions.count else {
-             print("Error: Index out of bounds for availableColorOptions in cellForItemAt")
-             // Return a placeholder or default cell
-             cell.configure(color: .lightGray, isSelected: false)
-             return cell
-         }
+        guard indexPath.item < customizePalette.count else {
+            cell.configure(color: .lightGray, isSelected: false, isLocked: false)
+            return cell
+        }
 
-        let color = availableColorOptions[indexPath.item]
-        var isSelected = false
-
+        let swatch = customizePalette[indexPath.item]
+        let purchased = storeManager?.purchasedProductIDs ?? []
+        let locked = !CustomizeColorCatalog.isOwned(swatch, purchasedProductIDs: purchased)
+        let isSelected: Bool
         if collectionView == headColorCollectionView {
             isSelected = (indexPath.item == selectedHeadColorIndex)
         } else if collectionView == handleColorCollectionView {
             isSelected = (indexPath.item == selectedHandleColorIndex)
+        } else {
+            isSelected = false
         }
 
-        cell.configure(color: color, isSelected: isSelected)
+        cell.configure(color: swatch.color, isSelected: isSelected, isLocked: locked)
+        cell.isAccessibilityElement = true
+        cell.accessibilityLabel = locked ? "\(swatch.name), locked, available in Shop" : swatch.name
+        cell.accessibilityTraits = isSelected ? [.button, .selected] : .button
         return cell
     }
 
-    // MARK: - UICollectionViewDelegate (MODIFIED)
-   func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
-        guard indexPath.item < availableColorOptions.count else {
-            print("Error: Index out of bounds for availableColorOptions in didSelectItemAt")
-            return
+    // MARK: - UICollectionViewDelegate
+    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        guard indexPath.item < customizePalette.count else { return }
+        let swatch = customizePalette[indexPath.item]
+        let purchased = storeManager?.purchasedProductIDs ?? []
+        let locked = !CustomizeColorCatalog.isOwned(swatch, purchasedProductIDs: purchased)
+        var previousIndexPath: IndexPath?
+
+        if collectionView == headColorCollectionView {
+            previousIndexPath = IndexPath(item: selectedHeadColorIndex, section: 0)
+            selectedHeadColorIndex = indexPath.item
+            lastEditedCustomizePart = .head
+            applyPreviewColors()
+        } else if collectionView == handleColorCollectionView {
+            previousIndexPath = IndexPath(item: selectedHandleColorIndex, section: 0)
+            selectedHandleColorIndex = indexPath.item
+            lastEditedCustomizePart = .handle
+            applyPreviewColors()
         }
-       let selectedColor = availableColorOptions[indexPath.item]
-       var previousIndexPath: IndexPath?
 
-       if collectionView == headColorCollectionView {
-           if indexPath.item != selectedHeadColorIndex {
-               previousIndexPath = IndexPath(item: selectedHeadColorIndex, section: 0)
-               selectedHeadColorIndex = indexPath.item
-               applyPreviewColors() // Update preview
-           }
-       } else if collectionView == handleColorCollectionView {
-            if indexPath.item != selectedHandleColorIndex {
-               previousIndexPath = IndexPath(item: selectedHandleColorIndex, section: 0)
-               selectedHandleColorIndex = indexPath.item
-               applyPreviewColors() // Update preview
-           }
-       }
-
-        // Update cell appearance (efficiently)
-       if let currentCell = collectionView.cellForItem(at: indexPath) as? ColorCell {
-            currentCell.configure(color: selectedColor, isSelected: true)
+        if let currentCell = collectionView.cellForItem(at: indexPath) as? ColorCell {
+            currentCell.configure(color: swatch.color, isSelected: true, isLocked: locked)
         }
         if let prevPath = previousIndexPath, prevPath != indexPath,
-           prevPath.item < availableColorOptions.count, // Bounds check for prev path
+           prevPath.item < customizePalette.count,
            let previousCell = collectionView.cellForItem(at: prevPath) as? ColorCell {
-            let previousColor = availableColorOptions[prevPath.item]
-            previousCell.configure(color: previousColor, isSelected: false)
+            let previous = customizePalette[prevPath.item]
+            let prevLocked = !CustomizeColorCatalog.isOwned(previous, purchasedProductIDs: purchased)
+            previousCell.configure(color: previous.color, isSelected: false, isLocked: prevLocked)
         }
 
         scrollToSelected(collectionView: collectionView, index: indexPath.item)
-   }
+    }
 
     // --- NEW: Helper to scroll collection view ---
     func scrollToSelected(collectionView: UICollectionView, index: Int) {

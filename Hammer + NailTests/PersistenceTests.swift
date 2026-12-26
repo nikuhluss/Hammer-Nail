@@ -95,9 +95,12 @@ struct PersistenceTests {
             try Data("%%%corrupt%%%".utf8).write(to: GamePersistence.saveURL, options: [.atomic])
             try Data("%%%also-corrupt%%%".utf8).write(to: GamePersistence.backupURL, options: [.atomic])
 
+            // Capture both results before any other writer can recreate a valid save
+            // after quarantine moves the corrupt files aside.
             let outcome = GamePersistence.loadDetailed()
+            let loaded = GamePersistence.load()
             #expect(outcome == .failedCorrupt)
-            #expect(GamePersistence.load() == nil)
+            #expect(loaded == nil)
         }
     }
 
