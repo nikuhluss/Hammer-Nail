@@ -279,6 +279,14 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     var floatingFeedbackContainer: UIView!
     var sceneTapRecognizer: UITapGestureRecognizer?
 
+    // Phase 3 — Golden Nail, Foreman Rush, Next Goal, Daily Check-In
+    var goldenNailButton: UIButton!
+    var foremanRushLabel: UILabel!
+    var nextGoalButton: UIButton!
+    var dailyBonusBanner: UIView?
+    var dailyBonusHideWorkItem: DispatchWorkItem?
+    var goldenNailShimmer: CABasicAnimation?
+
     // Menu Elements
     var menuButton: UIButton!
     var menuView: UIView!
@@ -378,6 +386,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         setupFloatingFeedbackLayer()
         setupHammerButton()
         setupYardButton()
+        setupPhase3HUD()
         setupMenuButton()
         setupCustomizationUI()
         setupSceneTapToHammer()
@@ -393,6 +402,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         if let offline, offline.nailsEarned > 0 || offline.builderBucksEarned > 0 {
             showOfflineSummary(offline)
         }
+        presentDailyBonusIfNeeded()
         persistGame()
 
         Task {
@@ -578,6 +588,77 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             yardButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             yardButton.widthAnchor.constraint(equalToConstant: 220),
             yardButton.heightAnchor.constraint(equalToConstant: 44)
+        ])
+    }
+
+    /// Compact Phase 3 cues: Next Goal workshop tag, Foreman Rush ribbon, Golden Nail catch.
+    func setupPhase3HUD() {
+        nextGoalButton = UIButton(type: .system)
+        nextGoalButton.titleLabel?.font = UIFont.systemFont(ofSize: 12, weight: .semibold)
+        nextGoalButton.titleLabel?.numberOfLines = 1
+        nextGoalButton.titleLabel?.lineBreakMode = .byTruncatingTail
+        nextGoalButton.titleLabel?.adjustsFontSizeToFitWidth = true
+        nextGoalButton.titleLabel?.minimumScaleFactor = 0.85
+        nextGoalButton.setTitleColor(ConstructionTheme.ink, for: .normal)
+        nextGoalButton.backgroundColor = ConstructionTheme.cardFill
+        nextGoalButton.layer.cornerRadius = 10
+        nextGoalButton.layer.borderWidth = 1
+        nextGoalButton.layer.borderColor = ConstructionTheme.darkWood.withAlphaComponent(0.28).cgColor
+        nextGoalButton.contentEdgeInsets = UIEdgeInsets(top: 5, left: 12, bottom: 5, right: 12)
+        nextGoalButton.translatesAutoresizingMaskIntoConstraints = false
+        nextGoalButton.accessibilityIdentifier = "nextGoalCue"
+        nextGoalButton.addTarget(self, action: #selector(openYard), for: .touchUpInside)
+        view.addSubview(nextGoalButton)
+
+        foremanRushLabel = UILabel()
+        foremanRushLabel.font = UIFont.systemFont(ofSize: 12, weight: .heavy)
+        foremanRushLabel.textColor = Phase3Chrome.brassInk
+        foremanRushLabel.textAlignment = .center
+        foremanRushLabel.backgroundColor = Phase3Chrome.brass
+        foremanRushLabel.layer.cornerRadius = 10
+        foremanRushLabel.clipsToBounds = true
+        foremanRushLabel.layer.borderWidth = 1
+        foremanRushLabel.layer.borderColor = Phase3Chrome.brassDark.cgColor
+        foremanRushLabel.isHidden = true
+        foremanRushLabel.accessibilityIdentifier = "foremanRushCountdown"
+        foremanRushLabel.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(foremanRushLabel)
+
+        goldenNailButton = UIButton(type: .custom)
+        let nailImage = Phase3Chrome.goldenNailImage(pointSize: 34)
+        goldenNailButton.setImage(nailImage, for: .normal)
+        goldenNailButton.setTitle(" Golden Nail", for: .normal)
+        goldenNailButton.titleLabel?.font = UIFont.systemFont(ofSize: 13, weight: .bold)
+        goldenNailButton.setTitleColor(Phase3Chrome.brassInk, for: .normal)
+        goldenNailButton.backgroundColor = Phase3Chrome.brassLight.withAlphaComponent(0.92)
+        goldenNailButton.layer.cornerRadius = 18
+        goldenNailButton.layer.borderWidth = 1.5
+        goldenNailButton.layer.borderColor = Phase3Chrome.brassDark.cgColor
+        goldenNailButton.contentEdgeInsets = UIEdgeInsets(top: 6, left: 10, bottom: 6, right: 12)
+        goldenNailButton.imageEdgeInsets = UIEdgeInsets(top: 0, left: -2, bottom: 0, right: 2)
+        goldenNailButton.isHidden = true
+        goldenNailButton.accessibilityIdentifier = "goldenNailButton"
+        goldenNailButton.accessibilityLabel = "Golden Nail — tap for Foreman Rush or Builder Bucks"
+        goldenNailButton.translatesAutoresizingMaskIntoConstraints = false
+        goldenNailButton.addTarget(self, action: #selector(goldenNailTapped), for: .touchUpInside)
+        view.addSubview(goldenNailButton)
+
+        NSLayoutConstraint.activate([
+            nextGoalButton.topAnchor.constraint(equalTo: rateLabel.bottomAnchor, constant: 6),
+            nextGoalButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            nextGoalButton.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 56),
+            nextGoalButton.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -56),
+            nextGoalButton.heightAnchor.constraint(equalToConstant: 28),
+
+            foremanRushLabel.topAnchor.constraint(equalTo: nextGoalButton.bottomAnchor, constant: 6),
+            foremanRushLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            foremanRushLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 120),
+            foremanRushLabel.heightAnchor.constraint(equalToConstant: 26),
+
+            // Keep Golden Nail off the active nail — lower-right above the Yard button.
+            goldenNailButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -14),
+            goldenNailButton.bottomAnchor.constraint(equalTo: yardButton.topAnchor, constant: -14),
+            goldenNailButton.heightAnchor.constraint(equalToConstant: 38),
         ])
     }
 
@@ -1589,10 +1670,11 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         bucksLabel.text = "Builder Bucks: \(ConstructionTheme.formatBucks(state.builderBucks))"
         let nails = ConstructionTheme.formatBucks(state.totalNailsHammered)
         // Shorter label once Blueprints exist, so the line never runs under the menu button.
-        nailsLabel.text = state.blueprints > 0
-            ? "Nails: \(nails) · Blueprints: \(ConstructionTheme.formatBucks(state.blueprints))"
+        nailsLabel.text = state.totalBlueprintsEarned > 0
+            ? "Nails: \(nails) · BP \(state.blueprints)/\(state.totalBlueprintsEarned)"
             : "Nails Hammered: \(nails)"
         let wood = gameModel.currentWoodSpecies.displayName
+        // Foreman Rush uses its own amber pill — keep the rate line clean.
         rateLabel.text = "\(ConstructionTheme.formatNailsPerSecond(gameModel.nailsPerSecond))/s · \(gameModel.nailsPerHit) per hit · \(GameCatalog.handle(at: state.handleTier).name) · \(wood)"
 
         if let job = gameModel.currentJob {
@@ -1606,8 +1688,167 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             jobProgressView.setProgress(1, animated: true)
         }
 
+        refreshNextGoalCue()
+        refreshForemanRushHUD()
+        refreshGoldenNailHUD()
         syncBoardWoodSpeciesIfNeeded()
         syncWorkshopHelpers()
+    }
+
+    func refreshNextGoalCue() {
+        guard nextGoalButton != nil else { return }
+        let cue = NextGoalAdvisor.cue(for: gameModel)
+        let title: String
+        switch cue.kind {
+        case .handle(let name, _), .helper(let name, _), .synergy(let name, _), .blueprintPerk(let name, _):
+            if cue.detail.contains("Open Yard") || cue.detail.contains("Ready") {
+                title = "Ready: \(name)"
+            } else if let progress = cue.progress {
+                title = "Next: \(name) · \(Int((progress * 100).rounded()))%"
+            } else {
+                title = "Next: \(name)"
+            }
+        case .milestone(let helperName, _, _):
+            let pct = Int(((cue.progress ?? 0) * 100).rounded())
+            title = "Next: \(helperName) · \(pct)%"
+        case .renovation:
+            title = "Ready: Blueprint Renovation"
+        case .none:
+            title = cue.title
+        }
+        nextGoalButton.setTitle(title, for: .normal)
+        nextGoalButton.accessibilityLabel = "Next goal: \(cue.title). \(cue.detail). Opens Yard."
+    }
+
+    func refreshForemanRushHUD(now: Date = Date()) {
+        guard foremanRushLabel != nil else { return }
+        let remaining = gameModel.activeEvents.foremanRushRemaining(at: now)
+        if remaining > 0 {
+            foremanRushLabel.isHidden = false
+            let mult = Int(gameModel.activeEvents.foremanRushMultiplier(at: now).rounded())
+            // Padded spaces so the pill reads as a ribbon, not bare text.
+            foremanRushLabel.text = "  \(mult)× RUSH · \(Int(ceil(remaining)))s  "
+        } else {
+            foremanRushLabel.isHidden = true
+            foremanRushLabel.text = nil
+        }
+    }
+
+    func refreshGoldenNailHUD() {
+        guard goldenNailButton != nil else { return }
+        let hasNail = gameModel.activeEvents.activeNail != nil
+        goldenNailButton.isHidden = !hasNail
+        if hasNail {
+            startGoldenNailShimmerIfNeeded()
+        } else {
+            stopGoldenNailShimmer()
+        }
+    }
+
+    func startGoldenNailShimmerIfNeeded() {
+        guard !UIAccessibility.isReduceMotionEnabled else {
+            goldenNailButton.alpha = 1
+            goldenNailButton.transform = .identity
+            return
+        }
+        guard goldenNailButton.layer.animation(forKey: "goldenShimmer") == nil else { return }
+        // Gentle brass sheen — warm, not arcade strobe.
+        let pulse = CABasicAnimation(keyPath: "opacity")
+        pulse.fromValue = 0.88
+        pulse.toValue = 1.0
+        pulse.duration = 1.1
+        pulse.autoreverses = true
+        pulse.repeatCount = .infinity
+        goldenNailButton.layer.add(pulse, forKey: "goldenShimmer")
+
+        UIView.animate(
+            withDuration: 1.2,
+            delay: 0,
+            options: [.repeat, .autoreverse, .allowUserInteraction, .curveEaseInOut]
+        ) {
+            self.goldenNailButton.transform = CGAffineTransform(scaleX: 1.04, y: 1.04)
+        }
+    }
+
+    func stopGoldenNailShimmer() {
+        goldenNailButton.layer.removeAnimation(forKey: "goldenShimmer")
+        goldenNailButton.layer.removeAllAnimations()
+        goldenNailButton.transform = .identity
+        goldenNailButton.alpha = 1
+    }
+
+    @objc func goldenNailTapped() {
+        guard let result = gameModel.claimGoldenNail() else {
+            refreshGoldenNailHUD()
+            return
+        }
+        stopGoldenNailShimmer()
+        refreshHUD()
+        persistGame()
+        switch result {
+        case .foremanRush(let duration, let multiplier):
+            showWorkshopToast(
+                title: "Foreman Rush!",
+                message: "×\(Int(multiplier)) production for \(Int(duration))s — taps and helpers."
+            )
+        case .builderBucksBurst(let amount):
+            showWorkshopToast(
+                title: "Brass Burst!",
+                message: "+\(ConstructionTheme.formatBucks(amount)) Builder Bucks from the Golden Nail."
+            )
+        }
+    }
+
+    /// Brief cardstock toast — avoids generic system alerts for active-play rewards.
+    func showWorkshopToast(title: String, message: String) {
+        let toast = UIView()
+        toast.backgroundColor = Phase3Chrome.clipboard
+        toast.layer.cornerRadius = 12
+        toast.layer.borderWidth = 1.5
+        toast.layer.borderColor = Phase3Chrome.brassDark.cgColor
+        toast.translatesAutoresizingMaskIntoConstraints = false
+        toast.isUserInteractionEnabled = false
+
+        let titleLabel = UILabel()
+        titleLabel.text = title
+        titleLabel.font = ConstructionTheme.yardTitleFont()
+        titleLabel.textColor = ConstructionTheme.ink
+        titleLabel.textAlignment = .center
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        let body = UILabel()
+        body.text = message
+        body.font = ConstructionTheme.yardBodyFont()
+        body.textColor = ConstructionTheme.inkSecondary
+        body.textAlignment = .center
+        body.numberOfLines = 0
+        body.translatesAutoresizingMaskIntoConstraints = false
+
+        toast.addSubview(titleLabel)
+        toast.addSubview(body)
+        view.addSubview(toast)
+        NSLayoutConstraint.activate([
+            toast.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            // Sit under the Next Goal tag so we don't cover Builder Bucks.
+            toast.topAnchor.constraint(equalTo: nextGoalButton.bottomAnchor, constant: 10),
+            toast.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 28),
+            toast.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -28),
+            titleLabel.topAnchor.constraint(equalTo: toast.topAnchor, constant: 10),
+            titleLabel.leadingAnchor.constraint(equalTo: toast.leadingAnchor, constant: 14),
+            titleLabel.trailingAnchor.constraint(equalTo: toast.trailingAnchor, constant: -14),
+            body.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 2),
+            body.leadingAnchor.constraint(equalTo: toast.leadingAnchor, constant: 14),
+            body.trailingAnchor.constraint(equalTo: toast.trailingAnchor, constant: -14),
+            body.bottomAnchor.constraint(equalTo: toast.bottomAnchor, constant: -10),
+        ])
+        toast.alpha = 0
+        let reduce = UIAccessibility.isReduceMotionEnabled
+        UIView.animate(withDuration: reduce ? 0.01 : 0.22) { toast.alpha = 1 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+            UIView.animate(withDuration: reduce ? 0.01 : 0.2, animations: {
+                toast.alpha = 0
+            }, completion: { _ in toast.removeFromSuperview() })
+        }
     }
 
     func syncBoardWoodSpeciesIfNeeded() {
@@ -1646,6 +1887,13 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         // banners queued behind one are released from this tick instead.
         flushJobCompletionBannersIfNeeded()
 
+        gameModel.pruneActiveEvents(now: now)
+        let spawned = gameModel.updateActiveEvents(now: now)
+        if spawned != nil || gameModel.activeEvents.foremanRush != nil {
+            refreshGoldenNailHUD()
+            refreshForemanRushHUD(now: now)
+        }
+
         let nailsBefore = gameModel.state.totalNailsHammered
         let result = gameModel.tick(delta: delta)
         if result.nailsAdded > 0 {
@@ -1663,6 +1911,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             if isGameCenterEnabled {
                 gameCenter.submitScore(gameModel.state.totalNailsHammered)
             }
+        } else if gameModel.foremanRushMultiplier > 1.01 {
+            refreshForemanRushHUD(now: now)
         }
     }
 
@@ -1686,6 +1936,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         if let offline, offline.nailsEarned > 0 || offline.builderBucksEarned > 0 {
             showOfflineSummary(offline)
         }
+        presentDailyBonusIfNeeded()
         Task {
             await storeManager.updatePurchasedStatus()
             syncProEntitlement()
@@ -1968,16 +2219,126 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     }
 
     func showOfflineSummary(_ summary: OfflineProgressSummary) {
-        let away = ConstructionTheme.formatDuration(summary.secondsAway)
-        let capped = ConstructionTheme.formatDuration(summary.cappedSeconds)
-        var message = "You were away \(away).\nHelpers worked for \(capped).\n\n+\(summary.nailsEarned) nails"
-        if summary.builderBucksEarned > 0 {
-            message += "\n+\(summary.builderBucksEarned) Builder Bucks"
+        let welcome = WelcomeBackViewController(summary: summary)
+        welcome.delegate = self
+        present(welcome, animated: true)
+    }
+
+    /// Non-intrusive Morning Toolbox punch-card — never blocks hammering.
+    func presentDailyBonusIfNeeded() {
+        guard dailyBonusBanner == nil, !isJobsiteCovered else { return }
+        guard let preview = gameModel.dailyBonusPreview() else { return }
+
+        let banner = UIView()
+        banner.accessibilityIdentifier = "dailyJobsiteBonusBanner"
+        banner.backgroundColor = Phase3Chrome.clipboard
+        banner.layer.cornerRadius = 14
+        banner.layer.borderWidth = 1.5
+        banner.layer.borderColor = Phase3Chrome.clipboardEdge.cgColor
+        banner.translatesAutoresizingMaskIntoConstraints = false
+
+        let header = UILabel()
+        header.text = "Morning Toolbox Check-In"
+        header.font = ConstructionTheme.yardTitleFont()
+        header.textColor = ConstructionTheme.ink
+        header.adjustsFontForContentSizeCategory = true
+        header.translatesAutoresizingMaskIntoConstraints = false
+
+        let payout = UILabel()
+        payout.text = "+\(ConstructionTheme.formatBucks(preview.builderBucksAwarded)) Builder Bucks · Day \(preview.streakDay)/7"
+        payout.font = ConstructionTheme.yardBodyFont()
+        payout.textColor = ConstructionTheme.inkSecondary
+        payout.adjustsFontForContentSizeCategory = true
+        payout.translatesAutoresizingMaskIntoConstraints = false
+
+        let punch = Phase3Chrome.makePunchStrip(
+            dayStates: Phase3Chrome.punchStates(streakDay: preview.streakDay, alreadyClaimedToday: false)
+        )
+
+        let claim = UIButton(type: .system)
+        var claimConfig = UIButton.Configuration.filled()
+        claimConfig.title = "Stamp In"
+        claimConfig.baseBackgroundColor = ConstructionTheme.safetyOrange
+        claimConfig.baseForegroundColor = .white
+        claimConfig.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12)
+        claimConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+            var outgoing = incoming
+            outgoing.font = ConstructionTheme.yardBuyFont()
+            return outgoing
         }
-        if summary.jobsCompleted > 0 {
-            message += "\n\(summary.jobsCompleted) job(s) finished"
+        claim.configuration = claimConfig
+        claim.translatesAutoresizingMaskIntoConstraints = false
+        claim.addTarget(self, action: #selector(claimDailyBonusTapped), for: .touchUpInside)
+
+        banner.addSubview(header)
+        banner.addSubview(payout)
+        banner.addSubview(punch)
+        banner.addSubview(claim)
+        view.insertSubview(banner, belowSubview: overlayView)
+
+        // Cap width so iPad doesn't stretch "Stamp In" across the whole board.
+        let widthFill = banner.widthAnchor.constraint(equalTo: view.widthAnchor, constant: -28)
+        widthFill.priority = .defaultHigh
+        let maxWidth = banner.widthAnchor.constraint(lessThanOrEqualToConstant: 420)
+        NSLayoutConstraint.activate([
+            banner.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            banner.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 14),
+            banner.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -14),
+            widthFill,
+            maxWidth,
+            banner.bottomAnchor.constraint(equalTo: yardButton.topAnchor, constant: -48),
+
+            header.topAnchor.constraint(equalTo: banner.topAnchor, constant: 8),
+            header.leadingAnchor.constraint(equalTo: banner.leadingAnchor, constant: 12),
+            header.trailingAnchor.constraint(equalTo: claim.leadingAnchor, constant: -8),
+
+            payout.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 1),
+            payout.leadingAnchor.constraint(equalTo: header.leadingAnchor),
+            payout.trailingAnchor.constraint(equalTo: header.trailingAnchor),
+
+            punch.topAnchor.constraint(equalTo: payout.bottomAnchor, constant: 6),
+            punch.leadingAnchor.constraint(equalTo: banner.leadingAnchor, constant: 12),
+            punch.trailingAnchor.constraint(equalTo: banner.trailingAnchor, constant: -12),
+            punch.bottomAnchor.constraint(equalTo: banner.bottomAnchor, constant: -8),
+
+            claim.trailingAnchor.constraint(equalTo: banner.trailingAnchor, constant: -10),
+            claim.topAnchor.constraint(equalTo: banner.topAnchor, constant: 8),
+            claim.widthAnchor.constraint(lessThanOrEqualToConstant: 110),
+        ])
+
+        dailyBonusBanner = banner
+        banner.alpha = 0
+        let reduceMotion = UIAccessibility.isReduceMotionEnabled
+        UIView.animate(withDuration: reduceMotion ? 0.01 : 0.25) {
+            banner.alpha = 1
         }
-        showSimpleAlert(title: "While You Were Away", message: message)
+    }
+
+    @objc func claimDailyBonusTapped() {
+        guard let result = gameModel.claimDailyBonus() else {
+            dismissDailyBonusBanner()
+            return
+        }
+        refreshHUD()
+        persistGame()
+        dismissDailyBonusBanner()
+        let pct = Int((Phase3Catalog.dailyJobShare(streakDay: result.streakDay) * 100).rounded())
+        showWorkshopToast(
+            title: "Toolbox Stamped",
+            message: "Day \(result.streakDay)/7 · +\(ConstructionTheme.formatBucks(result.builderBucksAwarded)) BB (\(pct)% of job)."
+        )
+    }
+
+    func dismissDailyBonusBanner() {
+        dailyBonusHideWorkItem?.cancel()
+        guard let banner = dailyBonusBanner else { return }
+        let reduceMotion = UIAccessibility.isReduceMotionEnabled
+        UIView.animate(withDuration: reduceMotion ? 0.01 : 0.2, animations: {
+            banner.alpha = 0
+        }, completion: { [weak self] _ in
+            banner.removeFromSuperview()
+            self?.dailyBonusBanner = nil
+        })
     }
 
     deinit {
@@ -2000,6 +2361,16 @@ extension GameViewController: YardViewControllerDelegate {
         refreshHUD()
         updateNailDepth(animated: false, presentFreshNail: true)
         persistGame()
+    }
+}
+
+extension GameViewController: WelcomeBackViewControllerDelegate {
+    func welcomeBackDidDismiss() {
+        presentDailyBonusIfNeeded()
+    }
+
+    func welcomeBackDidRequestOpenYard() {
+        openYard()
     }
 }
 

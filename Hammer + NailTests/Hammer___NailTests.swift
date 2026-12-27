@@ -7,7 +7,7 @@ struct Hammer___NailTests {
         #expect(GameCatalog.handles.count == 7) // basic + 6 journeyman
         #expect(GameCatalog.helpers.count == 5)
         #expect(GameCatalog.crateBuilderBucks[ProductIDs.crateSmall] == 500)
-        #expect(GameCatalog.jobs.first?.builderBucksReward == 25)
+        #expect(GameCatalog.jobs.first?.builderBucksReward == 30)
         #expect(GameCatalog.jobs[8].id == "shed")
         #expect(GameCatalog.jobs.last?.id == "cabin")
     }

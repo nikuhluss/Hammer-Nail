@@ -233,9 +233,59 @@ enum YardRowCopy {
     static func renovationPreviewDetail(_ preview: BlueprintRenovationPreview, purchasedBuilderBucks: Int) -> String {
         let pct = Int((GameCatalog.blueprintBonusPerBlueprint * 100).rounded())
         let keeps = purchasedBuilderBucks > 0
-            ? "handles, Pro Hammer, colors, and \(purchasedBuilderBucks) unspent purchased Builder Bucks"
-            : "handles, Pro Hammer, and colors"
-        return "Earn \(preview.blueprintsToEarn) Blueprints (\(preview.currentBlueprints) → \(preview.resultingBlueprints)). Production \(formatMultiplier(preview.currentMultiplier)) → \(formatMultiplier(preview.resultingMultiplier)) (+\(pct)% each). Resets jobs, Work Orders, helpers, and earned Builder Bucks. Keeps \(keeps)."
+            ? "handles, Pro Hammer, colors, Blueprint Perks, Crew Synergies, and \(purchasedBuilderBucks) unspent purchased Builder Bucks"
+            : "handles, Pro Hammer, colors, Blueprint Perks, and Crew Synergies"
+        return "Earn \(preview.blueprintsToEarn) Blueprints (\(preview.currentBlueprints) → \(preview.resultingBlueprints) unspent). Lifetime prestige still grows. Production \(formatMultiplier(preview.currentMultiplier)) → \(formatMultiplier(preview.resultingMultiplier)) (+\(pct)% each lifetime Blueprint). Resets jobs, Work Orders, helpers, and earned Builder Bucks. Keeps \(keeps)."
+    }
+
+    static func blueprintPerkDetail(
+        perk: BlueprintPerkDefinition,
+        rank: Int,
+        unspentBlueprints: Int
+    ) -> String {
+        // Rank lives in the title — keep the detail to exact bonuses + cost only.
+        let effect: String
+        let focusRank = rank >= perk.maxRank ? rank : min(rank + 1, perk.maxRank)
+        switch perk.id {
+        case .perfectStrike:
+            effect = "+\(Int((Phase3Catalog.perfectStrikeBonusFraction(rank: focusRank) * 100).rounded()))% strike · +\(Int((Phase3Catalog.perfectStrikeWindowBonus(rank: focusRank) * 1000).rounded()))ms window"
+        case .offlineCrew:
+            effect = "+\(Int(Phase3Catalog.offlineCapBonusSeconds(rank: focusRank) / 3600))h offline · \(Int((Phase3Catalog.offlineEfficiency(rank: focusRank) * 100).rounded()))% efficiency"
+        case .starterToolbox:
+            effect = "+\(ConstructionTheme.formatBucks(Phase3Catalog.starterToolboxBuilderBucks(rank: focusRank))) BB after Renovation"
+        case .luckyJobsite:
+            let faster = Int(((1.0 - Phase3Catalog.goldenNailIntervalFactor(luckyRank: focusRank)) * 100).rounded())
+            effect = "\(faster)% faster Golden Nails · \(Int(Phase3Catalog.foremanRushDuration(luckyRank: focusRank)))s Rush"
+        case .crewDiscount:
+            let pct = Int(((1.0 - Phase3Catalog.crewDiscountMultiplier(rank: focusRank)) * 100).rounded())
+            effect = "\(pct)% cheaper helpers"
+        }
+        if rank >= perk.maxRank {
+            return "Maxed · \(effect)"
+        }
+        let cost = Phase3Catalog.perkRankCost(id: perk.id, nextRank: rank + 1) ?? 0
+        // Cost lives on the brass BP pill — detail only notes readiness.
+        let afford = unspentBlueprints >= cost ? "Ready to draft" : "Need \(cost) unspent"
+        return "\(effect) · \(afford)"
+    }
+
+    static func crewSynergyDetail(
+        synergy: CrewSynergyDefinition,
+        unlocked: Bool,
+        prerequisitesMet: Bool,
+        liveContribution: String
+    ) -> String {
+        let prereqText = synergy.prerequisites.map { prereq in
+            let name = GameCatalog.helper(id: prereq.helperID)?.name ?? prereq.helperID
+            return "\(prereq.ownedRequired)× \(name)"
+        }.joined(separator: ", ")
+        if unlocked {
+            return "\(synergy.blurb) \(liveContribution) Cost was \(ConstructionTheme.formatBucks(synergy.cost)) BB."
+        }
+        if prerequisitesMet {
+            return "\(synergy.blurb) Requires \(prereqText). Cost \(ConstructionTheme.formatBucks(synergy.cost)) BB."
+        }
+        return "\(synergy.blurb) Locked — need \(prereqText)."
     }
 
     private static func formatMultiplier(_ value: Double) -> String {
