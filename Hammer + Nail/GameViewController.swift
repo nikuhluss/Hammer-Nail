@@ -1587,11 +1587,11 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         guard bucksLabel != nil else { return }
         let state = gameModel.state
         bucksLabel.text = "Builder Bucks: \(ConstructionTheme.formatBucks(state.builderBucks))"
-        var nailsLine = "Nails Hammered: \(ConstructionTheme.formatBucks(state.totalNailsHammered))"
-        if state.blueprints > 0 {
-            nailsLine += " · Blueprints: \(state.blueprints)"
-        }
-        nailsLabel.text = nailsLine
+        let nails = ConstructionTheme.formatBucks(state.totalNailsHammered)
+        // Shorter label once Blueprints exist, so the line never runs under the menu button.
+        nailsLabel.text = state.blueprints > 0
+            ? "Nails: \(nails) · Blueprints: \(ConstructionTheme.formatBucks(state.blueprints))"
+            : "Nails Hammered: \(nails)"
         let wood = gameModel.currentWoodSpecies.displayName
         rateLabel.text = "\(ConstructionTheme.formatNailsPerSecond(gameModel.nailsPerSecond))/s · \(gameModel.nailsPerHit) per hit · \(GameCatalog.handle(at: state.handleTier).name) · \(wood)"
 
