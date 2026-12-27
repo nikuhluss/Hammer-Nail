@@ -133,9 +133,14 @@ fi
 
 # Release pipeline artifacts
 [[ -f "ci_scripts/ExportOptions.plist" ]] || fail "Missing ci_scripts/ExportOptions.plist"
+[[ -f "ci_scripts/cleanup_ci_certs.py" ]] || fail "Missing ci_scripts/cleanup_ci_certs.py"
 [[ -f "docs/release-pipeline.md" ]] || fail "Missing docs/release-pipeline.md"
 [[ -f ".github/workflows/ci.yml" ]] || fail "Missing .github/workflows/ci.yml"
 [[ -f ".github/workflows/release.yml" ]] || fail "Missing .github/workflows/release.yml"
+grep -q 'cleanup_ci_certs.py preflight' ".github/workflows/release.yml" \
+  || fail "release.yml must run certificate preflight before Archive"
+grep -q 'cleanup_ci_certs.py cleanup' ".github/workflows/release.yml" \
+  || fail "release.yml must run certificate cleanup before API key removal"
 ok "CI/CD pipeline files present"
 
 echo "==> All sanity checks passed"

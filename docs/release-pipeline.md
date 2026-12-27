@@ -35,6 +35,20 @@ Triggers: push to `main`, or **Actions → Release → Run workflow**.
 
 Build numbers use `CURRENT_PROJECT_VERSION=${{ github.run_number }}` so App Store Connect never rejects a duplicate build number.
 
+### Ephemeral signing certificates
+
+Each free `macos-latest` runner starts with an empty keychain. With `-allowProvisioningUpdates`, Xcode mints a new Apple Development / Distribution certificate on every Release run. Apple caps how many of those can be active; once the account is full, archive fails with “Choose a certificate to revoke.”
+
+`ci_scripts/cleanup_ci_certs.py` (stdlib + `openssl`, same API key as archive) runs in the publish job:
+
+1. **preflight** (after Write API key, before Archive) — lists certificates via the App Store Connect API, keeps the **oldest** Development/Distribution cert per type (so a local MacBook cert stays), revokes newer excess, and writes remaining IDs to `$RUNNER_TEMP/pre_existing_cert_ids.json`.
+2. **cleanup** (`if: always()`, before Cleanup API key) — revokes only certificates created during **this** run (IDs not in the snapshot), limited to development/distribution types so Push/APNs/PassKit are never touched. Transient API errors are logged as warnings and do not fail the job.
+
+```bash
+# Local unit tests (no live Apple calls)
+python3 ci_scripts/test_cleanup_ci_certs.py
+```
+
 ### GitHub Secrets to add
 
 **Settings → Secrets and variables → Actions → New repository secret**
