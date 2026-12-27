@@ -88,7 +88,7 @@ func fillDiamond(_ ctx: CGContext, center: CGPoint, radius: CGFloat, rotated: Bo
 func drawHammer(_ ctx: CGContext, in rect: CGRect, head: Color, handle: Color, accent: Color?, sparkle: Bool) {
     ctx.saveGState()
     ctx.translateBy(x: rect.midX, y: rect.midY)
-    ctx.rotate(by: -CGFloat.pi / 6)
+    ctx.rotate(by: CGFloat.pi / 6)
 
     let handleW = rect.width * 0.16
     let handleH = rect.height * 0.78
@@ -97,7 +97,7 @@ func drawHammer(_ ctx: CGContext, in rect: CGRect, head: Color, handle: Color, a
 
     let headW = rect.width * 0.62
     let headH = rect.height * 0.28
-    let headRect = CGRect(x: -headW / 2, y: handleRect.maxY - headH * 0.55, width: headW, height: headH)
+    let headRect = CGRect(x: -headW / 2, y: handleRect.minY - headH * 0.45, width: headW, height: headH)
     fillRounded(ctx, headRect, radius: min(headW, headH) * 0.22, color: head.cg)
 
     if let accent {
@@ -112,8 +112,8 @@ func drawHammer(_ ctx: CGContext, in rect: CGRect, head: Color, handle: Color, a
     ctx.restoreGState()
 
     if sparkle {
-        ctx.setFillColor(proGoldLight.cg)
-        for (nx, ny, nr) in [(0.16, 0.18, 0.055), (0.84, 0.22, 0.045), (0.78, 0.72, 0.04)] as [(CGFloat, CGFloat, CGFloat)] {
+        ctx.setFillColor(proGold.cg)
+        for (nx, ny, nr) in [(0.16, 0.18, 0.065), (0.94, 0.08, 0.05), (0.82, 0.76, 0.055)] as [(CGFloat, CGFloat, CGFloat)] {
             let r = rect.width * nr
             let c = CGPoint(x: rect.minX + rect.width * nx, y: rect.minY + rect.height * ny)
             fillDiamond(ctx, center: c, radius: r)
@@ -135,11 +135,14 @@ func drawCoin(_ ctx: CGContext, center: CGPoint, radius: CGFloat) {
 }
 
 func drawCrate(_ ctx: CGContext, in rect: CGRect, tier: Int) {
-    let scale: CGFloat = 0.72 + CGFloat(tier) * 0.08
+    let scale: CGFloat = 0.66 + CGFloat(tier) * 0.07
     let boxSide = min(rect.width, rect.height) * scale
+    let coinR = boxSide * (0.14 + CGFloat(tier) * 0.015)
+    // Coins sit above the lid; center crate + coins together so they stay inside the frame.
+    let coinRise = coinR * 1.15
     let box = CGRect(
         x: rect.midX - boxSide / 2,
-        y: rect.midY - boxSide / 2 + rect.height * 0.04,
+        y: rect.midY - (boxSide * 0.82 - coinRise) / 2,
         width: boxSide,
         height: boxSide * 0.82
     )
@@ -159,7 +162,6 @@ func drawCrate(_ ctx: CGContext, in rect: CGRect, tier: Int) {
     ctx.fill(CGRect(x: box.midX - strapW / 2, y: box.minY + box.height * 0.16, width: strapW, height: box.height * 0.78))
 
     let coinCount = 1 + tier
-    let coinR = box.width * (0.14 + CGFloat(tier) * 0.015)
     for i in 0..<coinCount {
         let offset = CGFloat(i) - CGFloat(coinCount - 1) / 2
         drawCoin(ctx, center: CGPoint(x: box.midX + offset * coinR * 1.35, y: box.minY - coinR * 0.15), radius: coinR)

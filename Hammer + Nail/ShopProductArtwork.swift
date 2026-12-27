@@ -160,7 +160,7 @@ enum ShopProductArtwork {
         let center = CGPoint(x: rect.midX, y: rect.midY)
         context.translateBy(x: center.x, y: center.y)
         // Match App Icon ~30° swing pose.
-        context.rotate(by: -CGFloat.pi / 6)
+        context.rotate(by: CGFloat.pi / 6)
 
         let handleW = rect.width * 0.16
         let handleH = rect.height * 0.78
@@ -179,7 +179,7 @@ enum ShopProductArtwork {
         let headH = rect.height * 0.28
         let headRect = CGRect(
             x: -headW / 2,
-            y: handleRect.maxY - headH * 0.55,
+            y: handleRect.minY - headH * 0.45,
             width: headW,
             height: headH
         )
@@ -222,11 +222,11 @@ enum ShopProductArtwork {
 
     private static func drawSparkles(around rect: CGRect, context: CGContext) {
         let points: [(CGFloat, CGFloat, CGFloat)] = [
-            (0.16, 0.18, 0.055),
-            (0.84, 0.22, 0.045),
-            (0.78, 0.72, 0.04)
+            (0.16, 0.18, 0.065),
+            (0.94, 0.08, 0.05),
+            (0.82, 0.76, 0.055)
         ]
-        context.setFillColor(proGoldLight.cgColor)
+        context.setFillColor(proGold.cgColor)
         for (nx, ny, nr) in points {
             let r = rect.width * nr
             let cx = rect.minX + rect.width * nx
@@ -257,11 +257,14 @@ enum ShopProductArtwork {
 
     /// Escalating supply crates — larger tier ⇒ bigger box, more bands, more coins.
     private static func drawCrate(in rect: CGRect, tier: Int, context: CGContext) {
-        let scale: CGFloat = 0.72 + CGFloat(tier) * 0.08
+        let scale: CGFloat = 0.66 + CGFloat(tier) * 0.07
         let boxSide = min(rect.width, rect.height) * scale
+        let coinR = boxSide * (0.14 + CGFloat(tier) * 0.015)
+        // Coins sit above the lid; center crate + coins together so they stay inside the frame.
+        let coinRise = coinR * 1.15
         let box = CGRect(
             x: rect.midX - boxSide / 2,
-            y: rect.midY - boxSide / 2 + rect.height * 0.04,
+            y: rect.midY - (boxSide * 0.82 - coinRise) / 2,
             width: boxSide,
             height: boxSide * 0.82
         )
@@ -304,7 +307,6 @@ enum ShopProductArtwork {
 
         // Builder Bucks coins peeking out — count scales with tier.
         let coinCount = 1 + tier
-        let coinR = box.width * (0.14 + CGFloat(tier) * 0.015)
         for i in 0..<coinCount {
             let offset = CGFloat(i) - CGFloat(coinCount - 1) / 2
             let cx = box.midX + offset * coinR * 1.35

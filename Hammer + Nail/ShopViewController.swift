@@ -6,6 +6,21 @@
 import UIKit
 import StoreKit
 
+/// `UILabel` ignores trailing spaces when centering, so the price pill needs real insets.
+final class PillLabel: UILabel {
+    private let insets = UIEdgeInsets(top: 6, left: 12, bottom: 6, right: 12)
+
+    override func drawText(in rect: CGRect) {
+        super.drawText(in: rect.inset(by: insets))
+    }
+
+    override var intrinsicContentSize: CGSize {
+        let size = super.intrinsicContentSize
+        return CGSize(width: size.width + insets.left + insets.right,
+                      height: size.height + insets.top + insets.bottom)
+    }
+}
+
 /// High-contrast shop row — wood-framed card, product artwork, Dynamic Type.
 final class ProductCell: UITableViewCell {
     static let identifier = "ProductCell"
@@ -13,12 +28,11 @@ final class ProductCell: UITableViewCell {
     let iconView = UIImageView()
     let nameLabel = UILabel()
     let descriptionLabel = UILabel()
-    let priceLabel = UILabel()
+    let priceLabel = PillLabel()
     let buyButton = UIButton(type: .system)
     var purchaseAction: (() -> Void)?
 
     private let cardView = UIView()
-    private let accentBar = UIView()
     private let textStack = UIStackView()
     private let actionStack = UIStackView()
     private let contentStack = UIStackView()
@@ -49,7 +63,6 @@ final class ProductCell: UITableViewCell {
         priceLabel.textColor = ConstructionTheme.ink
         priceLabel.isHidden = false
         priceLabel.alpha = 1
-        accentBar.isHidden = true
         applyCardChrome(featured: false)
         refreshFonts()
     }
@@ -71,13 +84,6 @@ final class ProductCell: UITableViewCell {
         cardView.layer.shadowRadius = 6
         cardView.layer.shadowOffset = CGSize(width: 0, height: 2)
         contentView.addSubview(cardView)
-
-        accentBar.translatesAutoresizingMaskIntoConstraints = false
-        accentBar.backgroundColor = ConstructionTheme.hardHat
-        accentBar.isHidden = true
-        accentBar.layer.cornerRadius = 2
-        accentBar.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-        cardView.addSubview(accentBar)
 
         iconView.translatesAutoresizingMaskIntoConstraints = false
         iconView.contentMode = .scaleAspectFit
@@ -150,11 +156,6 @@ final class ProductCell: UITableViewCell {
             cardView.leadingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.leadingAnchor),
             cardView.trailingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.trailingAnchor),
 
-            accentBar.topAnchor.constraint(equalTo: cardView.topAnchor),
-            accentBar.leadingAnchor.constraint(equalTo: cardView.leadingAnchor),
-            accentBar.trailingAnchor.constraint(equalTo: cardView.trailingAnchor),
-            accentBar.heightAnchor.constraint(equalToConstant: 5),
-
             mainStack.topAnchor.constraint(equalTo: cardView.topAnchor, constant: 14),
             mainStack.bottomAnchor.constraint(equalTo: cardView.bottomAnchor, constant: -14),
             mainStack.leadingAnchor.constraint(equalTo: cardView.leadingAnchor, constant: 14),
@@ -215,11 +216,11 @@ final class ProductCell: UITableViewCell {
             forProductID: product.id,
             storeKitFallback: product.description
         )
-        priceLabel.text = "  \(product.displayPrice)  "
+        priceLabel.text = product.displayPrice
         priceLabel.accessibilityLabel = "Price \(product.displayPrice)"
         purchaseAction = purchaseHandler
 
-        iconView.image = ShopProductArtwork.image(forProductID: product.id, pointSize: 72)
+        iconView.image = ShopProductArtwork.image(forProductID: product.id, pointSize: 88)
         iconView.accessibilityLabel = "\(product.displayName) icon"
         iconView.isAccessibilityElement = true
 
@@ -245,13 +246,11 @@ final class ProductCell: UITableViewCell {
             cardView.backgroundColor = UIColor(
                 red: 0.995, green: 0.975, blue: 0.90, alpha: 1
             )
-            accentBar.isHidden = false
             cardView.layer.shadowOpacity = 0.18
         } else {
             cardView.layer.borderWidth = 1.5
             cardView.layer.borderColor = ConstructionTheme.wood.withAlphaComponent(0.28).cgColor
             cardView.backgroundColor = ConstructionTheme.cardFill
-            accentBar.isHidden = true
             cardView.layer.shadowOpacity = 0.12
         }
     }
@@ -320,7 +319,7 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
     private var colorProducts: [Product] = []
     private var purchasedIDs: Set<String> = []
 
-    private let tableView = UITableView(frame: .zero, style: .plain)
+    private let tableView = UITableView(frame: .zero, style: .grouped)
     private let activityIndicator = UIActivityIndicatorView(style: .large)
     private let statusTitleLabel = UILabel()
     private let statusMessageLabel = UILabel()
@@ -405,6 +404,8 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
             action: #selector(restoreTapped)
         )
         if let nav = navigationController {
+            // The Shop palette is fixed and light; in Dark Mode system bar buttons turn white on cream.
+            nav.overrideUserInterfaceStyle = .light
             ConstructionTheme.applyReadableNavigationBar(to: nav)
         }
     }
@@ -420,7 +421,7 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
         tableView.backgroundColor = .clear
         tableView.separatorStyle = .none
         tableView.contentInset = UIEdgeInsets(top: 8, left: 0, bottom: 24, right: 0)
-        // Plain style + clear background keeps the sawdust workshop backdrop visible.
+        // Grouped (not plain) so tall Dynamic Type headers scroll away instead of pinning over cards.
         view.addSubview(tableView)
 
         NSLayoutConstraint.activate([
@@ -621,8 +622,6 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
         rule.backgroundColor = ConstructionTheme.wood.withAlphaComponent(0.35)
         rule.translatesAutoresizingMaskIntoConstraints = false
 
-        // Footnotes live under the header (not section footers) so plain-style
-        // floating footers cannot cover Buy / price controls while scrolling.
         let footnote = UILabel()
         footnote.text = footnoteCopy(for: sectionKind, hasProducts: hasProducts)
         footnote.font = ConstructionTheme.yardMetaFont()
@@ -648,6 +647,14 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
             stack.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -20)
         ])
         return container
+    }
+
+    func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat {
+        .leastNonzeroMagnitude
+    }
+
+    func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? {
+        nil
     }
 
     private func footnoteCopy(for section: Section, hasProducts: Bool) -> String? {

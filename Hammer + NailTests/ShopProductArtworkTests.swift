@@ -71,6 +71,22 @@ struct ShopProductArtworkTests {
         #expect(averageCenterAlpha(cg) > 0.5)
     }
 
+    @Test func hammerHeadIsAtTheTopLikeTheAppIcon() throws {
+        let side = 200
+        let cg = try #require(ShopProductArtwork.cgImage(forProductID: ProductIDs.teal, pixelSize: side))
+        let data = try #require(cg.dataProvider?.data as Data?)
+        func pixel(_ x: Double, _ y: Double) -> [Int] {
+            let offset = Int(y * Double(side)) * cg.bytesPerRow + Int(x * Double(side)) * 4
+            return (0..<3).map { Int(data[offset + $0]) }
+        }
+        // Teal is (0.1, 0.7, 0.6).
+        let head = pixel(0.615, 0.30)
+        for (actual, expected) in zip(head, [26, 179, 153]) {
+            #expect(abs(actual - expected) <= 3)
+        }
+        #expect(pixel(0.385, 0.70) != head)
+    }
+
     // MARK: - Helpers
 
     private func averageCenterAlpha(_ image: CGImage) -> CGFloat {
