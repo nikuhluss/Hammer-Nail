@@ -154,6 +154,7 @@
         }
       ],
       "productID" : "pro1",
+      "promotionalImageID" : "PROHAMMER1",
       "referenceName" : "Pro Hammer",
       "type" : "NonConsumable"
     },
@@ -169,6 +170,7 @@
         }
       ],
       "productID" : "bb1",
+      "promotionalImageID" : "BBCRATE001",
       "referenceName" : "Small Supply Crate",
       "type" : "Consumable"
     },
@@ -184,6 +186,7 @@
         }
       ],
       "productID" : "bb2",
+      "promotionalImageID" : "BBCRATE002",
       "referenceName" : "Medium Supply Crate",
       "type" : "Consumable"
     },
@@ -199,6 +202,7 @@
         }
       ],
       "productID" : "bb3",
+      "promotionalImageID" : "BBCRATE003",
       "referenceName" : "Large Supply Crate",
       "type" : "Consumable"
     },
@@ -214,6 +218,7 @@
         }
       ],
       "productID" : "bb4",
+      "promotionalImageID" : "BBCRATE004",
       "referenceName" : "Mega Supply Crate",
       "type" : "Consumable"
     }

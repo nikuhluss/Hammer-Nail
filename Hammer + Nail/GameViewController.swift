@@ -187,15 +187,33 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         ])
     }
     
-    func hammerAction() {
-        guard let pivot = hammerNode.childNodes.first, pivot.action(forKey: hammerAnimationKey) == nil else { return }
+    /// Scores every hit immediately — swing animation never drops taps or hold ticks.
+    func hammerAction(fromHold: Bool = false) {
+        guard hammerNode != nil, nailNode != nil, gameModel != nil else { return }
 
-        let result = gameModel.hammer()
-        animateHammerSwing()
+        let nailsBefore = gameModel.state.totalNailsHammered
+        let resolution: HitResolution
+        if fromHold {
+            resolution = GameplayHitScoring.resolveHoldTick(model: gameModel)
+        } else {
+            resolution = GameplayHitScoring.resolveManualHit(
+                model: gameModel,
+                timing: &perfectStrikeTiming
+            )
+        }
+
+        animateHammerSwing(jobsCompleted: resolution.jobsCompleted.count)
+        updateNailDepth(animated: true, presentFreshNail: finishedNail(
+            jobsJustCompleted: resolution.jobsCompleted.count,
+            nailsBefore: nailsBefore
+        ))
         refreshHUD()
+        playHitFeedback(resolution: resolution)
+        showFloatingNailGain(amount: resolution.displayNails, perfect: resolution.wasPerfectStrike)
+        emitSawdustBurst()
 
-        if !result.jobsCompleted.isEmpty {
-            announceJobCompletions(result.jobsCompleted, bucks: result.builderBucksEarned)
+        if !resolution.jobsCompleted.isEmpty {
+            announceJobCompletions(resolution.jobsCompleted, bucks: resolution.builderBucksEarned)
         }
 
         if isGameCenterEnabled {
@@ -205,7 +223,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     
     @objc func hammerButtonTapped() {
         guard !isAutoHammering else { return }
-        hammerAction()
+        hammerAction(fromHold: false)
     }
 
     func authenticateLocalPlayer() {
@@ -232,6 +250,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     var boardNode: SCNNode!
     /// Tracks last applied board wood so we only rebuild materials on chapter change.
     var appliedWoodSpecies: WoodSpecies?
+    var sawdustParticleNode: SCNNode?
 
     // Idle clicker game model (persisted)
     var gameModel: GameModel!
@@ -251,7 +270,14 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     var hammerButton: UIButton!
     var autoHammerTimer: Timer?
     var isAutoHammering = false
-    var pendingJobToast: UIAlertController?
+
+    // Phase 1 feel — sound/haptics, nail sink, banners, perfect strike
+    var perfectStrikeTiming = PerfectStrikeTiming()
+    let jobBannerQueue = JobCompletionBannerQueue()
+    var jobBannerView: UIView?
+    var jobBannerHideWorkItem: DispatchWorkItem?
+    var floatingFeedbackContainer: UIView!
+    var sceneTapRecognizer: UITapGestureRecognizer?
 
     // Menu Elements
     var menuButton: UIButton!
@@ -262,7 +288,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
     // Animation Keys
     let hammerAnimationKey = "hammerSwingAnimation"
-    let nailAnimationKey = "nailBounceAnimation"
+    let nailAnimationKey = "nailSinkAnimation"
 
     var customizationContainerView: UIView! // Main view for customization UI
     var hammerPreviewView: SCNView!        // SCNView for the hammer preview
@@ -344,14 +370,18 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
         createHammer()
         createNail()
+        updateNailDepth(animated: false, presentFreshNail: false)
 
         applyHammerColors(headColorIndex: selectedHeadColorIndex, handleColorIndex: selectedHandleColorIndex)
 
         setupUI()
+        setupFloatingFeedbackLayer()
         setupHammerButton()
         setupYardButton()
         setupMenuButton()
         setupCustomizationUI()
+        setupSceneTapToHammer()
+        HammerFeedbackPlayer.shared.prepare()
 
         authenticateLocalPlayer()
         startIdleTimer()
@@ -359,6 +389,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
         let offline = gameModel.applyOfflineProgress()
         refreshHUD()
+        updateNailDepth(animated: false, presentFreshNail: false)
         if let offline, offline.nailsEarned > 0 || offline.builderBucksEarned > 0 {
             showOfflineSummary(offline)
         }
@@ -381,6 +412,28 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         scnView.showsStatistics = false
         scnView.backgroundColor = ConstructionTheme.sawdust
         scnView.allowsCameraControl = false
+        scnView.isUserInteractionEnabled = true
+    }
+
+    func setupFloatingFeedbackLayer() {
+        floatingFeedbackContainer = UIView()
+        floatingFeedbackContainer.isUserInteractionEnabled = false
+        floatingFeedbackContainer.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(floatingFeedbackContainer)
+        NSLayoutConstraint.activate([
+            floatingFeedbackContainer.topAnchor.constraint(equalTo: view.topAnchor),
+            floatingFeedbackContainer.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            floatingFeedbackContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            floatingFeedbackContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+        ])
+    }
+
+    func setupSceneTapToHammer() {
+        let tap = UITapGestureRecognizer(target: self, action: #selector(handleSceneTap(_:)))
+        tap.cancelsTouchesInView = false
+        tap.delegate = self
+        scnView.addGestureRecognizer(tap)
+        sceneTapRecognizer = tap
     }
 
     func setupScene() {
@@ -877,15 +930,18 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         nailShaftGeo.firstMaterial?.diffuse.contents = UIColor.darkGray
 
         let nailHeadNode = SCNNode(geometry: nailHeadGeo)
+        nailHeadNode.name = "nailHead"
         nailHeadNode.position = SCNVector3(x: 0, y: (0.1/2), z: 0) // Original relative position
 
         let nailShaftNode = SCNNode(geometry: nailShaftGeo)
+        nailShaftNode.name = "nailShaft"
         nailShaftNode.position = SCNVector3(x: 0, y: -(1.2/2), z: 0) // Original relative position
 
         nailNode = SCNNode()
+        nailNode.name = "nail"
         nailNode.addChildNode(nailHeadNode)
         nailNode.addChildNode(nailShaftNode)
-        nailNode.position = SCNVector3(x: 0, y: 0.5, z: 0) // Original nail position
+        nailNode.position = SCNVector3(x: 0, y: NailProgressDepth.fullyRaisedY, z: 0)
 
         // Cartoon wood board — species advances with job chapters (Phase 2).
         let species = gameModel?.currentWoodSpecies ?? .maple
@@ -926,9 +982,9 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         isAutoHammering = true
         hammerButton.backgroundColor = UIColor.systemRed
 
-        hammerAction()
+        hammerAction(fromHold: true)
         autoHammerTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-            self?.hammerAction()
+            self?.hammerAction(fromHold: true)
         }
     }
 
@@ -1412,20 +1468,16 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     }
 
 
-    // MARK: - Animation (Original)
+    // MARK: - Animation (Phase 1 — restartable swing, progressive nail sink)
 
-    func animateHammerSwing() {
+    func animateHammerSwing(jobsCompleted: Int = 0) {
         guard let pivotNode = hammerNode.childNodes.first else { return }
 
+        // Restart / blend: always remove and re-run so rapid taps never stall the swing.
         pivotNode.removeAction(forKey: hammerAnimationKey)
-        nailNode.removeAction(forKey: nailAnimationKey)
-        nailNode.position.y = -0.5
 
         let swingDuration = 0.05
-        let impactDuration = 0.03
         let returnDuration = 0.06
-        let nailBounceBack: Float = 1.5
-        let nailMoveDown: Float = 0
 
         let swingDown = SCNAction.rotateTo(x: 0, y: 0, z: .pi / 2.5, duration: swingDuration)
         swingDown.timingMode = .easeIn
@@ -1433,18 +1485,65 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         let returnUp = SCNAction.rotateTo(x: 0, y: 0, z: CGFloat(Float.pi) / 12, duration: returnDuration)
         returnUp.timingMode = .easeOut
 
-        let swingSequence = SCNAction.sequence([swingDown, returnUp])
+        pivotNode.runAction(SCNAction.sequence([swingDown, returnUp]), forKey: hammerAnimationKey)
 
-        let nailDownAction = SCNAction.moveBy(x: 0, y: CGFloat(nailMoveDown), z: 0, duration: impactDuration)
-        nailDownAction.timingMode = .easeIn
-        let nailUpAction = SCNAction.moveBy(x: 0, y: CGFloat(nailBounceBack), z: 0, duration: returnDuration)
-        nailUpAction.timingMode = .easeOut
+        if jobsCompleted > 0 {
+            HammerFeedbackPlayer.shared.playNailSeated()
+        }
+    }
 
-        let waitAction = SCNAction.wait(duration: swingDuration * 0.8)
-        let nailSequence = SCNAction.sequence([waitAction, nailDownAction, nailUpAction])
+    func updateNailDepth(animated: Bool, presentFreshNail: Bool) {
+        guard nailNode != nil, gameModel != nil else { return }
 
-        pivotNode.runAction(swingSequence, forKey: hammerAnimationKey)
-        nailNode.runAction(nailSequence, forKey: nailAnimationKey)
+        nailNode.removeAction(forKey: nailAnimationKey)
+
+        let target = nailPosition(progress: NailProgressDepth.progress(
+            currentJobProgress: gameModel.state.currentJobProgress,
+            nailsRequired: gameModel.currentJob?.nailsRequired,
+            isAllJobsComplete: gameModel.isAllJobsComplete,
+            totalNailsHammered: gameModel.state.totalNailsHammered,
+            cycleNails: postCampaignCycleNails
+        ))
+
+        guard animated, !UIAccessibility.isReduceMotionEnabled else {
+            nailNode.position = target
+            return
+        }
+
+        let settle = SCNAction.move(to: target, duration: 0.08)
+        settle.timingMode = .easeIn
+        guard presentFreshNail else {
+            nailNode.runAction(settle, forKey: nailAnimationKey)
+            return
+        }
+
+        // Drive the finished nail home before the next one pops up.
+        let seat = SCNAction.move(to: nailPosition(progress: 1), duration: 0.06)
+        seat.timingMode = .easeIn
+        let pop = SCNAction.move(to: nailPosition(progress: 0), duration: 0.12)
+        pop.timingMode = .easeOut
+        nailNode.runAction(.sequence([seat, .wait(duration: 0.12), pop, settle]), forKey: nailAnimationKey)
+    }
+
+    private func nailPosition(progress: Float) -> SCNVector3 {
+        SCNVector3(0, NailProgressDepth.worldY(progress: progress), 0)
+    }
+
+    private var postCampaignCycleNails: Int {
+        NailProgressDepth.cycleNails(
+            nailsPerHit: gameModel.nailsPerHit,
+            nailsPerSecond: gameModel.nailsPerSecond
+        )
+    }
+
+    private func finishedNail(jobsJustCompleted: Int, nailsBefore: Int) -> Bool {
+        NailProgressDepth.shouldPresentFreshNail(
+            jobsJustCompleted: jobsJustCompleted,
+            isAllJobsComplete: gameModel.isAllJobsComplete,
+            previousTotal: nailsBefore,
+            totalNailsHammered: gameModel.state.totalNailsHammered,
+            cycleNails: postCampaignCycleNails
+        )
     }
 
 
@@ -1544,9 +1643,21 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         let now = Date()
         let delta = now.timeIntervalSince(lastTickDate)
         lastTickDate = now
+        // UIKit sends no appearance callback when a page sheet or alert closes, so
+        // banners queued behind one are released from this tick instead.
+        flushJobCompletionBannersIfNeeded()
+
+        let nailsBefore = gameModel.state.totalNailsHammered
         let result = gameModel.tick(delta: delta)
         if result.nailsAdded > 0 {
             refreshHUD()
+            updateNailDepth(
+                animated: true,
+                presentFreshNail: finishedNail(
+                    jobsJustCompleted: result.jobsCompleted.count,
+                    nailsBefore: nailsBefore
+                )
+            )
             if !result.jobsCompleted.isEmpty {
                 announceJobCompletions(result.jobsCompleted, bucks: result.builderBucksEarned)
             }
@@ -1615,18 +1726,248 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
     func announceJobCompletions(_ jobs: [JobDefinition], bucks: Int) {
         guard !jobs.isEmpty else { return }
-        let names = jobs.map(\.name).joined(separator: ", ")
-        let onlyWorkOrders = jobs.allSatisfy { $0.id.hasPrefix("workorder-") }
-        let title = onlyWorkOrders ? "Work Order Complete" : "Job Complete"
-        let message = jobs.count == 1
-            ? "Finished \(names)!\n+\(bucks) Builder Bucks"
-            : "Finished \(jobs.count) jobs (\(names))!\n+\(bucks) Builder Bucks"
-        // Avoid stacking alerts during long-press spam.
-        if presentedViewController == nil {
-            showSimpleAlert(title: title, message: message)
-        }
+        jobBannerQueue.enqueue(jobs: jobs, bucks: bucks)
+        HammerFeedbackPlayer.shared.playJobComplete()
         persistGame()
         syncBoardWoodSpeciesIfNeeded()
+        flushJobCompletionBannersIfNeeded()
+    }
+
+    /// Shows queued job-complete toasts when the main screen is visible and free.
+    func flushJobCompletionBannersIfNeeded() {
+        guard isViewLoaded, view.window != nil, !isJobsiteCovered else { return }
+        guard let item = jobBannerQueue.dequeueIfIdle() else { return }
+        presentJobCompletionBanner(item)
+    }
+
+    /// Menu and Customize are in-view panels, so `presentedViewController` alone misses them.
+    private var isJobsiteCovered: Bool {
+        presentedViewController != nil || isMenuOpen || !customizationContainerView.isHidden
+    }
+
+    private func presentJobCompletionBanner(_ item: JobCompletionBannerItem) {
+        jobBannerHideWorkItem?.cancel()
+        jobBannerView?.removeFromSuperview()
+
+        let banner = UIView()
+        banner.accessibilityIdentifier = "jobCompletionBanner"
+        banner.backgroundColor = ConstructionTheme.cardFill
+        banner.layer.cornerRadius = 14
+        banner.layer.borderWidth = 1.5
+        banner.layer.borderColor = ConstructionTheme.safetyOrange.cgColor
+        banner.layer.shadowColor = UIColor.black.cgColor
+        banner.layer.shadowOpacity = 0.18
+        banner.layer.shadowRadius = 8
+        banner.layer.shadowOffset = CGSize(width: 0, height: 3)
+        banner.translatesAutoresizingMaskIntoConstraints = false
+        banner.isUserInteractionEnabled = false
+
+        let title = UILabel()
+        title.text = item.title
+        title.font = ConstructionTheme.yardHeaderFont()
+        title.textColor = ConstructionTheme.ink
+        title.textAlignment = .center
+        title.adjustsFontForContentSizeCategory = true
+        title.translatesAutoresizingMaskIntoConstraints = false
+
+        let body = UILabel()
+        body.text = item.body
+        body.font = ConstructionTheme.yardBodyFont()
+        body.textColor = ConstructionTheme.inkSecondary
+        body.textAlignment = .center
+        body.numberOfLines = 0
+        body.adjustsFontForContentSizeCategory = true
+        body.translatesAutoresizingMaskIntoConstraints = false
+
+        banner.addSubview(title)
+        banner.addSubview(body)
+        // Stay under the dimming overlay so Menu and Customize always open above the banner.
+        view.insertSubview(banner, belowSubview: overlayView)
+
+        NSLayoutConstraint.activate([
+            banner.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            banner.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            banner.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
+
+            title.topAnchor.constraint(equalTo: banner.topAnchor, constant: 12),
+            title.leadingAnchor.constraint(equalTo: banner.leadingAnchor, constant: 14),
+            title.trailingAnchor.constraint(equalTo: banner.trailingAnchor, constant: -14),
+
+            body.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 4),
+            body.leadingAnchor.constraint(equalTo: banner.leadingAnchor, constant: 14),
+            body.trailingAnchor.constraint(equalTo: banner.trailingAnchor, constant: -14),
+            body.bottomAnchor.constraint(equalTo: banner.bottomAnchor, constant: -12)
+        ])
+
+        jobBannerView = banner
+        banner.alpha = 0
+        banner.transform = CGAffineTransform(translationX: 0, y: -12)
+
+        let reduceMotion = UIAccessibility.isReduceMotionEnabled
+        UIView.animate(withDuration: reduceMotion ? 0.01 : 0.28, delay: 0, options: [.curveEaseOut]) {
+            banner.alpha = 1
+            banner.transform = .identity
+        }
+
+        let hide = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            // A screen opened over the banner, so save it for when the player returns.
+            if self.isJobsiteCovered { self.jobBannerQueue.requeueFirst(item) }
+            self.dismissJobCompletionBanner()
+        }
+        jobBannerHideWorkItem = hide
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.6, execute: hide)
+    }
+
+    private func dismissJobCompletionBanner() {
+        guard let banner = jobBannerView else {
+            jobBannerQueue.markDisplayFinished()
+            flushJobCompletionBannersIfNeeded()
+            return
+        }
+        let reduceMotion = UIAccessibility.isReduceMotionEnabled
+        UIView.animate(withDuration: reduceMotion ? 0.01 : 0.22, animations: {
+            banner.alpha = 0
+            banner.transform = CGAffineTransform(translationX: 0, y: -10)
+        }, completion: { [weak self] _ in
+            banner.removeFromSuperview()
+            self?.jobBannerView = nil
+            self?.jobBannerQueue.markDisplayFinished()
+            self?.flushJobCompletionBannersIfNeeded()
+        })
+    }
+
+    // MARK: - Hit feedback (sound, floating +N, sawdust, scene taps)
+
+    func playHitFeedback(resolution: HitResolution) {
+        HammerFeedbackPlayer.shared.playHit(perfect: resolution.wasPerfectStrike)
+    }
+
+    func showFloatingNailGain(amount: Int, perfect: Bool) {
+        guard amount > 0, floatingFeedbackContainer != nil else { return }
+        let reduceMotion = UIAccessibility.isReduceMotionEnabled
+
+        let label = UILabel()
+        label.text = perfect ? "+\(amount)  Sweet Spot!" : "+\(amount)"
+        label.font = UIFont.systemFont(ofSize: perfect ? 22 : 20, weight: .heavy)
+        label.textColor = perfect
+            ? UIColor(red: 0.85, green: 0.62, blue: 0.08, alpha: 1)
+            : ConstructionTheme.darkWood
+        label.textAlignment = .center
+        label.layer.shadowColor = UIColor.black.cgColor
+        label.layer.shadowOpacity = 0.25
+        label.layer.shadowRadius = 2
+        label.layer.shadowOffset = CGSize(width: 0, height: 1)
+        label.sizeToFit()
+        if perfect {
+            label.bounds.size.width += 8
+        }
+
+        let anchor = projectedNailScreenPoint()
+        label.center = CGPoint(x: anchor.x, y: anchor.y - 24)
+        floatingFeedbackContainer.addSubview(label)
+
+        if reduceMotion {
+            label.alpha = 1
+            UIView.animate(withDuration: 0.55, animations: {
+                label.alpha = 0
+            }, completion: { _ in
+                label.removeFromSuperview()
+            })
+            return
+        }
+
+        label.alpha = 0
+        label.transform = CGAffineTransform(scaleX: 0.7, y: 0.7)
+        UIView.animate(withDuration: 0.18, delay: 0, usingSpringWithDamping: 0.65, initialSpringVelocity: 0.8, options: []) {
+            label.alpha = 1
+            label.transform = .identity
+        }
+        UIView.animate(withDuration: 0.7, delay: 0.05, options: [.curveEaseOut]) {
+            label.center = CGPoint(x: label.center.x, y: label.center.y - 56)
+            label.alpha = 0
+        } completion: { _ in
+            label.removeFromSuperview()
+        }
+    }
+
+    func projectedNailScreenPoint() -> CGPoint {
+        guard let scnView, let nailNode else {
+            return CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        }
+        let world = nailNode.presentation.worldPosition
+        let projected = scnView.projectPoint(world)
+        if projected.z.isNaN || projected.z < 0 || projected.z > 1 {
+            return CGPoint(x: view.bounds.midX, y: view.bounds.midY * 0.55)
+        }
+        return CGPoint(x: CGFloat(projected.x), y: CGFloat(projected.y))
+    }
+
+    func emitSawdustBurst() {
+        guard scnScene != nil, nailNode != nil else { return }
+        if UIAccessibility.isReduceMotionEnabled { return }
+
+        sawdustParticleNode?.removeFromParentNode()
+
+        let dust = SCNParticleSystem()
+        dust.birthRate = 48
+        dust.particleLifeSpan = 0.35
+        dust.particleLifeSpanVariation = 0.12
+        dust.emissionDuration = 0.08
+        dust.loops = false
+        dust.particleSize = 0.06
+        dust.particleSizeVariation = 0.03
+        dust.particleColor = UIColor(red: 0.78, green: 0.62, blue: 0.38, alpha: 1)
+        dust.particleColorVariation = SCNVector4(0.08, 0.06, 0.04, 0.15)
+        dust.spreadingAngle = 55
+        dust.emitterShape = SCNSphere(radius: 0.08)
+        dust.birthDirection = .random
+        dust.particleVelocity = 1.4
+        dust.particleVelocityVariation = 0.6
+        dust.acceleration = SCNVector3(0, -2.2, 0)
+        dust.blendMode = .alpha
+        dust.isLightingEnabled = false
+
+        let node = SCNNode()
+        node.position = SCNVector3(
+            nailNode.presentation.position.x,
+            nailNode.presentation.position.y - 0.15,
+            nailNode.presentation.position.z
+        )
+        node.addParticleSystem(dust)
+        scnScene.rootNode.addChildNode(node)
+        sawdustParticleNode = node
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak node] in
+            node?.removeFromParentNode()
+        }
+    }
+
+    @objc func handleSceneTap(_ gesture: UITapGestureRecognizer) {
+        guard gesture.state == .ended else { return }
+        guard !isAutoHammering else { return }
+        guard customizationContainerView == nil || customizationContainerView.isHidden else { return }
+        guard !isMenuOpen else { return }
+
+        let location = gesture.location(in: scnView)
+        let hits = scnView.hitTest(location, options: [
+            SCNHitTestOption.searchMode: SCNHitTestSearchMode.closest.rawValue
+        ])
+        guard let first = hits.first else { return }
+
+        var node: SCNNode? = first.node
+        var tappedNailOrBoard = false
+        while let current = node {
+            if current === nailNode || current === boardNode
+                || current.name == "nail" || current.name == "mapleWoodBoard"
+                || current.name == "nailHead" || current.name == "nailShaft" {
+                tappedNailOrBoard = true
+                break
+            }
+            node = current.parent
+        }
+        guard tappedNailOrBoard else { return }
+        hammerAction(fromHold: false)
     }
 
     func showOfflineSummary(_ summary: OfflineProgressSummary) {
@@ -1656,6 +1997,7 @@ extension GameViewController: YardViewControllerDelegate {
         refreshHUD()
         syncWorkshopHelpers()
         syncBoardWoodSpeciesIfNeeded()
+        updateNailDepth(animated: true, presentFreshNail: false)
         persistGame()
     }
 
@@ -1663,10 +2005,28 @@ extension GameViewController: YardViewControllerDelegate {
         refreshHUD()
         syncWorkshopHelpers()
         syncBoardWoodSpeciesIfNeeded()
+        updateNailDepth(animated: false, presentFreshNail: true)
         persistGame()
         showSimpleAlert(
             title: "Blueprint Renovation",
             message: "Workshop reset. Handles, Pro Hammer, colors, and Blueprints stay. Fresh jobs await!"
         )
+    }
+}
+
+extension GameViewController: UIGestureRecognizerDelegate {
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        // Let buttons / menu / customize chrome keep their own touches.
+        if touch.view is UIControl { return false }
+        if let menuView, touch.view?.isDescendant(of: menuView) == true { return false }
+        if let customizationContainerView, !customizationContainerView.isHidden,
+           touch.view?.isDescendant(of: customizationContainerView) == true {
+            return false
+        }
+        if let overlayView, !overlayView.isHidden,
+           touch.view === overlayView || touch.view?.isDescendant(of: overlayView) == true {
+            return false
+        }
+        return true
     }
 }

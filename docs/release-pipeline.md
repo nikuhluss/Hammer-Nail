@@ -35,6 +35,20 @@ Triggers: push to `main`, or **Actions → Release → Run workflow**.
 
 Build numbers use `CURRENT_PROJECT_VERSION=${{ github.run_number }}` so App Store Connect never rejects a duplicate build number.
 
+### Ephemeral signing certificates
+
+Each free `macos-latest` runner starts with an empty keychain. With `-allowProvisioningUpdates`, Xcode mints a new Apple Development / Distribution certificate on every Release run. Apple caps how many of those can be active; once the account is full, archive fails with “Choose a certificate to revoke.”
+
+`ci_scripts/cleanup_ci_certs.py` (stdlib + `openssl`, same API key as archive) runs in the publish job:
+
+1. **preflight** (after Write API key, before Archive) — lists certificates via the App Store Connect API, keeps the **oldest unexpired** Development/Distribution cert per type (so a local MacBook cert stays), revokes newer excess, and writes remaining IDs to `$RUNNER_TEMP/pre_existing_cert_ids.json`.
+2. **cleanup** (`if: always()`, before Cleanup API key) — revokes only certificates created during **this** run (IDs not in the snapshot), limited to development/distribution types so Mac-only, Push/APNs and PassKit certs are never touched. Any cleanup error is logged as a warning and does not fail the job.
+
+```bash
+# Local unit tests (no live Apple calls)
+python3 ci_scripts/test_cleanup_ci_certs.py
+```
+
 ### GitHub Secrets to add
 
 **Settings → Secrets and variables → Actions → New repository secret**
@@ -69,6 +83,23 @@ Apple includes **25 compute hours/month** of [Xcode Cloud](https://developer.app
 4. Keep GitHub Actions CI as the PR gate (fast unit tests), and/or mirror TestFlight uploads in Xcode Cloud
 
 Xcode Cloud and this GitHub Actions release workflow both talk to the same App Store Connect app; use one or both. Neither requires a paid third-party service.
+
+## App Store Connect IAP + image sync
+
+Workflow: [`.github/workflows/sync-app-store-connect.yml`](../.github/workflows/sync-app-store-connect.yml) (manual **Actions → Sync App Store Connect**).
+
+`ci_scripts/sync_app_store_connect.py` creates/verifies the 13 IAPs, Game Center leaderboard, and uploads App Store Connect–compliant promotional images from `ci_scripts/asc_iap_images/<product_id>.png` (used on Apple’s payment sheet). It never submits an IAP for App Review. Use **dry_run** to preview; **force_images** to replace existing matching images.
+
+```bash
+# Regenerate StoreKit (512) + ASC (1024 RGB) artwork
+swift ci_scripts/generate_shop_artwork.swift
+
+# Unit tests for the sync script (no live Apple calls)
+python3 ci_scripts/test_sync_app_store_connect.py
+
+# Preview sync (read-only)
+python3 ci_scripts/sync_app_store_connect.py --dry-run
+```
 
 ## Local commands
 

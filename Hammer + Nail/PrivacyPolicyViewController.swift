@@ -81,6 +81,8 @@ final class SettingsViewController: UIViewController {
 
     private let gameCenterButton = UIButton(type: .system)
     private let gameCenterDetailLabel = UILabel()
+    private let soundSwitch = UISwitch()
+    private let hapticsSwitch = UISwitch()
     private var authObserver: NSObjectProtocol?
 
     override func viewDidLoad() {
@@ -101,12 +103,45 @@ final class SettingsViewController: UIViewController {
         stack.axis = .vertical
         stack.spacing = 16
         stack.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(stack)
+        let scrollView = UIScrollView()
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.addSubview(stack)
+        view.addSubview(scrollView)
+
+        let feedbackHeader = UILabel()
+        feedbackHeader.text = "Feel"
+        feedbackHeader.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
+        feedbackHeader.textColor = ConstructionTheme.darkWood
+        feedbackHeader.accessibilityTraits = .header
+        stack.addArrangedSubview(feedbackHeader)
+        stack.setCustomSpacing(8, after: feedbackHeader)
+
+        let soundRow = makeToggleRow(
+            title: "Sound",
+            detail: "Wood-strike and job-complete knocks. Mixes with Music and podcasts.",
+            toggle: soundSwitch,
+            accessibilityID: "settings.sound"
+        )
+        soundSwitch.isOn = PlayerFeedbackPreferences.isSoundEnabled
+        soundSwitch.addTarget(self, action: #selector(soundToggled(_:)), for: .valueChanged)
+        stack.addArrangedSubview(soundRow)
+
+        let hapticsRow = makeToggleRow(
+            title: "Haptics",
+            detail: "Light taps on hits, heavier buzz when a nail seats, success pulse on job complete.",
+            toggle: hapticsSwitch,
+            accessibilityID: "settings.haptics"
+        )
+        hapticsSwitch.isOn = PlayerFeedbackPreferences.isHapticsEnabled
+        hapticsSwitch.addTarget(self, action: #selector(hapticsToggled(_:)), for: .valueChanged)
+        stack.addArrangedSubview(hapticsRow)
+        stack.setCustomSpacing(28, after: hapticsRow)
 
         let gameCenterHeader = UILabel()
         gameCenterHeader.text = "Game Center"
         gameCenterHeader.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
         gameCenterHeader.textColor = ConstructionTheme.darkWood
+        gameCenterHeader.accessibilityTraits = .header
         stack.addArrangedSubview(gameCenterHeader)
         stack.setCustomSpacing(8, after: gameCenterHeader)
 
@@ -135,9 +170,15 @@ final class SettingsViewController: UIViewController {
         stack.addArrangedSubview(note)
 
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 24),
-            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
-            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24)
+            scrollView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+
+            stack.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor, constant: 24),
+            stack.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -24),
+            stack.leadingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.leadingAnchor, constant: 24),
+            stack.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor, constant: -24)
         ])
 
         refreshGameCenterUI()
@@ -148,6 +189,67 @@ final class SettingsViewController: UIViewController {
         ) { [weak self] _ in
             self?.refreshGameCenterUI()
         }
+    }
+
+    private func makeToggleRow(
+        title: String,
+        detail: String,
+        toggle: UISwitch,
+        accessibilityID: String
+    ) -> UIView {
+        let card = UIView()
+        card.backgroundColor = ConstructionTheme.cardFill
+        card.layer.cornerRadius = 12
+        card.layer.borderWidth = 1
+        card.layer.borderColor = ConstructionTheme.steel.withAlphaComponent(0.28).cgColor
+
+        let titleLabel = UILabel()
+        titleLabel.text = title
+        titleLabel.font = ConstructionTheme.yardTitleFont()
+        titleLabel.textColor = ConstructionTheme.ink
+        titleLabel.adjustsFontForContentSizeCategory = true
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        let detailLabel = UILabel()
+        detailLabel.text = detail
+        detailLabel.font = UIFont.preferredFont(forTextStyle: .footnote)
+        detailLabel.textColor = ConstructionTheme.inkSecondary
+        detailLabel.numberOfLines = 0
+        detailLabel.adjustsFontForContentSizeCategory = true
+        detailLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        toggle.onTintColor = ConstructionTheme.safetyOrange
+        toggle.translatesAutoresizingMaskIntoConstraints = false
+        toggle.accessibilityIdentifier = accessibilityID
+        toggle.accessibilityLabel = title
+
+        card.addSubview(titleLabel)
+        card.addSubview(detailLabel)
+        card.addSubview(toggle)
+
+        NSLayoutConstraint.activate([
+            titleLabel.topAnchor.constraint(equalTo: card.topAnchor, constant: 14),
+            titleLabel.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 14),
+            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: toggle.leadingAnchor, constant: -12),
+
+            toggle.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
+            toggle.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -14),
+
+            detailLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 6),
+            detailLabel.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 14),
+            detailLabel.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -14),
+            detailLabel.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -14)
+        ])
+
+        return card
+    }
+
+    @objc private func soundToggled(_ sender: UISwitch) {
+        PlayerFeedbackPreferences.isSoundEnabled = sender.isOn
+    }
+
+    @objc private func hapticsToggled(_ sender: UISwitch) {
+        PlayerFeedbackPreferences.isHapticsEnabled = sender.isOn
     }
 
     deinit {

@@ -58,6 +58,39 @@ for id in "${REQUIRED_IDS[@]}"; do
 done
 ok "StoreKit configuration contains all ${#REQUIRED_IDS[@]} product IDs"
 
+# Every Shop product must have a StoreKit promotional image (no empty purchase squares).
+PROMO_IDS=(
+  "ht1:BAAD34C0" "ho1:D067BB1A" "hp1:B572D620" "hy1:135FD1C6"
+  "hdb1:E6DAD1EF" "hw1:FE9D2507" "hbs1:89079C91" "hsg1:EBEB105B"
+  "pro1:PROHAMMER1" "bb1:BBCRATE001" "bb2:BBCRATE002" "bb3:BBCRATE003" "bb4:BBCRATE004"
+)
+for entry in "${PROMO_IDS[@]}"; do
+  pid="${entry%%:*}"
+  aid="${entry##*:}"
+  grep -A6 "\"productID\" : \"$pid\"" "$STOREKIT" | grep -q "\"promotionalImageID\" : \"$aid\"" \
+    || fail "StoreKit product $pid missing promotionalImageID $aid"
+  [[ -f "Shop.storekit/Assets/${aid}.png" ]] || fail "Missing StoreKit promo asset ${aid}.png for $pid"
+  # Reject tiny/empty legacy swatches — real workshop icons are ≥256px.
+  WIDTH="$(sips -g pixelWidth "Shop.storekit/Assets/${aid}.png" 2>/dev/null | awk '/pixelWidth/ {print $2}')"
+  [[ "${WIDTH:-0}" -ge 256 ]] || fail "Promo asset ${aid}.png too small (${WIDTH}px) for $pid"
+done
+ok "StoreKit promotional artwork present for all ${#PROMO_IDS[@]} products"
+
+# App Store Connect IAP promotional images (payment sheet) — 1024×1024 RGB, no alpha.
+ASC_DIR="ci_scripts/asc_iap_images"
+[[ -d "$ASC_DIR" ]] || fail "Missing $ASC_DIR (run: swift ci_scripts/generate_shop_artwork.swift --asc-only)"
+for id in "${REQUIRED_IDS[@]}"; do
+  ASC_PNG="$ASC_DIR/${id}.png"
+  [[ -f "$ASC_PNG" ]] || fail "Missing ASC IAP image $ASC_PNG"
+  WIDTH="$(sips -g pixelWidth "$ASC_PNG" 2>/dev/null | awk '/pixelWidth/ {print $2}')"
+  HEIGHT="$(sips -g pixelHeight "$ASC_PNG" 2>/dev/null | awk '/pixelHeight/ {print $2}')"
+  HAS_ALPHA="$(sips -g hasAlpha "$ASC_PNG" 2>/dev/null | awk '/hasAlpha/ {print $2}')"
+  [[ "$WIDTH" == "1024" && "$HEIGHT" == "1024" ]] || fail "ASC image $id must be 1024x1024 (got ${WIDTH}x${HEIGHT})"
+  [[ "$HAS_ALPHA" == "no" ]] || fail "ASC image $id must have no alpha channel (hasAlpha=$HAS_ALPHA)"
+  file "$ASC_PNG" | grep -q '8-bit/color RGB' || fail "ASC image $id must be 8-bit RGB (no alpha): $(file "$ASC_PNG")"
+done
+ok "App Store Connect IAP images present for all ${#REQUIRED_IDS[@]} products (1024×1024 RGB)"
+
 # Crate / Pro descriptions must include exact numeric grants (not rough-size wording).
 grep -q 'Adds +500 Builder Bucks' "$STOREKIT" || fail "bb1 StoreKit description missing +500"
 grep -q 'Adds +1,500 Builder Bucks' "$STOREKIT" || fail "bb2 StoreKit description missing +1,500"
@@ -115,9 +148,14 @@ fi
 
 # Release pipeline artifacts
 [[ -f "ci_scripts/ExportOptions.plist" ]] || fail "Missing ci_scripts/ExportOptions.plist"
+[[ -f "ci_scripts/cleanup_ci_certs.py" ]] || fail "Missing ci_scripts/cleanup_ci_certs.py"
 [[ -f "docs/release-pipeline.md" ]] || fail "Missing docs/release-pipeline.md"
 [[ -f ".github/workflows/ci.yml" ]] || fail "Missing .github/workflows/ci.yml"
 [[ -f ".github/workflows/release.yml" ]] || fail "Missing .github/workflows/release.yml"
+grep -q 'cleanup_ci_certs.py preflight' ".github/workflows/release.yml" \
+  || fail "release.yml must run certificate preflight before Archive"
+grep -q 'cleanup_ci_certs.py cleanup' ".github/workflows/release.yml" \
+  || fail "release.yml must run certificate cleanup before API key removal"
 ok "CI/CD pipeline files present"
 
 echo "==> All sanity checks passed"

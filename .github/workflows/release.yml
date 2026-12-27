@@ -13,7 +13,9 @@ jobs:
   validate:
     name: Pre-release validation
     runs-on: macos-latest
-    timeout-minutes: 45
+    # Limits execution only. GitHub drops jobs that get no hosted runner in ~15 min
+    # regardless of this value; auto-rerun-release.yml recovers those.
+    timeout-minutes: 90
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -62,7 +64,8 @@ jobs:
     name: Archive & upload to App Store Connect
     needs: validate
     runs-on: macos-latest
-    timeout-minutes: 60
+    # Headroom for slow archives and App Store Connect uploads.
+    timeout-minutes: 90
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -115,6 +118,19 @@ jobs:
           chmod 600 "$KEY_PATH"
           echo "API_KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
 
+      - name: Certificate preflight
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          # Ephemeral runners mint a new Development/Distribution cert each archive.
+          # Apple caps active certificates; free space and snapshot IDs before archive
+          # so post-run cleanup can revoke only certs created on this runner.
+          python3 ci_scripts/cleanup_ci_certs.py preflight \
+            --snapshot "$RUNNER_TEMP/pre_existing_cert_ids.json"
+
       - name: Prepare ExportOptions
         if: steps.secrets.outputs.ready == 'true'
         run: |
@@ -165,6 +181,18 @@ jobs:
             echo "- Commit: \`${{ github.sha }}\`"
             echo "- Check TestFlight in App Store Connect once processing finishes."
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Certificate cleanup
+        if: always() && steps.secrets.outputs.ready == 'true'
+        env:
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          # Revoke certs minted on this ephemeral runner (private keys die with the VM).
+          # Runs before API key removal; never fails the job on transient ASC errors.
+          python3 ci_scripts/cleanup_ci_certs.py cleanup \
+            --snapshot "$RUNNER_TEMP/pre_existing_cert_ids.json"
 
       - name: Cleanup API key
         if: always() && steps.secrets.outputs.ready == 'true'
