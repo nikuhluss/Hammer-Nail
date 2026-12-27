@@ -1589,8 +1589,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         bucksLabel.text = "Builder Bucks: \(ConstructionTheme.formatBucks(state.builderBucks))"
         var nailsLine = "Nails Hammered: \(ConstructionTheme.formatBucks(state.totalNailsHammered))"
         if state.blueprints > 0 {
-            let pct = Int((gameModel.blueprintMultiplier * 100).rounded())
-            nailsLine += " · Blueprints: \(state.blueprints) (\(pct)%)"
+            nailsLine += " · Blueprints: \(state.blueprints)"
         }
         nailsLabel.text = nailsLine
         let wood = gameModel.currentWoodSpecies.displayName
