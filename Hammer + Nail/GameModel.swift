@@ -26,13 +26,24 @@ struct PurchaseResult: Equatable {
     let message: String
 }
 
+struct RenovationResult: Equatable {
+    let success: Bool
+    let message: String
+    let blueprintsEarned: Int
+}
+
 struct GameState: Codable, Equatable {
     /// Bump when adding/renaming persisted fields. Load path migrates older payloads.
-    static let currentSchemaVersion = 1
+    /// v1 → v2: Phase 2 fields (blueprints, run nails, work-order-ready job board).
+    static let currentSchemaVersion = 2
 
     var schemaVersion: Int
     var totalNailsHammered: Int
+    /// Nails driven since the last Blueprint Renovation (or since first install).
+    var runNailsHammered: Int
     var builderBucks: Int
+    /// Part of `builderBucks` that came from Supply Crates and hasn't been spent. Survives renovation.
+    var purchasedBuilderBucks: Int
     var currentJobIndex: Int
     var currentJobProgress: Int
     /// 0 = Basic Grip; higher values are Journeyman handle tiers.
@@ -42,31 +53,51 @@ struct GameState: Codable, Equatable {
     var hasProHammer: Bool
     /// Finished StoreKit transaction IDs already credited (consumables).
     var creditedTransactionIDs: [String]
+    /// Permanent Blueprint Renovation currency.
+    var blueprints: Int
+    /// How many times the player has completed Blueprint Renovation.
+    var renovationCount: Int
 
     static func fresh(now: Date = Date()) -> GameState {
         GameState(
             schemaVersion: currentSchemaVersion,
             totalNailsHammered: 0,
+            runNailsHammered: 0,
             builderBucks: 0,
+            purchasedBuilderBucks: 0,
             currentJobIndex: 0,
             currentJobProgress: 0,
             handleTier: 0,
             helperCounts: Dictionary(uniqueKeysWithValues: GameCatalog.helpers.map { ($0.id, 0) }),
             lastSaveDate: now,
             hasProHammer: false,
-            creditedTransactionIDs: []
+            creditedTransactionIDs: [],
+            blueprints: 0,
+            renovationCount: 0
         )
     }
 
     /// Normalizes values after decode so older or partially bad saves remain playable.
     static func migrated(from raw: GameState) -> GameState {
         var state = raw
-        state.schemaVersion = currentSchemaVersion
+        let previousSchema = state.schemaVersion
+
         state.totalNailsHammered = max(0, state.totalNailsHammered)
         state.builderBucks = max(0, state.builderBucks)
+        state.purchasedBuilderBucks = min(max(0, state.purchasedBuilderBucks), state.builderBucks)
         state.currentJobIndex = max(0, state.currentJobIndex)
         state.currentJobProgress = max(0, state.currentJobProgress)
         state.handleTier = max(0, min(state.handleTier, GameCatalog.handles.count - 1))
+        state.blueprints = max(0, state.blueprints)
+        state.renovationCount = max(0, state.renovationCount)
+
+        // v1 → v2: run nails default to lifetime total so mid-run prestige math stays fair.
+        if previousSchema < 2 {
+            if state.runNailsHammered <= 0 {
+                state.runNailsHammered = state.totalNailsHammered
+            }
+        }
+        state.runNailsHammered = max(0, state.runNailsHammered)
 
         // Ensure every catalog helper key exists; drop unknown helper keys gently.
         var helpers: [String: Int] = [:]
@@ -80,13 +111,16 @@ struct GameState: Codable, Equatable {
             state.creditedTransactionIDs = Array(state.creditedTransactionIDs.suffix(200))
         }
 
+        state.schemaVersion = currentSchemaVersion
         return state
     }
 
     enum CodingKeys: String, CodingKey {
         case schemaVersion
         case totalNailsHammered
+        case runNailsHammered
         case builderBucks
+        case purchasedBuilderBucks
         case currentJobIndex
         case currentJobProgress
         case handleTier
@@ -94,23 +128,31 @@ struct GameState: Codable, Equatable {
         case lastSaveDate
         case hasProHammer
         case creditedTransactionIDs
+        case blueprints
+        case renovationCount
     }
 
     init(
         schemaVersion: Int = GameState.currentSchemaVersion,
         totalNailsHammered: Int,
+        runNailsHammered: Int = 0,
         builderBucks: Int,
+        purchasedBuilderBucks: Int = 0,
         currentJobIndex: Int,
         currentJobProgress: Int,
         handleTier: Int,
         helperCounts: [String: Int],
         lastSaveDate: Date,
         hasProHammer: Bool,
-        creditedTransactionIDs: [String]
+        creditedTransactionIDs: [String],
+        blueprints: Int = 0,
+        renovationCount: Int = 0
     ) {
         self.schemaVersion = schemaVersion
         self.totalNailsHammered = totalNailsHammered
+        self.runNailsHammered = runNailsHammered
         self.builderBucks = builderBucks
+        self.purchasedBuilderBucks = purchasedBuilderBucks
         self.currentJobIndex = currentJobIndex
         self.currentJobProgress = currentJobProgress
         self.handleTier = handleTier
@@ -118,6 +160,8 @@ struct GameState: Codable, Equatable {
         self.lastSaveDate = lastSaveDate
         self.hasProHammer = hasProHammer
         self.creditedTransactionIDs = creditedTransactionIDs
+        self.blueprints = blueprints
+        self.renovationCount = renovationCount
     }
 
     /// Tolerant decode: missing fields use safe defaults so schema additions don't wipe progress.
@@ -125,6 +169,7 @@ struct GameState: Codable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 0
         totalNailsHammered = try container.decodeIfPresent(Int.self, forKey: .totalNailsHammered) ?? 0
+        runNailsHammered = try container.decodeIfPresent(Int.self, forKey: .runNailsHammered) ?? 0
         builderBucks = try container.decodeIfPresent(Int.self, forKey: .builderBucks) ?? 0
         currentJobIndex = try container.decodeIfPresent(Int.self, forKey: .currentJobIndex) ?? 0
         currentJobProgress = try container.decodeIfPresent(Int.self, forKey: .currentJobProgress) ?? 0
@@ -133,13 +178,26 @@ struct GameState: Codable, Equatable {
         lastSaveDate = try container.decodeIfPresent(Date.self, forKey: .lastSaveDate) ?? Date()
         hasProHammer = try container.decodeIfPresent(Bool.self, forKey: .hasProHammer) ?? false
         creditedTransactionIDs = try container.decodeIfPresent([String].self, forKey: .creditedTransactionIDs) ?? []
+        blueprints = try container.decodeIfPresent(Int.self, forKey: .blueprints) ?? 0
+        renovationCount = try container.decodeIfPresent(Int.self, forKey: .renovationCount) ?? 0
+        purchasedBuilderBucks = try container.decodeIfPresent(Int.self, forKey: .purchasedBuilderBucks)
+            ?? Self.estimatedPurchasedBuilderBucks(balance: builderBucks, crateCount: creditedTransactionIDs.count)
+    }
+
+    /// Older saves record that crates were bought but not which size. Assume the largest, so a
+    /// paying player never loses purchased Builder Bucks.
+    private static func estimatedPurchasedBuilderBucks(balance: Int, crateCount: Int) -> Int {
+        let largestCrate = GameCatalog.crateBuilderBucks.values.max() ?? 0
+        return min(max(0, balance), crateCount * largestCrate)
     }
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(schemaVersion, forKey: .schemaVersion)
         try container.encode(totalNailsHammered, forKey: .totalNailsHammered)
+        try container.encode(runNailsHammered, forKey: .runNailsHammered)
         try container.encode(builderBucks, forKey: .builderBucks)
+        try container.encode(purchasedBuilderBucks, forKey: .purchasedBuilderBucks)
         try container.encode(currentJobIndex, forKey: .currentJobIndex)
         try container.encode(currentJobProgress, forKey: .currentJobProgress)
         try container.encode(handleTier, forKey: .handleTier)
@@ -147,6 +205,8 @@ struct GameState: Codable, Equatable {
         try container.encode(lastSaveDate, forKey: .lastSaveDate)
         try container.encode(hasProHammer, forKey: .hasProHammer)
         try container.encode(creditedTransactionIDs, forKey: .creditedTransactionIDs)
+        try container.encode(blueprints, forKey: .blueprints)
+        try container.encode(renovationCount, forKey: .renovationCount)
     }
 }
 
@@ -162,8 +222,13 @@ final class GameModel {
 
     // MARK: - Derived stats
 
+    var blueprintMultiplier: Double {
+        GameCatalog.blueprintMultiplier(blueprints: state.blueprints)
+    }
+
     var productionMultiplier: Double {
-        state.hasProHammer ? GameCatalog.proProductionMultiplier : 1.0
+        let pro = state.hasProHammer ? GameCatalog.proProductionMultiplier : 1.0
+        return pro * blueprintMultiplier
     }
 
     var offlineCapSeconds: TimeInterval {
@@ -177,18 +242,57 @@ final class GameModel {
 
     var nailsPerSecond: Double {
         let base = GameCatalog.helpers.reduce(0.0) { partial, helper in
-            let owned = Double(state.helperCounts[helper.id] ?? 0)
-            return partial + owned * helper.nailsPerSecond
+            let owned = state.helperCounts[helper.id] ?? 0
+            let milestone = GameCatalog.crewMilestoneMultiplier(owned: owned)
+            return partial + Double(owned) * helper.nailsPerSecond * milestone
         }
         return base * productionMultiplier
     }
 
-    var currentJob: JobDefinition? {
-        GameCatalog.job(at: state.currentJobIndex)
+    /// Nails/sec contribution for one helper type (includes crew milestones, excludes global multipliers).
+    func helperNailsPerSecond(id: String) -> Double {
+        guard let helper = GameCatalog.helper(id: id) else { return 0 }
+        let owned = state.helperCounts[id] ?? 0
+        let milestone = GameCatalog.crewMilestoneMultiplier(owned: owned)
+        return Double(owned) * helper.nailsPerSecond * milestone
     }
 
-    var isAllJobsComplete: Bool {
+    var currentJob: JobDefinition? {
+        GameCatalog.activeJob(at: state.currentJobIndex)
+    }
+
+    /// True once every main job chapter is finished (Work Orders may still be active).
+    var isAllMainJobsComplete: Bool {
         state.currentJobIndex >= GameCatalog.jobs.count
+    }
+
+    /// Legacy name — true when the player has finished the main board (Work Orders unlock).
+    var isAllJobsComplete: Bool {
+        isAllMainJobsComplete
+    }
+
+    var isOnWorkOrder: Bool {
+        GameCatalog.workOrderNumber(forJobIndex: state.currentJobIndex) != nil
+    }
+
+    var currentWoodSpecies: WoodSpecies {
+        GameCatalog.woodSpecies(forJobIndex: state.currentJobIndex)
+    }
+
+    var canRenovate: Bool {
+        GameCatalog.renovationPreview(
+            currentJobIndex: state.currentJobIndex,
+            runNailsHammered: state.runNailsHammered,
+            currentBlueprints: state.blueprints
+        ) != nil
+    }
+
+    var renovationPreview: BlueprintRenovationPreview? {
+        GameCatalog.renovationPreview(
+            currentJobIndex: state.currentJobIndex,
+            runNailsHammered: state.runNailsHammered,
+            currentBlueprints: state.blueprints
+        )
     }
 
     var nextHandle: HandleDefinition? {
@@ -234,10 +338,11 @@ final class GameModel {
         var bucks = 0
 
         state.totalNailsHammered += amount
+        state.runNailsHammered += amount
 
         while remaining > 0 {
             guard let job = currentJob else {
-                // All jobs done — nails still count toward lifetime total / leaderboard.
+                // Should not happen — Work Orders are unbounded — but keep nails counted.
                 break
             }
 
@@ -269,30 +374,106 @@ final class GameModel {
         guard state.builderBucks >= next.cost else {
             return PurchaseResult(success: false, message: "Need \(next.cost) Builder Bucks for \(next.name).")
         }
-        state.builderBucks -= next.cost
+        spendBuilderBucks(next.cost)
         state.handleTier += 1
         notify()
         return PurchaseResult(success: true, message: "Equipped \(next.name)! \(next.nailsPerHit) nails per hit.")
     }
 
     @discardableResult
-    func buyHelper(id: String) -> PurchaseResult {
+    func buyHelper(id: String, quantity: HelperBuyQuantity = .one) -> PurchaseResult {
         guard let helper = GameCatalog.helper(id: id) else {
             return PurchaseResult(success: false, message: "Unknown helper.")
         }
         let owned = state.helperCounts[id] ?? 0
-        let cost = GameCatalog.helperCost(id: id, owned: owned)
-        guard state.builderBucks >= cost else {
-            return PurchaseResult(success: false, message: "Need \(cost) Builder Bucks for \(helper.name).")
+        let quote = GameCatalog.helperBulkQuote(
+            id: id,
+            owned: owned,
+            budget: state.builderBucks,
+            buyQuantity: quantity
+        )
+        guard quote.affordable, quote.quantity > 0 else {
+            if quantity == .max {
+                return PurchaseResult(success: false, message: "Need more Builder Bucks for \(helper.name).")
+            }
+            let label = quantity == .one ? helper.name : "\(quote.quantity)× \(helper.name)"
+            return PurchaseResult(success: false, message: "Need \(quote.totalCost) Builder Bucks for \(label).")
         }
-        state.builderBucks -= cost
-        state.helperCounts[id] = owned + 1
+
+        spendBuilderBucks(quote.totalCost)
+        state.helperCounts[id] = owned + quote.quantity
+        let newOwned = owned + quote.quantity
         notify()
-        return PurchaseResult(success: true, message: "Hired \(helper.name). Crew size: \(owned + 1).")
+        let qtyLabel = quote.quantity == 1 ? helper.name : "\(quote.quantity)× \(helper.name)"
+        return PurchaseResult(success: true, message: "Hired \(qtyLabel). Crew size: \(newOwned).")
+    }
+
+    /// Spends earned Builder Bucks before purchased ones.
+    private func spendBuilderBucks(_ amount: Int) {
+        state.builderBucks -= amount
+        state.purchasedBuilderBucks = min(state.purchasedBuilderBucks, state.builderBucks)
     }
 
     func helperCost(id: String) -> Int {
         GameCatalog.helperCost(id: id, owned: state.helperCounts[id] ?? 0)
+    }
+
+    func helperBulkQuote(id: String, buyQuantity: HelperBuyQuantity) -> HelperBulkQuote {
+        GameCatalog.helperBulkQuote(
+            id: id,
+            owned: state.helperCounts[id] ?? 0,
+            budget: state.builderBucks,
+            buyQuantity: buyQuantity
+        )
+    }
+
+    // MARK: - Blueprint Renovation (prestige)
+
+    @discardableResult
+    func performBlueprintRenovation() -> RenovationResult {
+        guard let preview = renovationPreview else {
+            return RenovationResult(
+                success: false,
+                message: "Finish Build a Mountain Cabin to unlock Blueprint Renovation.",
+                blueprintsEarned: 0
+            )
+        }
+
+        let earned = preview.blueprintsToEarn
+        let keptHandleTier = state.handleTier
+        let keptPro = state.hasProHammer
+        let keptTX = state.creditedTransactionIDs
+        let keptBlueprints = state.blueprints + earned
+        let keptRenovations = state.renovationCount + 1
+        let keptLifetimeNails = state.totalNailsHammered
+        let keptSaveDate = state.lastSaveDate
+        let keptPurchasedBucks = state.purchasedBuilderBucks
+
+        state = GameState(
+            schemaVersion: GameState.currentSchemaVersion,
+            totalNailsHammered: keptLifetimeNails,
+            runNailsHammered: 0,
+            builderBucks: keptPurchasedBucks,
+            purchasedBuilderBucks: keptPurchasedBucks,
+            currentJobIndex: 0,
+            currentJobProgress: 0,
+            handleTier: keptHandleTier,
+            helperCounts: Dictionary(uniqueKeysWithValues: GameCatalog.helpers.map { ($0.id, 0) }),
+            lastSaveDate: keptSaveDate,
+            hasProHammer: keptPro,
+            creditedTransactionIDs: keptTX,
+            blueprints: keptBlueprints,
+            renovationCount: keptRenovations
+        )
+        nailRemainder = 0
+        notify()
+
+        let pct = Int((GameCatalog.blueprintBonusPerBlueprint * 100).rounded())
+        return RenovationResult(
+            success: true,
+            message: "Blueprint Renovation complete! +\(earned) Blueprints (\(keptBlueprints) total, +\(pct)% each).",
+            blueprintsEarned: earned
+        )
     }
 
     // MARK: - Monetization hooks
@@ -317,6 +498,7 @@ final class GameModel {
             }
         }
         state.builderBucks += amount
+        state.purchasedBuilderBucks += amount
         notify()
         return true
     }

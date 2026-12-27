@@ -180,6 +180,40 @@ enum YardRowCopy {
         "+\(ConstructionTheme.formatNailsPerSecond(nailsPerSecond))/s each — \(blurb)"
     }
 
+    /// Includes crew milestone multiplier and exact total nails/sec for owned helpers.
+    static func helperDetail(
+        baseNailsPerSecond: Double,
+        owned: Int,
+        milestoneMultiplier: Double,
+        blurb: String
+    ) -> String {
+        let each = baseNailsPerSecond * milestoneMultiplier
+        let total = each * Double(owned)
+        let milestoneNote: String
+        if milestoneMultiplier > 1.0 {
+            let bonus = " · \(Int(milestoneMultiplier))× milestone bonus"
+            milestoneNote = GameCatalog.nextCrewMilestone(owned: owned)
+                .map { "\(bonus), next at \($0.ownedRequired)" } ?? bonus
+        } else if let next = GameCatalog.nextCrewMilestone(owned: owned) {
+            milestoneNote = " · Next milestone at \(next.ownedRequired)"
+        } else {
+            milestoneNote = ""
+        }
+        return "+\(ConstructionTheme.formatNailsPerSecond(each))/s each (\(ConstructionTheme.formatNailsPerSecond(total))/s total)\(milestoneNote) — \(blurb)"
+    }
+
+    static func helperBuyButtonTitle(quantity: Int, totalCost: Int, buyQuantity: HelperBuyQuantity) -> String {
+        switch buyQuantity {
+        case .one:
+            return buyButtonTitle(cost: totalCost)
+        case .ten:
+            return "10× \(ConstructionTheme.formatBucks(totalCost)) BB"
+        case .max:
+            // With nothing affordable the quote is the price of the next one.
+            return "\(max(quantity, 1))× \(ConstructionTheme.formatBucks(totalCost)) BB"
+        }
+    }
+
     static func jobCurrentDetail(progress: Int, required: Int, reward: Int) -> String {
         "\(progress)/\(required) nails · Pays \(reward) Builder Bucks"
     }
@@ -194,6 +228,19 @@ enum YardRowCopy {
 
     static func buyButtonTitle(cost: Int) -> String {
         "\(ConstructionTheme.formatBucks(cost)) BB"
+    }
+
+    static func renovationPreviewDetail(_ preview: BlueprintRenovationPreview, purchasedBuilderBucks: Int) -> String {
+        let pct = Int((GameCatalog.blueprintBonusPerBlueprint * 100).rounded())
+        let keeps = purchasedBuilderBucks > 0
+            ? "handles, Pro Hammer, colors, and \(purchasedBuilderBucks) unspent purchased Builder Bucks"
+            : "handles, Pro Hammer, and colors"
+        return "Earn \(preview.blueprintsToEarn) Blueprints (\(preview.currentBlueprints) → \(preview.resultingBlueprints)). Production \(formatMultiplier(preview.currentMultiplier)) → \(formatMultiplier(preview.resultingMultiplier)) (+\(pct)% each). Resets jobs, Work Orders, helpers, and earned Builder Bucks. Keeps \(keeps)."
+    }
+
+    private static func formatMultiplier(_ value: Double) -> String {
+        let pct = Int((value * 100).rounded())
+        return "\(pct)%"
     }
 }
 

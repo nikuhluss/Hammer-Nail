@@ -9,6 +9,11 @@ import UIKit
 
 protocol YardViewControllerDelegate: AnyObject {
     func yardDidChangeGameState()
+    func yardDidRequestBlueprintRenovation()
+}
+
+extension YardViewControllerDelegate {
+    func yardDidRequestBlueprintRenovation() {}
 }
 
 /// High-contrast yard row with Dynamic Type — avoids washed-out default secondary labels.
@@ -88,9 +93,9 @@ final class YardItemCell: UITableViewCell {
             accessoryType = .checkmark
             accessoryView = nil
             tintColor = ConstructionTheme.safetyOrange
-        case .buy(let title, let enabled, let tag, let target, let action):
+        case .buy(let title, let spokenTitle, let enabled, let tag, let target, let action):
             accessoryType = .none
-            let button = makeBuyButton(title: title, enabled: enabled)
+            let button = makeBuyButton(title: title, spokenTitle: spokenTitle, enabled: enabled)
             button.tag = tag
             button.addTarget(target, action: action, for: .touchUpInside)
             accessoryView = button
@@ -98,21 +103,22 @@ final class YardItemCell: UITableViewCell {
         }
     }
 
-    private func makeBuyButton(title: String, enabled: Bool) -> UIButton {
+    private func makeBuyButton(title: String, spokenTitle: String?, enabled: Bool) -> UIButton {
         let button = UIButton(type: .system)
         var config = UIButton.Configuration.filled()
         config.title = title
-        config.baseForegroundColor = .white
-        config.baseBackgroundColor = enabled ? ConstructionTheme.safetyOrange : .systemGray
+        // Set explicitly: UIKit washes out base colors when the button is disabled.
+        config.background.backgroundColor = enabled ? ConstructionTheme.safetyOrange : ConstructionTheme.sawdust
         config.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 14)
         config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
             var outgoing = incoming
             outgoing.font = ConstructionTheme.yardBuyFont()
+            outgoing.foregroundColor = enabled ? .white : ConstructionTheme.inkSecondary
             return outgoing
         }
         button.configuration = config
         button.isEnabled = enabled
-        button.accessibilityLabel = enabled ? "Buy for \(title)" : "Cannot afford \(title)"
+        button.accessibilityLabel = spokenTitle ?? (enabled ? "Buy for \(title)" : "Cannot afford \(title)")
         button.sizeToFit()
         return button
     }
@@ -121,7 +127,7 @@ final class YardItemCell: UITableViewCell {
 enum YardAccessory {
     case none
     case checkmark
-    case buy(title: String, enabled: Bool, tag: Int, target: Any?, action: Selector)
+    case buy(title: String, spokenTitle: String? = nil, enabled: Bool, tag: Int, target: Any?, action: Selector)
 }
 
 final class YardViewController: UIViewController {
@@ -129,8 +135,12 @@ final class YardViewController: UIViewController {
     weak var delegate: YardViewControllerDelegate?
     private let gameModel: GameModel
     private let segmentedControl = UISegmentedControl(items: ["Handles", "Helpers", "Jobs"])
+    private let buyQuantityControl = UISegmentedControl(items: HelperBuyQuantity.allCases.map(\.title))
     private let tableView = UITableView(frame: .zero, style: .insetGrouped)
     private let bucksLabel = UILabel()
+    private var buyQuantity: HelperBuyQuantity = .one
+    private lazy var tableBelowQuantity = tableView.topAnchor.constraint(equalTo: buyQuantityControl.bottomAnchor, constant: 10)
+    private lazy var tableBelowSegments = tableView.topAnchor.constraint(equalTo: segmentedControl.bottomAnchor, constant: 10)
 
     private enum Segment: Int {
         case handles = 0
@@ -169,18 +179,19 @@ final class YardViewController: UIViewController {
         bucksLabel.translatesAutoresizingMaskIntoConstraints = false
 
         let segmentFont = ConstructionTheme.yardMetaFont()
-        segmentedControl.setTitleTextAttributes(
-            [.font: segmentFont, .foregroundColor: ConstructionTheme.inkSecondary],
-            for: .normal
-        )
-        segmentedControl.setTitleTextAttributes(
-            [.font: segmentFont, .foregroundColor: ConstructionTheme.ink],
-            for: .selected
-        )
+        applySegmentStyle(segmentedControl, font: segmentFont)
         segmentedControl.selectedSegmentIndex = 0
         segmentedControl.selectedSegmentTintColor = ConstructionTheme.hardHat
         segmentedControl.addTarget(self, action: #selector(segmentChanged), for: .valueChanged)
         segmentedControl.translatesAutoresizingMaskIntoConstraints = false
+
+        applySegmentStyle(buyQuantityControl, font: segmentFont)
+        buyQuantityControl.selectedSegmentIndex = 0
+        buyQuantityControl.selectedSegmentTintColor = ConstructionTheme.safetyOrange
+        buyQuantityControl.addTarget(self, action: #selector(buyQuantityChanged), for: .valueChanged)
+        buyQuantityControl.translatesAutoresizingMaskIntoConstraints = false
+        buyQuantityControl.isHidden = true
+        buyQuantityControl.accessibilityLabel = "Helper buy quantity"
 
         tableView.dataSource = self
         tableView.delegate = self
@@ -192,6 +203,7 @@ final class YardViewController: UIViewController {
 
         view.addSubview(bucksLabel)
         view.addSubview(segmentedControl)
+        view.addSubview(buyQuantityControl)
         view.addSubview(tableView)
 
         NSLayoutConstraint.activate([
@@ -204,7 +216,11 @@ final class YardViewController: UIViewController {
             segmentedControl.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
             segmentedControl.heightAnchor.constraint(greaterThanOrEqualToConstant: 36),
 
-            tableView.topAnchor.constraint(equalTo: segmentedControl.bottomAnchor, constant: 10),
+            buyQuantityControl.topAnchor.constraint(equalTo: segmentedControl.bottomAnchor, constant: 10),
+            buyQuantityControl.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
+            buyQuantityControl.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+            buyQuantityControl.heightAnchor.constraint(greaterThanOrEqualToConstant: 32),
+
             tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
@@ -220,14 +236,8 @@ final class YardViewController: UIViewController {
         }
         bucksLabel.font = ConstructionTheme.yardHeaderFont()
         let segmentFont = ConstructionTheme.yardMetaFont()
-        segmentedControl.setTitleTextAttributes(
-            [.font: segmentFont, .foregroundColor: ConstructionTheme.inkSecondary],
-            for: .normal
-        )
-        segmentedControl.setTitleTextAttributes(
-            [.font: segmentFont, .foregroundColor: ConstructionTheme.ink],
-            for: .selected
-        )
+        applySegmentStyle(segmentedControl, font: segmentFont)
+        applySegmentStyle(buyQuantityControl, font: segmentFont)
         tableView.reloadData()
     }
 
@@ -235,17 +245,60 @@ final class YardViewController: UIViewController {
         dismiss(animated: true)
     }
 
+    private func updateQuantityControlVisibility() {
+        let showsQuantity = currentSegment == .helpers
+        buyQuantityControl.isHidden = !showsQuantity
+        // Deactivate first so the two top constraints never conflict.
+        (showsQuantity ? tableBelowSegments : tableBelowQuantity).isActive = false
+        (showsQuantity ? tableBelowQuantity : tableBelowSegments).isActive = true
+    }
+
     @objc private func segmentChanged() {
-        tableView.reloadData()
+        refreshHeader()
+    }
+
+    @objc private func buyQuantityChanged() {
+        let index = buyQuantityControl.selectedSegmentIndex
+        buyQuantity = HelperBuyQuantity.allCases[safe: index] ?? .one
+        refreshHeader()
+    }
+
+    private func applySegmentStyle(_ control: UISegmentedControl, font: UIFont) {
+        control.setTitleTextAttributes(
+            [.font: font, .foregroundColor: ConstructionTheme.inkSecondary],
+            for: .normal
+        )
+        control.setTitleTextAttributes(
+            [.font: font, .foregroundColor: ConstructionTheme.ink],
+            for: .selected
+        )
     }
 
     private func refreshHeader() {
-        bucksLabel.text = "Builder Bucks: \(ConstructionTheme.formatBucks(gameModel.state.builderBucks))"
+        var lines = ["Builder Bucks: \(ConstructionTheme.formatBucks(gameModel.state.builderBucks))"]
+        if gameModel.state.blueprints > 0 {
+            let pct = Int((gameModel.blueprintMultiplier * 100).rounded())
+            lines.append("Blueprints: \(gameModel.state.blueprints) · \(pct)% production")
+        }
+        bucksLabel.text = lines.joined(separator: "\n")
+        updateQuantityControlVisibility()
         tableView.reloadData()
     }
 
     private var currentSegment: Segment {
         Segment(rawValue: segmentedControl.selectedSegmentIndex) ?? .handles
+    }
+
+    /// Jobs tab rows: all main chapters, plus active Work Order when unlocked, plus Renovation when available.
+    private var jobsTabRowCount: Int {
+        var count = GameCatalog.jobs.count
+        if gameModel.isAllMainJobsComplete {
+            count += 1 // active / next Work Order
+        }
+        if gameModel.canRenovate {
+            count += 1 // Blueprint Renovation
+        }
+        return count
     }
 }
 
@@ -257,7 +310,7 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
         case .helpers:
             return GameCatalog.helpers.count
         case .jobs:
-            return GameCatalog.jobs.count
+            return jobsTabRowCount
         }
     }
 
@@ -275,7 +328,7 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
         case .helpers:
             configureHelper(cell, at: indexPath.row)
         case .jobs:
-            configureJob(cell, at: indexPath.row)
+            configureJobTab(cell, at: indexPath.row)
         }
 
         return cell
@@ -347,14 +400,23 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
     private func configureHelper(_ cell: YardItemCell, at row: Int) {
         let helper = GameCatalog.helpers[row]
         let owned = gameModel.state.helperCounts[helper.id] ?? 0
-        let cost = gameModel.helperCost(id: helper.id)
-        let canAfford = gameModel.state.builderBucks >= cost
+        let quote = gameModel.helperBulkQuote(id: helper.id, buyQuantity: buyQuantity)
+        let milestone = GameCatalog.crewMilestoneMultiplier(owned: owned)
         cell.configure(
             title: YardRowCopy.helperTitle(name: helper.name, owned: owned),
-            detail: YardRowCopy.helperDetail(nailsPerSecond: helper.nailsPerSecond, blurb: helper.blurb),
+            detail: YardRowCopy.helperDetail(
+                baseNailsPerSecond: helper.nailsPerSecond,
+                owned: owned,
+                milestoneMultiplier: milestone,
+                blurb: helper.blurb
+            ),
             accessory: .buy(
-                title: YardRowCopy.buyButtonTitle(cost: cost),
-                enabled: canAfford,
+                title: YardRowCopy.helperBuyButtonTitle(
+                    quantity: quote.quantity,
+                    totalCost: quote.totalCost,
+                    buyQuantity: buyQuantity
+                ),
+                enabled: quote.affordable,
                 tag: row,
                 target: self,
                 action: #selector(buyHelperTapped(_:))
@@ -362,12 +424,35 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
         )
     }
 
+    private func configureJobTab(_ cell: YardItemCell, at row: Int) {
+        let mainCount = GameCatalog.jobs.count
+        if row < mainCount {
+            configureJob(cell, at: row)
+            return
+        }
+
+        var cursor = mainCount
+        if gameModel.isAllMainJobsComplete {
+            if row == cursor {
+                configureActiveWorkOrder(cell)
+                return
+            }
+            cursor += 1
+        }
+
+        if gameModel.canRenovate, row == cursor {
+            configureRenovation(cell)
+            return
+        }
+
+        cell.configure(title: "—", detail: "", accessory: .none)
+    }
+
     private func configureJob(_ cell: YardItemCell, at row: Int) {
         let job = GameCatalog.jobs[row]
         let unlocked = row <= gameModel.state.currentJobIndex
-        let isCurrent = row == gameModel.state.currentJobIndex && !gameModel.isAllJobsComplete
+        let isCurrent = row == gameModel.state.currentJobIndex && !gameModel.isAllMainJobsComplete
         let done = row < gameModel.state.currentJobIndex
-            || (gameModel.isAllJobsComplete && row < GameCatalog.jobs.count)
 
         if isCurrent {
             cell.configure(
@@ -380,7 +465,7 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
                 titleColor: ConstructionTheme.blueprint,
                 accessory: .none
             )
-        } else if done || (gameModel.isAllJobsComplete && unlocked) {
+        } else if done {
             cell.configure(
                 title: "✓ \(job.name)",
                 detail: YardRowCopy.jobCompletedDetail(reward: job.builderBucksReward),
@@ -407,6 +492,47 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
         }
     }
 
+    private func configureActiveWorkOrder(_ cell: YardItemCell) {
+        guard let job = gameModel.currentJob,
+              gameModel.isOnWorkOrder else {
+            cell.configure(title: "Work Orders", detail: "Complete all job chapters to unlock.", accessory: .none)
+            return
+        }
+        cell.configure(
+            title: "▶ \(job.name)",
+            detail: YardRowCopy.jobCurrentDetail(
+                progress: gameModel.state.currentJobProgress,
+                required: job.nailsRequired,
+                reward: job.builderBucksReward
+            ),
+            titleColor: ConstructionTheme.blueprint,
+            accessory: .none
+        )
+    }
+
+    private func configureRenovation(_ cell: YardItemCell) {
+        guard let preview = gameModel.renovationPreview else {
+            cell.configure(title: "Blueprint Renovation", detail: "Locked", accessory: .none)
+            return
+        }
+        cell.configure(
+            title: "Blueprint Renovation",
+            detail: YardRowCopy.renovationPreviewDetail(
+                preview,
+                purchasedBuilderBucks: gameModel.state.purchasedBuilderBucks
+            ),
+            titleColor: ConstructionTheme.blueprint,
+            accessory: .buy(
+                title: "Renovate",
+                spokenTitle: "Start Blueprint Renovation",
+                enabled: true,
+                tag: 0,
+                target: self,
+                action: #selector(renovateTapped)
+            )
+        )
+    }
+
     @objc private func buyHandleTapped(_ sender: UIButton) {
         let result = gameModel.buyNextHandle()
         showToast(result.message)
@@ -416,10 +542,31 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
 
     @objc private func buyHelperTapped(_ sender: UIButton) {
         let helper = GameCatalog.helpers[sender.tag]
-        let result = gameModel.buyHelper(id: helper.id)
+        let result = gameModel.buyHelper(id: helper.id, quantity: buyQuantity)
         showToast(result.message)
         refreshHeader()
         delegate?.yardDidChangeGameState()
+    }
+
+    @objc private func renovateTapped() {
+        guard let preview = gameModel.renovationPreview else { return }
+        let alert = UIAlertController(
+            title: "Blueprint Renovation?",
+            message: YardRowCopy.renovationPreviewDetail(
+                preview,
+                purchasedBuilderBucks: gameModel.state.purchasedBuilderBucks
+            ),
+            preferredStyle: .alert
+        )
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Renovate", style: .destructive) { [weak self] _ in
+            guard let self else { return }
+            let result = self.gameModel.performBlueprintRenovation()
+            self.showToast(result.message)
+            self.refreshHeader()
+            self.delegate?.yardDidRequestBlueprintRenovation()
+        })
+        present(alert, animated: true)
     }
 
     private func showToast(_ message: String) {
@@ -428,5 +575,12 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
             alert.dismiss(animated: true)
         }
+    }
+}
+
+private extension Array {
+    subscript(safe index: Int) -> Element? {
+        guard indices.contains(index) else { return nil }
+        return self[index]
     }
 }

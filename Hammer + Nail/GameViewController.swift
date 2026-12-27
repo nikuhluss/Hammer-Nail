@@ -248,6 +248,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     var hammerNode: SCNNode!
     var nailNode: SCNNode!
     var boardNode: SCNNode!
+    /// Tracks last applied board wood so we only rebuild materials on chapter change.
+    var appliedWoodSpecies: WoodSpecies?
     var sawdustParticleNode: SCNNode?
 
     // Idle clicker game model (persisted)
@@ -941,16 +943,19 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         nailNode.addChildNode(nailShaftNode)
         nailNode.position = SCNVector3(x: 0, y: NailProgressDepth.fullyRaisedY, z: 0)
 
-        // Cartoon maple wood board (warm honey face grain + end-grain sides)
+        // Cartoon wood board — species advances with job chapters (Phase 2).
+        let species = gameModel?.currentWoodSpecies ?? .maple
         let boardGeo = SCNBox(width: 3.0, height: 1.5, length: 2, chamferRadius: 0.06)
-        boardGeo.materials = MapleWoodStyle.boxMaterials()
+        boardGeo.materials = MapleWoodStyle.boxMaterials(for: species)
 
         boardNode = SCNNode(geometry: boardGeo)
         boardNode.name = "mapleWoodBoard"
         boardNode.position = SCNVector3(x: 0, y: -1.0, z: 0) // Original board position
         scnScene.rootNode.addChildNode(boardNode)
+        appliedWoodSpecies = species
 
         scnScene.rootNode.addChildNode(nailNode)
+        syncWorkshopHelpers()
     }
     
 
@@ -1582,11 +1587,17 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         guard bucksLabel != nil else { return }
         let state = gameModel.state
         bucksLabel.text = "Builder Bucks: \(ConstructionTheme.formatBucks(state.builderBucks))"
-        nailsLabel.text = "Nails Hammered: \(ConstructionTheme.formatBucks(state.totalNailsHammered))"
-        rateLabel.text = "\(ConstructionTheme.formatNailsPerSecond(gameModel.nailsPerSecond))/s · \(gameModel.nailsPerHit) per hit · \(GameCatalog.handle(at: state.handleTier).name)"
+        let nails = ConstructionTheme.formatBucks(state.totalNailsHammered)
+        // Shorter label once Blueprints exist, so the line never runs under the menu button.
+        nailsLabel.text = state.blueprints > 0
+            ? "Nails: \(nails) · Blueprints: \(ConstructionTheme.formatBucks(state.blueprints))"
+            : "Nails Hammered: \(nails)"
+        let wood = gameModel.currentWoodSpecies.displayName
+        rateLabel.text = "\(ConstructionTheme.formatNailsPerSecond(gameModel.nailsPerSecond))/s · \(gameModel.nailsPerHit) per hit · \(GameCatalog.handle(at: state.handleTier).name) · \(wood)"
 
         if let job = gameModel.currentJob {
-            jobLabel.text = "Job: \(job.name)  (\(state.currentJobProgress)/\(job.nailsRequired))"
+            let title = gameModel.isOnWorkOrder ? job.name : "Job: \(job.name)"
+            jobLabel.text = "\(title)  (\(state.currentJobProgress)/\(job.nailsRequired))"
             let progress = Float(state.currentJobProgress) / Float(max(job.nailsRequired, 1))
             jobProgressView.setProgress(progress, animated: true)
             jobProgressView.isHidden = false
@@ -1594,6 +1605,22 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             jobLabel.text = "All contractor jobs complete! Keep hammering for the leaderboard."
             jobProgressView.setProgress(1, animated: true)
         }
+
+        syncBoardWoodSpeciesIfNeeded()
+        syncWorkshopHelpers()
+    }
+
+    func syncBoardWoodSpeciesIfNeeded() {
+        guard boardNode != nil, gameModel != nil else { return }
+        let species = gameModel.currentWoodSpecies
+        guard appliedWoodSpecies != species else { return }
+        boardNode.geometry?.materials = MapleWoodStyle.boxMaterials(for: species)
+        appliedWoodSpecies = species
+    }
+
+    func syncWorkshopHelpers() {
+        guard scnScene != nil, gameModel != nil else { return }
+        HelperWorkshopNodes.sync(in: scnScene, helperCounts: gameModel.state.helperCounts)
     }
 
     func startIdleTimer() {
@@ -1698,6 +1725,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         jobBannerQueue.enqueue(jobs: jobs, bucks: bucks)
         HammerFeedbackPlayer.shared.playJobComplete()
         persistGame()
+        syncBoardWoodSpeciesIfNeeded()
         flushJobCompletionBannersIfNeeded()
     }
 
@@ -1919,7 +1947,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
         let location = gesture.location(in: scnView)
         let hits = scnView.hitTest(location, options: [
-            SCNHitTestOption.searchMode: SCNHitTestSearchMode.closest.rawValue
+            SCNHitTestOption.searchMode: SCNHitTestSearchMode.closest.rawValue,
+            SCNHitTestOption.categoryBitMask: ~HelperWorkshopNodes.categoryBitMask
         ])
         guard let first = hits.first else { return }
 
@@ -1964,6 +1993,12 @@ extension GameViewController: YardViewControllerDelegate {
     func yardDidChangeGameState() {
         refreshHUD()
         updateNailDepth(animated: true, presentFreshNail: false)
+        persistGame()
+    }
+
+    func yardDidRequestBlueprintRenovation() {
+        refreshHUD()
+        updateNailDepth(animated: false, presentFreshNail: true)
         persistGame()
     }
 }
