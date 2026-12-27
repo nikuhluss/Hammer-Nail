@@ -11,7 +11,7 @@ import Foundation
 struct PerfectStrikeTiming: Equatable {
     /// Delay from a scored hit until the swing has returned to rest.
     static let returnCompleteDelay: TimeInterval = 0.11
-    /// Length of the sweet-spot window after return.
+    /// Length of the sweet-spot window after return (before Blueprint Perks).
     static let windowDuration: TimeInterval = 0.14
 
     private(set) var lastManualHitTime: Date?
@@ -22,16 +22,19 @@ struct PerfectStrikeTiming: Equatable {
     }
 
     /// True when `date` falls in the return sweet-spot window after the previous manual hit.
-    func isInSweetSpot(at date: Date = Date()) -> Bool {
+    func isInSweetSpot(
+        at date: Date = Date(),
+        windowDuration: TimeInterval = PerfectStrikeTiming.windowDuration
+    ) -> Bool {
         guard let last = lastManualHitTime else { return false }
         let elapsed = date.timeIntervalSince(last)
         return elapsed >= Self.returnCompleteDelay
-            && elapsed <= Self.returnCompleteDelay + Self.windowDuration
+            && elapsed <= Self.returnCompleteDelay + windowDuration
     }
 
     /// Modest bonus nails for a perfect strike (never zero so the cue feels rewarding).
-    static func bonusNails(for nailsPerHit: Int) -> Int {
-        max(1, Int((Double(max(nailsPerHit, 1)) * 0.5).rounded(.up)))
+    static func bonusNails(for nailsPerHit: Int, bonusFraction: Double = 0.5) -> Int {
+        max(1, Int((Double(max(nailsPerHit, 1)) * max(0, bonusFraction)).rounded(.up)))
     }
 }
 
@@ -54,24 +57,33 @@ struct HitResolution: Equatable {
 
 /// Pure hit scoring used by the main screen — every call scores; animation never gates hits.
 enum GameplayHitScoring {
-    /// Manual / scene tap / hammer button. May award a perfect-strike bonus.
+    /// Manual / scene tap / hammer button. May award a perfect-strike bonus + tap-assist synergy.
     static func resolveManualHit(
         model: GameModel,
         timing: inout PerfectStrikeTiming,
         now: Date = Date()
     ) -> HitResolution {
-        let perfect = timing.isInSweetSpot(at: now)
-        let bonus = perfect ? PerfectStrikeTiming.bonusNails(for: model.nailsPerHit) : 0
-        let display = model.nailsPerHit + bonus
-        let result = model.hammer(extraNails: bonus)
+        let perfect = timing.isInSweetSpot(at: now, windowDuration: model.perfectStrikeWindowDuration)
+        let perfectBonus = perfect
+            ? PerfectStrikeTiming.bonusNails(
+                for: model.nailsPerHit,
+                bonusFraction: model.perfectStrikeBonusFraction
+            )
+            : 0
+        let tapAssist = model.tapAssistBonusNails
+        let extra = perfectBonus + tapAssist
+        let display = model.nailsPerHit + extra
+        let result = model.hammer(extraNails: extra)
         timing.markManualHit(at: now)
         return HitResolution(from: result, wasPerfectStrike: perfect, displayNails: display)
     }
 
     /// Hold-to-hammer ticks — always score, never require / award perfect timing.
+    /// Tap-assist still applies so Nail Gun synergy rewards hold players too.
     static func resolveHoldTick(model: GameModel) -> HitResolution {
-        let display = model.nailsPerHit
-        let result = model.hammer()
+        let tapAssist = model.tapAssistBonusNails
+        let display = model.nailsPerHit + tapAssist
+        let result = model.hammer(extraNails: tapAssist)
         return HitResolution(from: result, wasPerfectStrike: false, displayNails: display)
     }
 }

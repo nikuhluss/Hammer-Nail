@@ -201,11 +201,14 @@ struct PersistenceTests {
             #expect(loaded.handleTier == 3)
             #expect(loaded.hasProHammer)
             #expect(loaded.currentJobIndex == 0)
-            #expect(loaded.schemaVersion == 2)
+            #expect(loaded.schemaVersion == 3)
+            #expect(loaded.totalBlueprintsEarned == model.state.totalBlueprintsEarned)
+            #expect(loaded.blueprintPerkRanks.values.allSatisfy { $0 == 0 })
+            #expect(loaded.unlockedSynergies.isEmpty)
         }
     }
 
-    @Test func v1SaveMigratesToV2WithoutLosingProgress() throws {
+    @Test func v1SaveMigratesToV3WithoutLosingProgress() throws {
         try withIsolatedStore {
             let v1JSON = """
             {
@@ -224,7 +227,7 @@ struct PersistenceTests {
             try Data(v1JSON.utf8).write(to: GamePersistence.saveURL, options: [.atomic])
 
             let loaded = try #require(GamePersistence.load())
-            #expect(loaded.schemaVersion == 2)
+            #expect(loaded.schemaVersion == 3)
             #expect(loaded.totalNailsHammered == 55000)
             #expect(loaded.runNailsHammered == 55000)
             #expect(loaded.builderBucks == 12345)
@@ -238,10 +241,51 @@ struct PersistenceTests {
             let largestCrate = try #require(GameCatalog.crateBuilderBucks.values.max())
             #expect(loaded.purchasedBuilderBucks == min(12345, largestCrate))
             #expect(loaded.blueprints == 0)
+            #expect(loaded.totalBlueprintsEarned == 0)
             #expect(loaded.renovationCount == 0)
+            #expect((loaded.blueprintPerkRanks[BlueprintPerkID.perfectStrike.rawValue] ?? 0) == 0)
+            #expect(loaded.unlockedSynergies.isEmpty)
+            #expect(loaded.dailyCheckInStreak == 0)
             for helper in GameCatalog.helpers {
                 #expect(loaded.helperCounts[helper.id] != nil)
             }
+        }
+    }
+
+    @Test func v2SaveMigratesToV3PreservingBlueprintsAndPurchasedBucks() throws {
+        try withIsolatedStore {
+            let v2JSON = """
+            {
+              "schemaVersion": 2,
+              "totalNailsHammered": 900000,
+              "runNailsHammered": 400000,
+              "builderBucks": 800,
+              "purchasedBuilderBucks": 350,
+              "currentJobIndex": 13,
+              "currentJobProgress": 10,
+              "handleTier": 5,
+              "helperCounts": {"apprentice": 12, "crane": 1},
+              "lastSaveDate": 200,
+              "hasProHammer": true,
+              "creditedTransactionIDs": ["crate-a"],
+              "blueprints": 7,
+              "renovationCount": 2
+            }
+            """
+            try Data(v2JSON.utf8).write(to: GamePersistence.saveURL, options: [.atomic])
+
+            let loaded = try #require(GamePersistence.load())
+            #expect(loaded.schemaVersion == 3)
+            #expect(loaded.blueprints == 7)
+            #expect(loaded.totalBlueprintsEarned == 7)
+            #expect(loaded.purchasedBuilderBucks == 350)
+            #expect(loaded.builderBucks == 800)
+            #expect(loaded.renovationCount == 2)
+            #expect(loaded.handleTier == 5)
+            #expect(loaded.hasProHammer)
+            #expect(loaded.helperCounts["apprentice"] == 12)
+            #expect(loaded.unlockedSynergies.isEmpty)
+            #expect(loaded.dailyCheckInDayKey == nil)
         }
     }
 }

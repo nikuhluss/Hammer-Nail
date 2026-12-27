@@ -125,10 +125,15 @@ enum GameCatalog {
         HelperDefinition(id: "crane", name: "Crane Crew", baseCost: 25_000, nailsPerSecond: 250.0, blurb: "Heavy lift team for the biggest builds."),
     ]
 
+    /// Phase 3 pacing notes (first 5–10 minutes + mid-game):
+    /// - Jobs 1–3: slightly higher early BB so the first Apprentice (50) and Worn Grip (15)
+    ///   land before the Birdhouse drag; Fence nails trimmed to keep the first helper in reach.
+    /// - Shed → Cabin: Treehouse reward bumped and Barn nails eased so the mid-game handoff
+    ///   into Timber Barn / Tiny House does not stall after Shed helpers come online.
     static let jobs: [JobDefinition] = [
-        JobDefinition(id: "picture", name: "Hang a Picture Frame", nailsRequired: 25, builderBucksReward: 25, blurb: "Level it twice, nail it once."),
-        JobDefinition(id: "fence", name: "Fix a Fence Board", nailsRequired: 60, builderBucksReward: 45, blurb: "Replace the warped picket."),
-        JobDefinition(id: "birdhouse", name: "Build a Birdhouse", nailsRequired: 150, builderBucksReward: 100, blurb: "Tiny roof, big pride."),
+        JobDefinition(id: "picture", name: "Hang a Picture Frame", nailsRequired: 25, builderBucksReward: 30, blurb: "Level it twice, nail it once."),
+        JobDefinition(id: "fence", name: "Fix a Fence Board", nailsRequired: 55, builderBucksReward: 55, blurb: "Replace the warped picket."),
+        JobDefinition(id: "birdhouse", name: "Build a Birdhouse", nailsRequired: 140, builderBucksReward: 110, blurb: "Tiny roof, big pride."),
         JobDefinition(id: "porch", name: "Repair a Porch Step", nailsRequired: 350, builderBucksReward: 250, blurb: "Safe footing for the front stoop."),
         JobDefinition(id: "closet", name: "Frame a Closet", nailsRequired: 800, builderBucksReward: 600, blurb: "Studs, shelves, and square corners."),
         JobDefinition(id: "picnic", name: "Build a Picnic Table", nailsRequired: 2_000, builderBucksReward: 1_600, blurb: "Family dinners under the sky."),
@@ -136,8 +141,8 @@ enum GameCatalog {
         JobDefinition(id: "deck", name: "Raise a Deck", nailsRequired: 15_000, builderBucksReward: 15_000, blurb: "Joists, ledger, and weekend BBQs."),
         JobDefinition(id: "shed", name: "Build a Backyard Shed", nailsRequired: 50_000, builderBucksReward: 60_000, blurb: "The contractor crown jewel."),
         // Phase 2 late-game chapters
-        JobDefinition(id: "treehouse", name: "Build a Treehouse", nailsRequired: 120_000, builderBucksReward: 150_000, blurb: "Platform, railing, and a rope ladder."),
-        JobDefinition(id: "barn", name: "Raise a Timber Barn", nailsRequired: 300_000, builderBucksReward: 400_000, blurb: "Mortise, tenon, and a loft for hay."),
+        JobDefinition(id: "treehouse", name: "Build a Treehouse", nailsRequired: 110_000, builderBucksReward: 175_000, blurb: "Platform, railing, and a rope ladder."),
+        JobDefinition(id: "barn", name: "Raise a Timber Barn", nailsRequired: 280_000, builderBucksReward: 420_000, blurb: "Mortise, tenon, and a loft for hay."),
         JobDefinition(id: "tinyhouse", name: "Finish a Tiny House", nailsRequired: 750_000, builderBucksReward: 1_000_000, blurb: "Compact living, full contractor pride."),
         JobDefinition(id: "cabin", name: "Build a Mountain Cabin", nailsRequired: 2_000_000, builderBucksReward: 2_500_000, blurb: "Snow-ready framing at the timberline."),
     ]
@@ -326,20 +331,24 @@ enum GameCatalog {
     static func renovationPreview(
         currentJobIndex: Int,
         runNailsHammered: Int,
-        currentBlueprints: Int
+        currentBlueprints: Int,
+        totalBlueprintsEarned: Int? = nil
     ) -> BlueprintRenovationPreview? {
         let earned = blueprintsEarnedForRenovation(
             currentJobIndex: currentJobIndex,
             runNailsHammered: runNailsHammered
         )
         guard earned > 0 else { return nil }
-        let resulting = currentBlueprints + earned
+        let unspentAfter = currentBlueprints + earned
+        // Prestige multiplier is keyed off lifetime Blueprints earned (spending perks never reduces it).
+        let lifetime = max(totalBlueprintsEarned ?? currentBlueprints, currentBlueprints)
+        let lifetimeAfter = lifetime + earned
         return BlueprintRenovationPreview(
             blueprintsToEarn: earned,
             currentBlueprints: currentBlueprints,
-            resultingBlueprints: resulting,
-            currentMultiplier: blueprintMultiplier(blueprints: currentBlueprints),
-            resultingMultiplier: blueprintMultiplier(blueprints: resulting)
+            resultingBlueprints: unspentAfter,
+            currentMultiplier: blueprintMultiplier(blueprints: lifetime),
+            resultingMultiplier: blueprintMultiplier(blueprints: lifetimeAfter)
         )
     }
 }

@@ -20,10 +20,19 @@ extension YardViewControllerDelegate {
 final class YardItemCell: UITableViewCell {
     static let identifier = "YardItemCell"
 
+    enum ChromeStyle {
+        case standard
+        case blueprint
+        case synergy
+    }
+
     private let titleLabel = UILabel()
     private let detailLabel = UILabel()
     private let textStack = UIStackView()
+    private let leadingIcon = UIImageView()
+    private let rowStack = UIStackView()
     private var buyButton: UIButton?
+    private var leadingWidth: NSLayoutConstraint?
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -42,19 +51,32 @@ final class YardItemCell: UITableViewCell {
         detailLabel.adjustsFontForContentSizeCategory = true
         detailLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
+        leadingIcon.contentMode = .scaleAspectFit
+        leadingIcon.setContentHuggingPriority(.required, for: .horizontal)
+        leadingIcon.translatesAutoresizingMaskIntoConstraints = false
+        leadingWidth = leadingIcon.widthAnchor.constraint(equalToConstant: 0)
+
         textStack.axis = .vertical
         textStack.spacing = 4
         textStack.alignment = .fill
         textStack.addArrangedSubview(titleLabel)
         textStack.addArrangedSubview(detailLabel)
-        textStack.translatesAutoresizingMaskIntoConstraints = false
-        contentView.addSubview(textStack)
+
+        rowStack.axis = .horizontal
+        rowStack.spacing = 10
+        rowStack.alignment = .center
+        rowStack.addArrangedSubview(leadingIcon)
+        rowStack.addArrangedSubview(textStack)
+        rowStack.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(rowStack)
 
         NSLayoutConstraint.activate([
-            textStack.topAnchor.constraint(equalTo: contentView.layoutMarginsGuide.topAnchor),
-            textStack.bottomAnchor.constraint(equalTo: contentView.layoutMarginsGuide.bottomAnchor),
-            textStack.leadingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.leadingAnchor),
-            textStack.trailingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.trailingAnchor)
+            leadingWidth!,
+            leadingIcon.heightAnchor.constraint(equalToConstant: 40),
+            rowStack.topAnchor.constraint(equalTo: contentView.layoutMarginsGuide.topAnchor),
+            rowStack.bottomAnchor.constraint(equalTo: contentView.layoutMarginsGuide.bottomAnchor),
+            rowStack.leadingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.leadingAnchor),
+            rowStack.trailingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.trailingAnchor)
         ])
     }
 
@@ -67,6 +89,11 @@ final class YardItemCell: UITableViewCell {
         accessoryType = .none
         accessoryView = nil
         buyButton = nil
+        leadingIcon.image = nil
+        leadingWidth?.constant = 0
+        backgroundColor = ConstructionTheme.cardFill
+        contentView.backgroundColor = .clear
+        layer.borderWidth = 0
         titleLabel.textColor = ConstructionTheme.ink
         detailLabel.textColor = ConstructionTheme.inkSecondary
         titleLabel.font = ConstructionTheme.yardTitleFont()
@@ -78,12 +105,35 @@ final class YardItemCell: UITableViewCell {
         detail: String,
         titleColor: UIColor = ConstructionTheme.ink,
         detailColor: UIColor = ConstructionTheme.inkSecondary,
-        accessory: YardAccessory
+        accessory: YardAccessory,
+        chrome: ChromeStyle = .standard,
+        leadingImage: UIImage? = nil
     ) {
         titleLabel.text = title
         detailLabel.text = detail
         titleLabel.textColor = titleColor
         detailLabel.textColor = detailColor
+
+        leadingIcon.image = leadingImage
+        leadingWidth?.constant = leadingImage == nil ? 0 : 40
+
+        var bg = UIBackgroundConfiguration.listGroupedCell()
+        switch chrome {
+        case .standard:
+            bg.backgroundColor = ConstructionTheme.cardFill
+            backgroundConfiguration = bg
+        case .blueprint:
+            bg.backgroundColor = Phase3Chrome.blueprintNavy
+            backgroundConfiguration = bg
+            titleLabel.textColor = Phase3Chrome.blueprintInk
+            detailLabel.textColor = UIColor(red: 0.78, green: 0.88, blue: 0.98, alpha: 1)
+        case .synergy:
+            bg.backgroundColor = ConstructionTheme.cardFill
+            bg.strokeColor = ConstructionTheme.hardHat.withAlphaComponent(0.65)
+            bg.strokeWidth = 1.5
+            bg.cornerRadius = 10
+            backgroundConfiguration = bg
+        }
 
         switch accessory {
         case .none:
@@ -92,10 +142,15 @@ final class YardItemCell: UITableViewCell {
         case .checkmark:
             accessoryType = .checkmark
             accessoryView = nil
-            tintColor = ConstructionTheme.safetyOrange
+            tintColor = chrome == .blueprint ? Phase3Chrome.brass : ConstructionTheme.safetyOrange
         case .buy(let title, let spokenTitle, let enabled, let tag, let target, let action):
             accessoryType = .none
-            let button = makeBuyButton(title: title, spokenTitle: spokenTitle, enabled: enabled)
+            let button = makeBuyButton(
+                title: title,
+                spokenTitle: spokenTitle,
+                enabled: enabled,
+                blueprint: chrome == .blueprint
+            )
             button.tag = tag
             button.addTarget(target, action: action, for: .touchUpInside)
             accessoryView = button
@@ -103,17 +158,30 @@ final class YardItemCell: UITableViewCell {
         }
     }
 
-    private func makeBuyButton(title: String, spokenTitle: String?, enabled: Bool) -> UIButton {
+    private func makeBuyButton(
+        title: String,
+        spokenTitle: String?,
+        enabled: Bool,
+        blueprint: Bool = false
+    ) -> UIButton {
         let button = UIButton(type: .system)
         var config = UIButton.Configuration.filled()
         config.title = title
         // Set explicitly: UIKit washes out base colors when the button is disabled.
-        config.background.backgroundColor = enabled ? ConstructionTheme.safetyOrange : ConstructionTheme.sawdust
+        if blueprint {
+            config.background.backgroundColor = enabled ? Phase3Chrome.brass : ConstructionTheme.sawdust
+        } else {
+            config.background.backgroundColor = enabled ? ConstructionTheme.safetyOrange : ConstructionTheme.sawdust
+        }
         config.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 14)
         config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
             var outgoing = incoming
             outgoing.font = ConstructionTheme.yardBuyFont()
-            outgoing.foregroundColor = enabled ? .white : ConstructionTheme.inkSecondary
+            if blueprint {
+                outgoing.foregroundColor = enabled ? Phase3Chrome.brassInk : ConstructionTheme.inkSecondary
+            } else {
+                outgoing.foregroundColor = enabled ? .white : ConstructionTheme.inkSecondary
+            }
             return outgoing
         }
         button.configuration = config
@@ -134,7 +202,7 @@ final class YardViewController: UIViewController {
 
     weak var delegate: YardViewControllerDelegate?
     private let gameModel: GameModel
-    private let segmentedControl = UISegmentedControl(items: ["Handles", "Helpers", "Jobs"])
+    private let segmentedControl = UISegmentedControl(items: ["Handles", "Helpers", "Perks", "Jobs"])
     private let buyQuantityControl = UISegmentedControl(items: HelperBuyQuantity.allCases.map(\.title))
     private let tableView = UITableView(frame: .zero, style: .insetGrouped)
     private let bucksLabel = UILabel()
@@ -145,7 +213,13 @@ final class YardViewController: UIViewController {
     private enum Segment: Int {
         case handles = 0
         case helpers = 1
-        case jobs = 2
+        case perks = 2
+        case jobs = 3
+    }
+
+    private enum HelperSection: Int {
+        case crew = 0
+        case synergies = 1
     }
 
     init(gameModel: GameModel) {
@@ -276,9 +350,11 @@ final class YardViewController: UIViewController {
 
     private func refreshHeader() {
         var lines = ["Builder Bucks: \(ConstructionTheme.formatBucks(gameModel.state.builderBucks))"]
-        if gameModel.state.blueprints > 0 {
+        if gameModel.state.totalBlueprintsEarned > 0 || gameModel.state.blueprints > 0 {
             let pct = Int((gameModel.blueprintMultiplier * 100).rounded())
-            lines.append("Blueprints: \(gameModel.state.blueprints) · \(pct)% production")
+            lines.append(
+                "Blueprints: \(gameModel.state.blueprints) unspent · \(gameModel.state.totalBlueprintsEarned) lifetime (\(pct)% production)"
+            )
         }
         bucksLabel.text = lines.joined(separator: "\n")
         updateQuantityControlVisibility()
@@ -303,12 +379,23 @@ final class YardViewController: UIViewController {
 }
 
 extension YardViewController: UITableViewDataSource, UITableViewDelegate {
+    func numberOfSections(in tableView: UITableView) -> Int {
+        switch currentSegment {
+        case .helpers: return 2
+        default: return 1
+        }
+    }
+
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch currentSegment {
         case .handles:
             return GameCatalog.handles.count
         case .helpers:
-            return GameCatalog.helpers.count
+            return section == HelperSection.crew.rawValue
+                ? GameCatalog.helpers.count
+                : Phase3Catalog.crewSynergies.count
+        case .perks:
+            return Phase3Catalog.blueprintPerks.count
         case .jobs:
             return jobsTabRowCount
         }
@@ -326,7 +413,13 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
         case .handles:
             configureHandle(cell, at: indexPath.row)
         case .helpers:
-            configureHelper(cell, at: indexPath.row)
+            if indexPath.section == HelperSection.synergies.rawValue {
+                configureSynergy(cell, at: indexPath.row)
+            } else {
+                configureHelper(cell, at: indexPath.row)
+            }
+        case .perks:
+            configurePerk(cell, at: indexPath.row)
         case .jobs:
             configureJobTab(cell, at: indexPath.row)
         }
@@ -335,6 +428,25 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
     }
 
     func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        switch currentSegment {
+        case .perks:
+            let blueprint = Phase3Chrome.blueprintSectionContainer(
+                title: "BLUEPRINT PERK TREE\nSpend unspent Blueprints · lifetime prestige stays"
+            )
+            let wrap = UIView()
+            blueprint.translatesAutoresizingMaskIntoConstraints = false
+            wrap.addSubview(blueprint)
+            NSLayoutConstraint.activate([
+                blueprint.topAnchor.constraint(equalTo: wrap.topAnchor, constant: 6),
+                blueprint.bottomAnchor.constraint(equalTo: wrap.bottomAnchor, constant: -4),
+                blueprint.leadingAnchor.constraint(equalTo: wrap.leadingAnchor, constant: 2),
+                blueprint.trailingAnchor.constraint(equalTo: wrap.trailingAnchor, constant: -2),
+            ])
+            return wrap
+        default:
+            break
+        }
+
         let label = UILabel()
         label.font = ConstructionTheme.yardSectionFont()
         label.textColor = ConstructionTheme.ink
@@ -344,7 +456,11 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
         case .handles:
             label.text = "JOURNEYMAN HANDLES"
         case .helpers:
-            label.text = "IDLE HELPERS — NAILS PER SECOND"
+            label.text = section == HelperSection.synergies.rawValue
+                ? "CREW SYNERGIES — JOBSITE PAIRINGS"
+                : "IDLE HELPERS — NAILS PER SECOND"
+        case .perks:
+            label.text = "BLUEPRINT PERK TREE"
         case .jobs:
             label.text = "CONTRACTOR JOB BOARD"
         }
@@ -533,6 +649,85 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
         )
     }
 
+    private func configurePerk(_ cell: YardItemCell, at row: Int) {
+        let perk = Phase3Catalog.blueprintPerks[row]
+        let rank = gameModel.blueprintPerkRank(perk.id)
+        let detail = YardRowCopy.blueprintPerkDetail(
+            perk: perk,
+            rank: rank,
+            unspentBlueprints: gameModel.state.blueprints
+        )
+        let rankTitle = rank >= perk.maxRank
+            ? "\(perk.id.displayName) · \(perk.maxRank)/\(perk.maxRank)"
+            : "\(perk.id.displayName) · \(rank)/\(perk.maxRank)"
+        if rank >= perk.maxRank {
+            cell.configure(
+                title: rankTitle,
+                detail: detail,
+                accessory: .checkmark,
+                chrome: .blueprint
+            )
+            return
+        }
+        let cost = Phase3Catalog.perkRankCost(id: perk.id, nextRank: rank + 1) ?? 0
+        let canAfford = gameModel.state.blueprints >= cost
+        cell.configure(
+            title: rankTitle,
+            detail: detail,
+            accessory: .buy(
+                title: "\(cost) BP",
+                spokenTitle: "Spend \(cost) Blueprints on \(perk.id.displayName)",
+                enabled: canAfford,
+                tag: row,
+                target: self,
+                action: #selector(buyPerkTapped(_:))
+            ),
+            chrome: .blueprint
+        )
+    }
+
+    private func configureSynergy(_ cell: YardItemCell, at row: Int) {
+        let synergy = Phase3Catalog.crewSynergies[row]
+        let unlocked = gameModel.hasSynergy(synergy.id)
+        let prereqsMet = synergy.prerequisites.allSatisfy {
+            (gameModel.state.helperCounts[$0.helperID] ?? 0) >= $0.ownedRequired
+        }
+        let detail = YardRowCopy.crewSynergyDetail(
+            synergy: synergy,
+            unlocked: unlocked,
+            prerequisitesMet: prereqsMet,
+            liveContribution: gameModel.synergyContributionDetail(id: synergy.id)
+        )
+        let icon = Phase3Chrome.synergyPairImage(id: synergy.id)
+        if unlocked {
+            cell.configure(
+                title: "✓ \(synergy.displayName)",
+                detail: detail,
+                titleColor: ConstructionTheme.ink,
+                accessory: .checkmark,
+                chrome: .synergy,
+                leadingImage: icon
+            )
+        } else {
+            let canBuy = prereqsMet && gameModel.state.builderBucks >= synergy.cost
+            cell.configure(
+                title: synergy.displayName,
+                detail: detail,
+                titleColor: prereqsMet ? ConstructionTheme.ink : ConstructionTheme.inkSecondary,
+                accessory: .buy(
+                    title: YardRowCopy.buyButtonTitle(cost: synergy.cost),
+                    spokenTitle: "Buy \(synergy.displayName) for \(synergy.cost) Builder Bucks",
+                    enabled: canBuy,
+                    tag: row,
+                    target: self,
+                    action: #selector(buySynergyTapped(_:))
+                ),
+                chrome: .synergy,
+                leadingImage: icon
+            )
+        }
+    }
+
     @objc private func buyHandleTapped(_ sender: UIButton) {
         let result = gameModel.buyNextHandle()
         showToast(result.message)
@@ -543,6 +738,22 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
     @objc private func buyHelperTapped(_ sender: UIButton) {
         let helper = GameCatalog.helpers[sender.tag]
         let result = gameModel.buyHelper(id: helper.id, quantity: buyQuantity)
+        showToast(result.message)
+        refreshHeader()
+        delegate?.yardDidChangeGameState()
+    }
+
+    @objc private func buyPerkTapped(_ sender: UIButton) {
+        let perk = Phase3Catalog.blueprintPerks[sender.tag]
+        let result = gameModel.buyBlueprintPerkRank(perk.id)
+        showToast(result.message)
+        refreshHeader()
+        delegate?.yardDidChangeGameState()
+    }
+
+    @objc private func buySynergyTapped(_ sender: UIButton) {
+        let synergy = Phase3Catalog.crewSynergies[sender.tag]
+        let result = gameModel.buyCrewSynergy(synergy.id)
         showToast(result.message)
         refreshHeader()
         delegate?.yardDidChangeGameState()

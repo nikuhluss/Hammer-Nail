@@ -24,8 +24,8 @@ struct Phase2ProgressionTests {
             #expect(GameCatalog.jobs[index].builderBucksReward > GameCatalog.jobs[index - 1].builderBucksReward)
         }
 
-        #expect(GameCatalog.jobs[9].nailsRequired == 120_000)
-        #expect(GameCatalog.jobs[9].builderBucksReward == 150_000)
+        #expect(GameCatalog.jobs[9].nailsRequired == 110_000)
+        #expect(GameCatalog.jobs[9].builderBucksReward == 175_000)
         #expect(GameCatalog.jobs[12].nailsRequired == 2_000_000)
         #expect(GameCatalog.jobs[12].builderBucksReward == 2_500_000)
     }
@@ -39,7 +39,7 @@ struct Phase2ProgressionTests {
         _ = model.applyNails(50_000)
         #expect(model.state.currentJobIndex == 9)
         #expect(model.currentJob?.id == "treehouse")
-        #expect(model.currentJob?.builderBucksReward == 150_000)
+        #expect(model.currentJob?.builderBucksReward == 175_000)
     }
 
     // MARK: - Work Orders
@@ -284,8 +284,8 @@ struct Phase2ProgressionTests {
         #expect(model.state.totalNailsHammered == 9_000_000)
         #expect(model.state.blueprints == 1 + preview.blueprintsToEarn)
         #expect(model.state.renovationCount == 1)
-        #expect(model.state.schemaVersion == 2)
-        #expect(model.blueprintMultiplier == GameCatalog.blueprintMultiplier(blueprints: model.state.blueprints))
+        #expect(model.state.schemaVersion == 3)
+        #expect(model.blueprintMultiplier == GameCatalog.blueprintMultiplier(blueprints: model.state.totalBlueprintsEarned))
     }
 
     @Test func renovationKeepsOnlyUnspentPurchasedBuilderBucks() throws {
