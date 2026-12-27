@@ -15,6 +15,18 @@ struct OfflineProgressSummary: Equatable {
     let jobsCompleted: Int
     /// Names of main jobs / Work Orders finished while away (capped for UI).
     let completedJobNames: [String]
+
+    /// Combines two absences the player hasn't seen a report for yet.
+    func merged(with later: OfflineProgressSummary) -> OfflineProgressSummary {
+        OfflineProgressSummary(
+            secondsAway: secondsAway + later.secondsAway,
+            cappedSeconds: cappedSeconds + later.cappedSeconds,
+            nailsEarned: nailsEarned + later.nailsEarned,
+            builderBucksEarned: builderBucksEarned + later.builderBucksEarned,
+            jobsCompleted: jobsCompleted + later.jobsCompleted,
+            completedJobNames: Array((completedJobNames + later.completedJobNames).prefix(8))
+        )
+    }
 }
 
 struct HammerResult: Equatable {
@@ -294,14 +306,7 @@ final class GameModel {
     init(state: GameState = .fresh(), now: Date = Date()) {
         self.state = GameState.migrated(from: state)
         let lucky = self.state.blueprintPerkRanks[BlueprintPerkID.luckyJobsite.rawValue] ?? 0
-        var events = ActiveEventEngine.fresh(now: now, luckyRank: lucky, roll: 0.45)
-        #if DEBUG
-        // Bring the first Golden Nail in sooner for Simulator / TestFlight QA (not unit tests).
-        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
-            events.nextSpawnAt = now.addingTimeInterval(6)
-        }
-        #endif
-        self.activeEvents = events
+        self.activeEvents = ActiveEventEngine.fresh(now: now, luckyRank: lucky, roll: 0.45)
     }
 
     // MARK: - Derived stats
@@ -381,7 +386,7 @@ final class GameModel {
             let apprentices = state.helperCounts["apprentice"] ?? 0
             let pct = Int((Double(apprentices) * Phase3Catalog.apprenticeFramingBonusPerApprentice * 100).rounded())
             let framing = helperNailsPerSecond(id: "framing")
-            return "Live: +\(pct)% Framing Crew · \(ConstructionTheme.formatNailsPerSecond(framing))/s before globals"
+            return "Live: +\(pct)% Framing Crew · \(ConstructionTheme.formatNailsPerSecond(framing))/s"
         case .nailgunTapAssist:
             let bonus = tapAssistBonusNails
             return "Live: +\(bonus) nails on every hammer tap"
@@ -389,7 +394,7 @@ final class GameModel {
             let rigs = state.helperCounts["pneumatic"] ?? 0
             let pct = Int((Double(rigs) * Phase3Catalog.pneumaticCraneBonusPerRig * 100).rounded())
             let crane = helperNailsPerSecond(id: "crane")
-            return "Live: +\(pct)% Crane Crew · \(ConstructionTheme.formatNailsPerSecond(crane))/s before globals"
+            return "Live: +\(pct)% Crane Crew · \(ConstructionTheme.formatNailsPerSecond(crane))/s"
         }
     }
 
@@ -728,7 +733,8 @@ final class GameModel {
             return false
         }
         let today = Phase3Catalog.calendarDayKey(for: now, calendar: calendar)
-        if state.dailyCheckInDayKey == today {
+        // Keys sort by date. Travelling west can make today an already-claimed or earlier day.
+        if let lastKey = state.dailyCheckInDayKey, today <= lastKey {
             return false
         }
         return true
@@ -770,7 +776,6 @@ final class GameModel {
         if gap == 1 {
             return min(Phase3Catalog.dailyMaxStreakDay, max(1, state.dailyCheckInStreak) + 1)
         }
-        // Same day already handled by canClaim; gap <= 0 or >= 2 resets.
         return 1
     }
 
