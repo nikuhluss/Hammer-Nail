@@ -8,7 +8,9 @@ import json
 import sys
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
+from unittest import mock
 from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -107,16 +109,16 @@ class SelectExcessTests(unittest.TestCase):
     def test_keeps_oldest_one_per_type_revokes_newer(self):
         parsed = [
             certs.parse_certificate(
-                _cert("old-dev", "IOS_DEVELOPMENT", name="MacBook", expiration="2026-01-01T00:00:00Z")
+                _cert("old-dev", "IOS_DEVELOPMENT", name="MacBook", expiration="2099-01-01T00:00:00Z")
             ),
             certs.parse_certificate(
-                _cert("new-dev-1", "IOS_DEVELOPMENT", name="CI-1", expiration="2026-06-01T00:00:00Z")
+                _cert("new-dev-1", "IOS_DEVELOPMENT", name="CI-1", expiration="2099-06-01T00:00:00Z")
             ),
             certs.parse_certificate(
-                _cert("new-dev-2", "IOS_DEVELOPMENT", name="CI-2", expiration="2026-12-01T00:00:00Z")
+                _cert("new-dev-2", "IOS_DEVELOPMENT", name="CI-2", expiration="2099-12-01T00:00:00Z")
             ),
             certs.parse_certificate(
-                _cert("only-dist", "IOS_DISTRIBUTION", name="Dist", expiration="2026-03-01T00:00:00Z")
+                _cert("only-dist", "IOS_DISTRIBUTION", name="Dist", expiration="2099-03-01T00:00:00Z")
             ),
         ]
         revoke, keep = certs.select_excess_to_revoke(parsed, keep_per_type=1)
@@ -126,16 +128,16 @@ class SelectExcessTests(unittest.TestCase):
     def test_ignores_unrelated_certificate_types(self):
         parsed = [
             certs.parse_certificate(
-                _cert("apns", "APPLE_PUSH_SERVICES", name="Push", expiration="2026-01-01T00:00:00Z")
+                _cert("apns", "APPLE_PUSH_SERVICES", name="Push", expiration="2099-01-01T00:00:00Z")
             ),
             certs.parse_certificate(
-                _cert("pass", "PASS_TYPE_ID", name="Pass", expiration="2026-02-01T00:00:00Z")
+                _cert("pass", "PASS_TYPE_ID", name="Pass", expiration="2099-02-01T00:00:00Z")
             ),
             certs.parse_certificate(
-                _cert("dev-a", "DEVELOPMENT", name="A", expiration="2026-01-01T00:00:00Z")
+                _cert("dev-a", "DEVELOPMENT", name="A", expiration="2099-01-01T00:00:00Z")
             ),
             certs.parse_certificate(
-                _cert("dev-b", "DEVELOPMENT", name="B", expiration="2026-08-01T00:00:00Z")
+                _cert("dev-b", "DEVELOPMENT", name="B", expiration="2099-08-01T00:00:00Z")
             ),
         ]
         revoke, keep = certs.select_excess_to_revoke(parsed, keep_per_type=1)
@@ -149,15 +151,40 @@ class SelectExcessTests(unittest.TestCase):
     def test_single_cert_per_type_revokes_nothing(self):
         parsed = [
             certs.parse_certificate(
-                _cert("d1", "DISTRIBUTION", expiration="2026-05-01T00:00:00Z")
+                _cert("d1", "DISTRIBUTION", expiration="2099-05-01T00:00:00Z")
             ),
             certs.parse_certificate(
-                _cert("i1", "IOS_DEVELOPMENT", expiration="2026-05-01T00:00:00Z")
+                _cert("i1", "IOS_DEVELOPMENT", expiration="2099-05-01T00:00:00Z")
             ),
         ]
         revoke, keep = certs.select_excess_to_revoke(parsed, keep_per_type=1)
         self.assertEqual(revoke, [])
         self.assertEqual({c.id for c in keep}, {"d1", "i1"})
+
+
+    def test_expired_or_undated_cert_does_not_displace_valid_oldest(self):
+        parsed = [
+            certs.parse_certificate(_cert(cert_id, "IOS_DEVELOPMENT", expiration=expiration))
+            for cert_id, expiration in [
+                ("expired", "2020-01-01T00:00:00.000+00:00"),
+                ("undated", ""),
+                ("mac", "2099-01-01T00:00:00.000+00:00"),
+                ("ci", "2099-06-01T00:00:00.000+00:00"),
+            ]
+        ]
+        revoke, keep = certs.select_excess_to_revoke(parsed)
+        self.assertEqual([c.id for c in revoke], ["ci"])
+        self.assertEqual({c.id for c in keep}, {"expired", "undated", "mac"})
+
+    def test_mac_only_types_are_not_managed(self):
+        parsed = [
+            certs.parse_certificate(
+                _cert(f"{cert_type}-{i}", cert_type, expiration=f"2099-0{i}-01T00:00:00Z")
+            )
+            for cert_type in ("MAC_APP_DEVELOPMENT", "MAC_APP_DISTRIBUTION")
+            for i in (1, 2)
+        ]
+        self.assertEqual(certs.select_excess_to_revoke(parsed), ([], []))
 
 
 class FakeClientTests(unittest.TestCase):
@@ -188,7 +215,7 @@ class FakeClientTests(unittest.TestCase):
         self.pages = [
             {
                 "data": [
-                    _cert("c1", "IOS_DEVELOPMENT", expiration="2026-01-01T00:00:00Z"),
+                    _cert("c1", "IOS_DEVELOPMENT", expiration="2099-01-01T00:00:00Z"),
                 ],
                 "links": {
                     "next": "https://api.appstoreconnect.apple.com/v1/certificates?cursor=abc&limit=200"
@@ -196,8 +223,8 @@ class FakeClientTests(unittest.TestCase):
             },
             {
                 "data": [
-                    _cert("c2", "IOS_DISTRIBUTION", expiration="2026-02-01T00:00:00Z"),
-                    _cert("push", "APPLE_PUSH_SERVICES", expiration="2026-03-01T00:00:00Z"),
+                    _cert("c2", "IOS_DISTRIBUTION", expiration="2099-02-01T00:00:00Z"),
+                    _cert("push", "APPLE_PUSH_SERVICES", expiration="2099-03-01T00:00:00Z"),
                 ],
                 "links": {},
             },
@@ -217,19 +244,19 @@ class FakeClientTests(unittest.TestCase):
                         "keep-mac",
                         "IOS_DEVELOPMENT",
                         name="MacBook Pro",
-                        expiration="2026-01-15T00:00:00Z",
+                        expiration="2099-01-15T00:00:00Z",
                     ),
                     _cert(
                         "ci-new",
                         "IOS_DEVELOPMENT",
                         name="CI Runner",
-                        expiration="2026-11-01T00:00:00Z",
+                        expiration="2099-11-01T00:00:00Z",
                     ),
                     _cert(
                         "apns",
                         "APPLE_PUSH_SERVICES",
                         name="Push",
-                        expiration="2026-04-01T00:00:00Z",
+                        expiration="2099-04-01T00:00:00Z",
                     ),
                 ],
                 "links": {},
@@ -254,13 +281,13 @@ class FakeClientTests(unittest.TestCase):
         self.pages = [
             {
                 "data": [
-                    _cert("keep-mac", "IOS_DEVELOPMENT", expiration="2026-01-15T00:00:00Z"),
-                    _cert("apns", "APPLE_PUSH_SERVICES", expiration="2026-04-01T00:00:00Z"),
-                    _cert("dist-old", "IOS_DISTRIBUTION", expiration="2026-02-01T00:00:00Z"),
-                    _cert("ephemeral-dev", "IOS_DEVELOPMENT", expiration="2027-01-01T00:00:00Z"),
-                    _cert("ephemeral-dist", "IOS_DISTRIBUTION", expiration="2027-01-01T00:00:00Z"),
+                    _cert("keep-mac", "IOS_DEVELOPMENT", expiration="2099-01-15T00:00:00Z"),
+                    _cert("apns", "APPLE_PUSH_SERVICES", expiration="2099-04-01T00:00:00Z"),
+                    _cert("dist-old", "IOS_DISTRIBUTION", expiration="2099-02-01T00:00:00Z"),
+                    _cert("ephemeral-dev", "IOS_DEVELOPMENT", expiration="2100-01-01T00:00:00Z"),
+                    _cert("ephemeral-dist", "IOS_DISTRIBUTION", expiration="2100-01-01T00:00:00Z"),
                     # New but unrelated type must never be revoked.
-                    _cert("new-push", "APPLE_PUSH_SERVICES", expiration="2027-01-01T00:00:00Z"),
+                    _cert("new-push", "APPLE_PUSH_SERVICES", expiration="2100-01-01T00:00:00Z"),
                 ],
                 "links": {},
             }
@@ -289,7 +316,7 @@ class FakeClientTests(unittest.TestCase):
         self.pages = [
             {
                 "data": [
-                    _cert("ephemeral", "DEVELOPMENT", expiration="2027-01-01T00:00:00Z"),
+                    _cert("ephemeral", "DEVELOPMENT", expiration="2100-01-01T00:00:00Z"),
                 ],
                 "links": {},
             }
@@ -312,6 +339,38 @@ class FakeClientTests(unittest.TestCase):
             snapshot = Path(tmp) / "snap.json"
             certs.write_snapshot(snapshot, [])
             self.assertEqual(certs.run_cleanup(broken, snapshot), 0)
+
+    def test_cleanup_continues_after_network_error_on_one_revoke(self):
+        deleted = []
+
+        def request_fn(method, url, headers):
+            if method == "GET":
+                return 200, {
+                    "data": [
+                        _cert("a", "DEVELOPMENT", expiration="2099-01-01T00:00:00Z"),
+                        _cert("b", "DISTRIBUTION", expiration="2099-01-01T00:00:00Z"),
+                    ]
+                }
+            deleted.append(url.rsplit("/", 1)[-1])
+            if deleted[-1] == "a":
+                raise urllib.error.URLError("timed out")
+            return 204, None
+
+        with tempfile.TemporaryDirectory() as tmp:
+            snapshot = Path(tmp) / "snap.json"
+            certs.write_snapshot(snapshot, [])
+            client = certs.ASCClient(token="t", request_fn=request_fn)
+            self.assertEqual(certs.run_cleanup(client, snapshot), 0)
+        self.assertEqual(deleted, ["a", "b"])
+
+    def test_cleanup_exits_zero_when_auth_setup_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            snapshot = Path(tmp) / "snap.json"
+            certs.write_snapshot(snapshot, [])
+            args = ["cleanup", "--snapshot", str(snapshot)]
+            for error in (SystemExit("missing key"), RuntimeError("openssl failed")):
+                with mock.patch.object(certs, "build_client_from_env", side_effect=error):
+                    self.assertEqual(certs.main(args), 0)
 
     def test_revoke_already_gone_is_ok(self):
         self.delete_results["gone"] = (404, None)

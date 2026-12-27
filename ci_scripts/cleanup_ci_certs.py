@@ -43,20 +43,8 @@ API_BASE = "https://api.appstoreconnect.apple.com"
 JWT_LIFETIME_SECONDS = 15 * 60
 
 # Types that Xcode CI commonly mints (and that hit Apple's per-type caps).
-# Never touch Push / APNs / PassKit / etc.
+# Never touch Mac-only, Push / APNs, PassKit, etc.
 CI_MANAGED_CERTIFICATE_TYPES = frozenset(
-    {
-        "DEVELOPMENT",
-        "IOS_DEVELOPMENT",
-        "DISTRIBUTION",
-        "IOS_DISTRIBUTION",
-        "MAC_APP_DEVELOPMENT",
-        "MAC_APP_DISTRIBUTION",
-    }
-)
-
-# Primary iOS types that fill up first on archive / exportArchive.
-PRIMARY_CI_TYPES = frozenset(
     {
         "DEVELOPMENT",
         "IOS_DEVELOPMENT",
@@ -87,6 +75,14 @@ class CertificateInfo:
     def sort_key(self) -> str:
         """Oldest cert first: Apple certs last ~1 year, so earliest expiry == oldest."""
         return self.expiration_date or ""
+
+
+def parse_expiration(value: str) -> Optional[datetime]:
+    """Apple returns UTC timestamps; fractional seconds and offset are dropped."""
+    try:
+        return datetime.strptime(value[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
 
 
 def b64url_encode(data: bytes) -> str:
@@ -338,24 +334,34 @@ def select_excess_to_revoke(
     certs: list[CertificateInfo],
     *,
     keep_per_type: int = 1,
+    now: Optional[datetime] = None,
 ) -> tuple[list[CertificateInfo], list[CertificateInfo]]:
     """Keep the oldest `keep_per_type` certs per CI-managed type; revoke newer excess.
 
     Returns (to_revoke, to_keep_among_managed).
-    Unrelated certificate types are ignored entirely.
+    Unrelated certificate types are ignored entirely. Expired or undated certs are
+    never revoked and never fill the "oldest" slot, which would otherwise cause the
+    valid local certificate to be revoked as excess.
     """
+    current = now or datetime.now(timezone.utc)
     to_revoke: list[CertificateInfo] = []
     to_keep: list[CertificateInfo] = []
     grouped = group_by_type(certs)
     for cert_type, group in sorted(grouped.items()):
-        keep = group[:keep_per_type]
-        excess = group[keep_per_type:]
+        active: list[CertificateInfo] = []
+        for cert in group:
+            expires = parse_expiration(cert.expiration_date)
+            if expires is not None and expires > current:
+                active.append(cert)
+            else:
+                to_keep.append(cert)
+        keep = active[:keep_per_type]
+        excess = active[keep_per_type:]
         to_keep.extend(keep)
         to_revoke.extend(excess)
         if excess:
-            focus = " (primary iOS CI type)" if cert_type in PRIMARY_CI_TYPES else ""
             print(
-                f"  type {cert_type}{focus}: {len(group)} active → "
+                f"  type {cert_type}: {len(active)} active → "
                 f"keep {len(keep)} oldest, revoke {len(excess)} newer"
             )
     return to_revoke, to_keep
@@ -445,8 +451,12 @@ def run_preflight(client: ASCClient, snapshot_path: Path) -> int:
     return 0
 
 
-def run_cleanup(client: ASCClient, snapshot_path: Path) -> int:
-    """Revoke certs minted this run. Never raises exit failure for API errors."""
+def run_cleanup(client: Optional[ASCClient], snapshot_path: Path) -> int:
+    """Revoke certs minted this run. Always returns 0.
+
+    A failure here, after a successful upload, would make auto-rerun-release.yml
+    retry the release with an already-used build number.
+    """
     print("Certificate cleanup (revoke ephemeral certs minted this CI run)")
     try:
         if not snapshot_path.is_file():
@@ -458,6 +468,7 @@ def run_cleanup(client: ASCClient, snapshot_path: Path) -> int:
         preexisting = read_snapshot(snapshot_path)
         print(f"Snapshot contains {len(preexisting)} pre-existing certificate id(s)")
 
+        client = client or build_client_from_env()
         certs = list_certificates(client)
         print(f"Fetched {len(certs)} certificate(s) after archive")
 
@@ -476,7 +487,7 @@ def run_cleanup(client: ASCClient, snapshot_path: Path) -> int:
             try:
                 result = revoke_certificate(client, cert.id)
                 print(f"    → {result}")
-            except ASCError as exc:
+            except Exception as exc:  # noqa: BLE001 - still try the remaining certs
                 print(
                     f"WARNING: failed to revoke {cert.id}: {exc}",
                     file=sys.stderr,
@@ -486,7 +497,7 @@ def run_cleanup(client: ASCClient, snapshot_path: Path) -> int:
     except ASCError as exc:
         print(f"WARNING: certificate cleanup hit API error (ignored): {exc}", file=sys.stderr)
         return 0
-    except Exception as exc:  # noqa: BLE001 - never fail the release job
+    except (Exception, SystemExit) as exc:  # noqa: BLE001 - never fail the release job
         print(
             f"WARNING: certificate cleanup failed unexpectedly (ignored): "
             f"{type(exc).__name__}: {exc}",
@@ -531,11 +542,10 @@ def main(
     client: Optional[ASCClient] = None,
 ) -> int:
     args = parse_args(argv)
-    active = client or build_client_from_env()
     if args.command == "preflight":
-        return run_preflight(active, args.snapshot)
+        return run_preflight(client or build_client_from_env(), args.snapshot)
     if args.command == "cleanup":
-        return run_cleanup(active, args.snapshot)
+        return run_cleanup(client, args.snapshot)
     raise SystemExit(f"Unknown command: {args.command}")
 
 
