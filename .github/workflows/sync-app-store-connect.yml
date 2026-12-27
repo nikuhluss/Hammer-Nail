@@ -1,10 +1,27 @@
 name: Sync App Store Connect
 
 on:
+  # Pushes have no inputs, so every flag below is off: this is a live sync.
+  push:
+    branches:
+      - main
+    paths:
+      - 'ci_scripts/asc_iap_images/**'
+      - 'ci_scripts/sync_app_store_connect.py'
   workflow_dispatch:
     inputs:
       dry_run:
         description: "Preview creates/updates without writing to App Store Connect"
+        required: false
+        type: boolean
+        default: false
+      force_images:
+        description: "Re-upload IAP promotional images even when a matching image already exists"
+        required: false
+        type: boolean
+        default: false
+      skip_images:
+        description: "Skip IAP promotional image upload/verify (IAPs + Game Center only)"
         required: false
         type: boolean
         default: false
@@ -32,6 +49,35 @@ jobs:
           python3 -m pip install --upgrade pip
           python3 -m pip install "PyJWT==2.10.1" "cryptography==44.0.2" "requests==2.32.3"
 
+      - name: Verify ASC IAP promotional images
+        if: ${{ inputs.skip_images != true }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import struct
+          import sys
+          from pathlib import Path
+
+          REQUIRED = ["pro1","bb1","bb2","bb3","bb4","ht1","ho1","hp1","hy1","hdb1","hw1","hbs1","hsg1"]
+          root = Path("ci_scripts/asc_iap_images")
+          missing = [pid for pid in REQUIRED if not (root / f"{pid}.png").is_file()]
+          if missing:
+              sys.exit(f"Missing ASC images: {', '.join(missing)}")
+
+          for pid in REQUIRED:
+              path = root / f"{pid}.png"
+              data = path.read_bytes()
+              if data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
+                  sys.exit(f"{path} is not a valid PNG")
+              w, h, bit_depth, color_type = struct.unpack(">IIBB", data[16:26])
+              if (w, h) != (1024, 1024):
+                  sys.exit(f"{path} must be 1024x1024 (got {w}x{h})")
+              if bit_depth != 8 or color_type != 2:
+                  sys.exit(f"{path} must be 8-bit RGB without alpha (bit={bit_depth}, color_type={color_type})")
+              print(f"OK {pid}: 1024x1024 RGB")
+          print(f"Verified {len(REQUIRED)} ASC IAP images.")
+          PY
+
       - name: Check App Store Connect secrets
         id: secrets
         run: |
@@ -57,7 +103,7 @@ jobs:
 
           echo "All required App Store Connect secrets are present."
 
-      - name: Sync IAPs and Game Center leaderboard
+      - name: Sync IAPs, promotional images, and Game Center leaderboard
         env:
           APP_STORE_CONNECT_API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
           APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
@@ -67,8 +113,16 @@ jobs:
           EXTRA_ARGS=()
           if [[ "${{ inputs.dry_run }}" == "true" ]]; then
             EXTRA_ARGS+=(--dry-run)
-            echo "Running in dry-run mode (no POST/PATCH writes)."
+            echo "Running in dry-run mode (no POST/PATCH/PUT/DELETE writes)."
           else
             echo "Running live sync against App Store Connect."
+          fi
+          if [[ "${{ inputs.force_images }}" == "true" ]]; then
+            EXTRA_ARGS+=(--force-images)
+            echo "Forcing IAP promotional image re-upload."
+          fi
+          if [[ "${{ inputs.skip_images }}" == "true" ]]; then
+            EXTRA_ARGS+=(--skip-images)
+            echo "Skipping IAP promotional images."
           fi
           python3 ci_scripts/sync_app_store_connect.py "${EXTRA_ARGS[@]}"

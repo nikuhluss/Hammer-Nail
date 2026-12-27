@@ -76,6 +76,21 @@ for entry in "${PROMO_IDS[@]}"; do
 done
 ok "StoreKit promotional artwork present for all ${#PROMO_IDS[@]} products"
 
+# App Store Connect IAP promotional images (payment sheet) — 1024×1024 RGB, no alpha.
+ASC_DIR="ci_scripts/asc_iap_images"
+[[ -d "$ASC_DIR" ]] || fail "Missing $ASC_DIR (run: swift ci_scripts/generate_shop_artwork.swift --asc-only)"
+for id in "${REQUIRED_IDS[@]}"; do
+  ASC_PNG="$ASC_DIR/${id}.png"
+  [[ -f "$ASC_PNG" ]] || fail "Missing ASC IAP image $ASC_PNG"
+  WIDTH="$(sips -g pixelWidth "$ASC_PNG" 2>/dev/null | awk '/pixelWidth/ {print $2}')"
+  HEIGHT="$(sips -g pixelHeight "$ASC_PNG" 2>/dev/null | awk '/pixelHeight/ {print $2}')"
+  HAS_ALPHA="$(sips -g hasAlpha "$ASC_PNG" 2>/dev/null | awk '/hasAlpha/ {print $2}')"
+  [[ "$WIDTH" == "1024" && "$HEIGHT" == "1024" ]] || fail "ASC image $id must be 1024x1024 (got ${WIDTH}x${HEIGHT})"
+  [[ "$HAS_ALPHA" == "no" ]] || fail "ASC image $id must have no alpha channel (hasAlpha=$HAS_ALPHA)"
+  file "$ASC_PNG" | grep -q '8-bit/color RGB' || fail "ASC image $id must be 8-bit RGB (no alpha): $(file "$ASC_PNG")"
+done
+ok "App Store Connect IAP images present for all ${#REQUIRED_IDS[@]} products (1024×1024 RGB)"
+
 # Crate / Pro descriptions must include exact numeric grants (not rough-size wording).
 grep -q 'Adds +500 Builder Bucks' "$STOREKIT" || fail "bb1 StoreKit description missing +500"
 grep -q 'Adds +1,500 Builder Bucks' "$STOREKIT" || fail "bb2 StoreKit description missing +1,500"

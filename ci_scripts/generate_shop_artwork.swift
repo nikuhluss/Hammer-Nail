@@ -1,14 +1,21 @@
 #!/usr/bin/env swift
-// Generates high-resolution StoreKit promotional PNGs for Shop products.
-// Run: swift ci_scripts/generate_shop_artwork.swift
+// Generates Shop product artwork in two flavors:
+//   1) 512×512 StoreKit promotional PNGs (rounded cream tile, may have transparency)
+//      → Shop.storekit/Assets/<assetID>.png  (local Xcode / StoreKit Testing only)
+//   2) 1024×1024 App Store Connect IAP images (full-bleed RGB, no alpha, 72 dpi)
+//      → ci_scripts/asc_iap_images/<productID>.png
+//
+// Run from repo root:
+//   swift ci_scripts/generate_shop_artwork.swift
+//   swift ci_scripts/generate_shop_artwork.swift --asc-only
+//   swift ci_scripts/generate_shop_artwork.swift --storekit-only
+//
 // Mirrors ShopProductArtwork drawing (flat cartoon workshop style).
 
 import AppKit
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
-
-let pixelSize = 512
 
 struct Color {
     let r: CGFloat
@@ -56,6 +63,18 @@ let assetMap: [(productID: String, assetID: String)] = [
     ("bb3", "BBCRATE003"),
     ("bb4", "BBCRATE004")
 ]
+
+enum OutputMode {
+    case both
+    case storekitOnly
+    case ascOnly
+}
+
+func parseMode(_ args: [String]) -> OutputMode {
+    if args.contains("--asc-only") { return .ascOnly }
+    if args.contains("--storekit-only") { return .storekitOnly }
+    return .both
+}
 
 func fillRounded(_ ctx: CGContext, _ rect: CGRect, radius: CGFloat, color: CGColor) {
     let path = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
@@ -173,7 +192,22 @@ func drawCrate(_ ctx: CGContext, in rect: CGRect, tier: Int) {
     }
 }
 
-func render(productID: String) -> CGImage {
+func drawProductArt(_ ctx: CGContext, productID: String, art: CGRect) {
+    switch productID {
+    case "pro1":
+        drawHammer(ctx, in: art, head: proGold, handle: proGoldDark, accent: proGoldLight, sparkle: true)
+    case "bb1": drawCrate(ctx, in: art, tier: 0)
+    case "bb2": drawCrate(ctx, in: art, tier: 1)
+    case "bb3": drawCrate(ctx, in: art, tier: 2)
+    case "bb4": drawCrate(ctx, in: art, tier: 3)
+    default:
+        let head = shopColors[productID] ?? slateHead
+        drawHammer(ctx, in: art, head: head, handle: woodDark, accent: nil, sparkle: false)
+    }
+}
+
+/// StoreKit Testing tile: rounded cream inset on a transparent canvas (Apple rejects this for ASC).
+func renderStoreKit(productID: String, pixelSize: Int = 512) -> CGImage {
     let colorSpace = CGColorSpaceCreateDeviceRGB()
     let ctx = CGContext(
         data: nil,
@@ -194,35 +228,126 @@ func render(productID: String) -> CGImage {
     strokeRounded(ctx, inset, radius: inset.width * 0.22, color: wood.alpha(0.35), width: max(1.5, inset.width * 0.025))
 
     let art = inset.insetBy(dx: inset.width * 0.10, dy: inset.height * 0.10)
-    switch productID {
-    case "pro1":
-        drawHammer(ctx, in: art, head: proGold, handle: proGoldDark, accent: proGoldLight, sparkle: true)
-    case "bb1": drawCrate(ctx, in: art, tier: 0)
-    case "bb2": drawCrate(ctx, in: art, tier: 1)
-    case "bb3": drawCrate(ctx, in: art, tier: 2)
-    case "bb4": drawCrate(ctx, in: art, tier: 3)
-    default:
-        let head = shopColors[productID] ?? slateHead
-        drawHammer(ctx, in: art, head: head, handle: woodDark, accent: nil, sparkle: false)
-    }
+    drawProductArt(ctx, productID: productID, art: art)
     return ctx.makeImage()!
 }
 
-func writePNG(_ image: CGImage, to url: URL) {
+/// App Store Connect promo image: full-bleed opaque square (flattened to RGB, no alpha).
+func renderASC(productID: String, pixelSize: Int = 1024) -> CGImage {
+    let colorSpace = CGColorSpaceCreateDeviceRGB()
+    let ctx = CGContext(
+        data: nil,
+        width: pixelSize,
+        height: pixelSize,
+        bitsPerComponent: 8,
+        bytesPerRow: 0,
+        space: colorSpace,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    )!
+    ctx.translateBy(x: 0, y: CGFloat(pixelSize))
+    ctx.scaleBy(x: 1, y: -1)
+
+    let rect = CGRect(x: 0, y: 0, width: pixelSize, height: pixelSize)
+    // Full-bleed square backdrop — Apple applies its own squircle mask.
+    ctx.setFillColor(backdrop.cg)
+    ctx.fill(rect)
+
+    // Soft wood-edge ring inset from the absolute edge (still fully opaque).
+    let ring = rect.insetBy(dx: rect.width * 0.035, dy: rect.height * 0.035)
+    ctx.setStrokeColor(wood.alpha(0.35))
+    ctx.setLineWidth(max(2, ring.width * 0.025))
+    ctx.stroke(ring)
+
+    let art = rect.insetBy(dx: rect.width * 0.14, dy: rect.height * 0.14)
+    drawProductArt(ctx, productID: productID, art: art)
+    // Backdrop is fully opaque; writeASCPNG strips the alpha channel to 24-bit RGB.
+    return ctx.makeImage()!
+}
+
+func writeStoreKitPNG(_ image: CGImage, to url: URL) {
     let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)!
     CGImageDestinationAddImage(dest, image, nil)
     precondition(CGImageDestinationFinalize(dest), "Failed writing \(url.lastPathComponent)")
 }
 
-let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-let assetsDir = root.appendingPathComponent("Shop.storekit/Assets")
-try FileManager.default.createDirectory(at: assetsDir, withIntermediateDirectories: true)
+/// Flatten an opaque RGBA CGImage to a 24-bit RGB CGImage (no alpha), then write PNG @ 72 dpi.
+func writeASCPNG(_ image: CGImage, to url: URL, dpi: Double = 72) {
+    let width = image.width
+    let height = image.height
+    let colorSpace = CGColorSpaceCreateDeviceRGB()
 
-for entry in assetMap {
-    let image = render(productID: entry.productID)
-    let url = assetsDir.appendingPathComponent("\(entry.assetID).png")
-    writePNG(image, to: url)
-    print("Wrote \(url.path)")
+    // Read source as RGBA8888.
+    var rgba = [UInt8](repeating: 0, count: width * height * 4)
+    let srcCtx = CGContext(
+        data: &rgba,
+        width: width,
+        height: height,
+        bitsPerComponent: 8,
+        bytesPerRow: width * 4,
+        space: colorSpace,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    )!
+    srcCtx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+    // Pack RGB (drop alpha — backdrop is already opaque).
+    var rgb = [UInt8](repeating: 0, count: width * height * 3)
+    for i in 0..<(width * height) {
+        rgb[i * 3 + 0] = rgba[i * 4 + 0]
+        rgb[i * 3 + 1] = rgba[i * 4 + 1]
+        rgb[i * 3 + 2] = rgba[i * 4 + 2]
+    }
+
+    let rgbImage = rgb.withUnsafeBytes { rawBuffer -> CGImage in
+        let cfData = Data(rawBuffer) as CFData
+        let provider = CGDataProvider(data: cfData)!
+        return CGImage(
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bitsPerPixel: 24,
+            bytesPerRow: width * 3,
+            space: colorSpace,
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
+            provider: provider,
+            decode: nil,
+            shouldInterpolate: false,
+            intent: .defaultIntent
+        )!
+    }
+
+    let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)!
+    let meta: [CFString: Any] = [
+        kCGImagePropertyDPIWidth: dpi,
+        kCGImagePropertyDPIHeight: dpi
+    ]
+    CGImageDestinationAddImage(dest, rgbImage, meta as CFDictionary)
+    precondition(CGImageDestinationFinalize(dest), "Failed writing \(url.lastPathComponent)")
 }
 
-print("Done — \(assetMap.count) StoreKit promotional images.")
+let mode = parseMode(CommandLine.arguments)
+let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+let assetsDir = root.appendingPathComponent("Shop.storekit/Assets")
+let ascDir = root.appendingPathComponent("ci_scripts/asc_iap_images")
+
+if mode == .both || mode == .storekitOnly {
+    try FileManager.default.createDirectory(at: assetsDir, withIntermediateDirectories: true)
+    for entry in assetMap {
+        let image = renderStoreKit(productID: entry.productID)
+        let url = assetsDir.appendingPathComponent("\(entry.assetID).png")
+        writeStoreKitPNG(image, to: url)
+        print("Wrote StoreKit \(url.path)")
+    }
+    print("Done — \(assetMap.count) StoreKit promotional images (512×512).")
+}
+
+if mode == .both || mode == .ascOnly {
+    try FileManager.default.createDirectory(at: ascDir, withIntermediateDirectories: true)
+    for entry in assetMap {
+        let image = renderASC(productID: entry.productID)
+        precondition(image.width == 1024 && image.height == 1024, "ASC image must be 1024×1024")
+        let url = ascDir.appendingPathComponent("\(entry.productID).png")
+        writeASCPNG(image, to: url, dpi: 72)
+        print("Wrote ASC \(url.path)")
+    }
+    print("Done — \(assetMap.count) App Store Connect IAP images (1024×1024 RGB, 72 dpi).")
+}
