@@ -288,6 +288,44 @@ struct Phase2ProgressionTests {
         #expect(model.blueprintMultiplier == GameCatalog.blueprintMultiplier(blueprints: model.state.blueprints))
     }
 
+    @Test func renovationKeepsOnlyUnspentPurchasedBuilderBucks() throws {
+        var state = GameState.fresh()
+        state.currentJobIndex = GameCatalog.jobs.count
+        state.builderBucks = 100
+        let model = GameModel(state: state)
+        #expect(model.creditBuilderBucks(500, transactionID: "crate"))
+        #expect(!model.creditBuilderBucks(500, transactionID: "crate"))
+        #expect(model.state.purchasedBuilderBucks == 500)
+
+        // 50 comes from the 100 earned, so the purchased 500 is untouched.
+        #expect(model.buyHelper(id: "apprentice").success)
+        #expect(model.state.builderBucks == 550)
+        #expect(model.state.purchasedBuilderBucks == 500)
+
+        // 200 uses up the last 50 earned, then 150 purchased.
+        #expect(model.buyHelper(id: "nailgun").success)
+        #expect(model.state.purchasedBuilderBucks == 350)
+
+        let preview = try #require(model.renovationPreview)
+        let detail = YardRowCopy.renovationPreviewDetail(preview, purchasedBuilderBucks: 350)
+        #expect(detail.contains("earned Builder Bucks"))
+        #expect(detail.contains("350 unspent purchased Builder Bucks"))
+        #expect(!YardRowCopy.renovationPreviewDetail(preview, purchasedBuilderBucks: 0).contains("purchased"))
+
+        #expect(model.performBlueprintRenovation().success)
+        #expect(model.state.builderBucks == 350)
+        #expect(model.state.purchasedBuilderBucks == 350)
+    }
+
+    @Test func purchasedBuilderBucksNeverExceedBalance() {
+        var state = GameState.fresh()
+        state.builderBucks = 40
+        state.purchasedBuilderBucks = 90
+        #expect(GameState.migrated(from: state).purchasedBuilderBucks == 40)
+        state.purchasedBuilderBucks = -5
+        #expect(GameState.migrated(from: state).purchasedBuilderBucks == 0)
+    }
+
     @Test func blueprintsBoostNailsPerHit() {
         var state = GameState.fresh()
         state.handleTier = 0 // 1 nail

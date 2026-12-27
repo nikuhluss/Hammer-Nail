@@ -187,13 +187,17 @@ struct PersistenceTests {
             state.runNailsHammered = 1_000_000
             state.handleTier = 3
             state.hasProHammer = true
+            state.builderBucks = 9_000
             let model = GameModel(state: state)
+            #expect(model.creditBuilderBucks(500, transactionID: "crate"))
             #expect(model.performBlueprintRenovation().success)
             GamePersistence.save(model.state)
 
             let loaded = try #require(GamePersistence.load())
             #expect(loaded.blueprints == model.state.blueprints)
             #expect(loaded.renovationCount == 1)
+            #expect(loaded.builderBucks == 500)
+            #expect(loaded.purchasedBuilderBucks == 500)
             #expect(loaded.handleTier == 3)
             #expect(loaded.hasProHammer)
             #expect(loaded.currentJobIndex == 0)
@@ -231,6 +235,8 @@ struct PersistenceTests {
             #expect(loaded.helperCounts["nailgun"] == 2)
             #expect(loaded.hasProHammer)
             #expect(loaded.creditedTransactionIDs == ["tx-legacy"])
+            let largestCrate = try #require(GameCatalog.crateBuilderBucks.values.max())
+            #expect(loaded.purchasedBuilderBucks == min(12345, largestCrate))
             #expect(loaded.blueprints == 0)
             #expect(loaded.renovationCount == 0)
             for helper in GameCatalog.helpers {

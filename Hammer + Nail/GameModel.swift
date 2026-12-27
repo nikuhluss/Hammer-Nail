@@ -42,6 +42,8 @@ struct GameState: Codable, Equatable {
     /// Nails driven since the last Blueprint Renovation (or since first install).
     var runNailsHammered: Int
     var builderBucks: Int
+    /// Part of `builderBucks` that came from Supply Crates and hasn't been spent. Survives renovation.
+    var purchasedBuilderBucks: Int
     var currentJobIndex: Int
     var currentJobProgress: Int
     /// 0 = Basic Grip; higher values are Journeyman handle tiers.
@@ -62,6 +64,7 @@ struct GameState: Codable, Equatable {
             totalNailsHammered: 0,
             runNailsHammered: 0,
             builderBucks: 0,
+            purchasedBuilderBucks: 0,
             currentJobIndex: 0,
             currentJobProgress: 0,
             handleTier: 0,
@@ -81,6 +84,7 @@ struct GameState: Codable, Equatable {
 
         state.totalNailsHammered = max(0, state.totalNailsHammered)
         state.builderBucks = max(0, state.builderBucks)
+        state.purchasedBuilderBucks = min(max(0, state.purchasedBuilderBucks), state.builderBucks)
         state.currentJobIndex = max(0, state.currentJobIndex)
         state.currentJobProgress = max(0, state.currentJobProgress)
         state.handleTier = max(0, min(state.handleTier, GameCatalog.handles.count - 1))
@@ -116,6 +120,7 @@ struct GameState: Codable, Equatable {
         case totalNailsHammered
         case runNailsHammered
         case builderBucks
+        case purchasedBuilderBucks
         case currentJobIndex
         case currentJobProgress
         case handleTier
@@ -132,6 +137,7 @@ struct GameState: Codable, Equatable {
         totalNailsHammered: Int,
         runNailsHammered: Int = 0,
         builderBucks: Int,
+        purchasedBuilderBucks: Int = 0,
         currentJobIndex: Int,
         currentJobProgress: Int,
         handleTier: Int,
@@ -146,6 +152,7 @@ struct GameState: Codable, Equatable {
         self.totalNailsHammered = totalNailsHammered
         self.runNailsHammered = runNailsHammered
         self.builderBucks = builderBucks
+        self.purchasedBuilderBucks = purchasedBuilderBucks
         self.currentJobIndex = currentJobIndex
         self.currentJobProgress = currentJobProgress
         self.handleTier = handleTier
@@ -173,6 +180,15 @@ struct GameState: Codable, Equatable {
         creditedTransactionIDs = try container.decodeIfPresent([String].self, forKey: .creditedTransactionIDs) ?? []
         blueprints = try container.decodeIfPresent(Int.self, forKey: .blueprints) ?? 0
         renovationCount = try container.decodeIfPresent(Int.self, forKey: .renovationCount) ?? 0
+        purchasedBuilderBucks = try container.decodeIfPresent(Int.self, forKey: .purchasedBuilderBucks)
+            ?? Self.estimatedPurchasedBuilderBucks(balance: builderBucks, crateCount: creditedTransactionIDs.count)
+    }
+
+    /// Older saves record that crates were bought but not which size. Assume the largest, so a
+    /// paying player never loses purchased Builder Bucks.
+    private static func estimatedPurchasedBuilderBucks(balance: Int, crateCount: Int) -> Int {
+        let largestCrate = GameCatalog.crateBuilderBucks.values.max() ?? 0
+        return min(max(0, balance), crateCount * largestCrate)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -181,6 +197,7 @@ struct GameState: Codable, Equatable {
         try container.encode(totalNailsHammered, forKey: .totalNailsHammered)
         try container.encode(runNailsHammered, forKey: .runNailsHammered)
         try container.encode(builderBucks, forKey: .builderBucks)
+        try container.encode(purchasedBuilderBucks, forKey: .purchasedBuilderBucks)
         try container.encode(currentJobIndex, forKey: .currentJobIndex)
         try container.encode(currentJobProgress, forKey: .currentJobProgress)
         try container.encode(handleTier, forKey: .handleTier)
@@ -357,7 +374,7 @@ final class GameModel {
         guard state.builderBucks >= next.cost else {
             return PurchaseResult(success: false, message: "Need \(next.cost) Builder Bucks for \(next.name).")
         }
-        state.builderBucks -= next.cost
+        spendBuilderBucks(next.cost)
         state.handleTier += 1
         notify()
         return PurchaseResult(success: true, message: "Equipped \(next.name)! \(next.nailsPerHit) nails per hit.")
@@ -383,12 +400,18 @@ final class GameModel {
             return PurchaseResult(success: false, message: "Need \(quote.totalCost) Builder Bucks for \(label).")
         }
 
-        state.builderBucks -= quote.totalCost
+        spendBuilderBucks(quote.totalCost)
         state.helperCounts[id] = owned + quote.quantity
         let newOwned = owned + quote.quantity
         notify()
         let qtyLabel = quote.quantity == 1 ? helper.name : "\(quote.quantity)× \(helper.name)"
         return PurchaseResult(success: true, message: "Hired \(qtyLabel). Crew size: \(newOwned).")
+    }
+
+    /// Spends earned Builder Bucks before purchased ones.
+    private func spendBuilderBucks(_ amount: Int) {
+        state.builderBucks -= amount
+        state.purchasedBuilderBucks = min(state.purchasedBuilderBucks, state.builderBucks)
     }
 
     func helperCost(id: String) -> Int {
@@ -424,12 +447,14 @@ final class GameModel {
         let keptRenovations = state.renovationCount + 1
         let keptLifetimeNails = state.totalNailsHammered
         let keptSaveDate = state.lastSaveDate
+        let keptPurchasedBucks = state.purchasedBuilderBucks
 
         state = GameState(
             schemaVersion: GameState.currentSchemaVersion,
             totalNailsHammered: keptLifetimeNails,
             runNailsHammered: 0,
-            builderBucks: 0,
+            builderBucks: keptPurchasedBucks,
+            purchasedBuilderBucks: keptPurchasedBucks,
             currentJobIndex: 0,
             currentJobProgress: 0,
             handleTier: keptHandleTier,
@@ -473,6 +498,7 @@ final class GameModel {
             }
         }
         state.builderBucks += amount
+        state.purchasedBuilderBucks += amount
         notify()
         return true
     }

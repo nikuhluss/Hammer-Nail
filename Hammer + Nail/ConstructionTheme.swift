@@ -230,9 +230,12 @@ enum YardRowCopy {
         "\(ConstructionTheme.formatBucks(cost)) BB"
     }
 
-    static func renovationPreviewDetail(_ preview: BlueprintRenovationPreview) -> String {
+    static func renovationPreviewDetail(_ preview: BlueprintRenovationPreview, purchasedBuilderBucks: Int) -> String {
         let pct = Int((GameCatalog.blueprintBonusPerBlueprint * 100).rounded())
-        return "Earn \(preview.blueprintsToEarn) Blueprints (\(preview.currentBlueprints) → \(preview.resultingBlueprints)). Production \(formatMultiplier(preview.currentMultiplier)) → \(formatMultiplier(preview.resultingMultiplier)) (+\(pct)% each). Resets jobs, Work Orders, helpers, and Builder Bucks. Keeps handles, Pro Hammer, colors, and IAPs."
+        let keeps = purchasedBuilderBucks > 0
+            ? "handles, Pro Hammer, colors, and \(purchasedBuilderBucks) unspent purchased Builder Bucks"
+            : "handles, Pro Hammer, and colors"
+        return "Earn \(preview.blueprintsToEarn) Blueprints (\(preview.currentBlueprints) → \(preview.resultingBlueprints)). Production \(formatMultiplier(preview.currentMultiplier)) → \(formatMultiplier(preview.resultingMultiplier)) (+\(pct)% each). Resets jobs, Work Orders, helpers, and earned Builder Bucks. Keeps \(keeps)."
     }
 
     private static func formatMultiplier(_ value: Double) -> String {

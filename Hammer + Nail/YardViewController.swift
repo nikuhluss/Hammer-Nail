@@ -517,7 +517,10 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
         }
         cell.configure(
             title: "Blueprint Renovation",
-            detail: YardRowCopy.renovationPreviewDetail(preview),
+            detail: YardRowCopy.renovationPreviewDetail(
+                preview,
+                purchasedBuilderBucks: gameModel.state.purchasedBuilderBucks
+            ),
             titleColor: ConstructionTheme.blueprint,
             accessory: .buy(
                 title: "Renovate",
@@ -549,7 +552,10 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
         guard let preview = gameModel.renovationPreview else { return }
         let alert = UIAlertController(
             title: "Blueprint Renovation?",
-            message: YardRowCopy.renovationPreviewDetail(preview),
+            message: YardRowCopy.renovationPreviewDetail(
+                preview,
+                purchasedBuilderBucks: gameModel.state.purchasedBuilderBucks
+            ),
             preferredStyle: .alert
         )
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
