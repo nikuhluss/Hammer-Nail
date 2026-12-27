@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import json
 import os
 import sys
@@ -36,6 +37,10 @@ LOCALE = "en-US"
 NAME_MAX = 30
 DESCRIPTION_MAX = 55
 JWT_LIFETIME_SECONDS = 15 * 60
+IMAGE_POLL_ATTEMPTS = 8
+IMAGE_POLL_DELAY_SECONDS = 1.0
+# Delivery states that mean a usable promotional image is already on the IAP.
+IMAGE_READY_STATES = frozenset({"COMPLETE", "UPLOADED", "APPROVED"})
 
 TYPE_MAP = {
     "Consumable": "CONSUMABLE",
@@ -44,6 +49,7 @@ TYPE_MAP = {
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_STOREKIT = ROOT / "Shop.storekit" / "Configuration.storekit"
+DEFAULT_ASC_IMAGES = ROOT / "ci_scripts" / "asc_iap_images"
 
 
 @dataclass(frozen=True)
@@ -217,12 +223,15 @@ class ASCClient:
         *,
         params: Optional[dict[str, Any]] = None,
         json_body: Any = None,
+        data: Optional[bytes] = None,
+        headers: Optional[dict[str, str]] = None,
         allow_statuses: Optional[set[int]] = None,
     ) -> tuple[int, Any]:
         method_u = method.upper()
         if self.dry_run and method_u in {"POST", "PATCH", "PUT", "DELETE"}:
             self._writes_blocked += 1
-            print(f"  [dry-run] skip {method_u} {path}")
+            size_note = f" ({len(data)} bytes)" if data is not None else ""
+            print(f"  [dry-run] skip {method_u} {path}{size_note}")
             return 0, {"dry_run": True, "method": method_u, "path": path, "body": json_body}
 
         url = path if path.startswith("http") else f"{API_BASE}{path}"
@@ -230,20 +239,24 @@ class ASCClient:
             # Preserve filter[...] keys exactly.
             url = f"{url}?{urlencode(params, doseq=True)}"
 
+        req_headers = dict(headers) if headers is not None else self._headers()
+
         if self._request_fn is not None:
             response = self._request_fn(
                 method_u,
                 url,
-                headers=self._headers(),
+                headers=req_headers,
                 json=json_body,
+                data=data,
             )
         else:
             response = self.session.request(
                 method_u,
                 url,
-                headers=self._headers(),
+                headers=req_headers,
                 json=json_body,
-                timeout=60,
+                data=data,
+                timeout=120,
             )
 
         status = response.status_code
@@ -266,6 +279,22 @@ class ASCClient:
 
     def post_json(self, path: str, json_body: Any) -> tuple[int, Any]:
         return self.request("POST", path, json_body=json_body)
+
+    def patch_json(self, path: str, json_body: Any) -> tuple[int, Any]:
+        return self.request("PATCH", path, json_body=json_body)
+
+    def delete(self, path: str, *, allow_statuses: Optional[set[int]] = None) -> tuple[int, Any]:
+        return self.request("DELETE", path, allow_statuses=allow_statuses)
+
+    def put_bytes(
+        self,
+        url: str,
+        data: bytes,
+        *,
+        headers: Optional[dict[str, str]] = None,
+    ) -> tuple[int, Any]:
+        """PUT raw bytes to an uploadOperations URL (usually unauthenticated / time-limited)."""
+        return self.request("PUT", url, data=data, headers=headers or {})
 
     def paginate(self, path: str, *, params: Optional[dict[str, Any]] = None) -> list[dict[str, Any]]:
         items: list[dict[str, Any]] = []
@@ -514,11 +543,469 @@ def ensure_price_schedule(client: ASCClient, iap_id: str, usd_price: str) -> str
     return "created" if not client.dry_run else "would-create"
 
 
+# ---------------------------------------------------------------------------
+# In-App Purchase promotional images (payment sheet / App Store promotions)
+# Never submits an IAP or version for App Review.
+# ---------------------------------------------------------------------------
+
+
+def image_delivery_state(attrs: dict[str, Any]) -> str:
+    state = attrs.get("assetDeliveryState")
+    if isinstance(state, dict):
+        return str(state.get("state") or "").upper()
+    if state:
+        return str(state).upper()
+    if attrs.get("uploaded") is True:
+        return "UPLOADED"
+    return ""
+
+
+def image_matches_local(
+    attrs: dict[str, Any],
+    *,
+    file_name: str,
+    file_size: int,
+    checksum: str,
+) -> bool:
+    """True when an existing ASC image looks like our local PNG (idempotent skip)."""
+    remote_name = (attrs.get("fileName") or "").strip()
+    remote_size = attrs.get("fileSize")
+    remote_sum = (attrs.get("sourceFileChecksum") or "").strip().lower()
+    name_ok = remote_name == file_name or remote_name.endswith(f"/{file_name}")
+    size_ok = remote_size is not None and int(remote_size) == int(file_size)
+    sum_ok = bool(remote_sum) and remote_sum == checksum.lower()
+    if sum_ok:
+        return True
+    if name_ok and size_ok:
+        return True
+    return False
+
+
+def parse_upload_operation_headers(raw: Any) -> dict[str, str]:
+    headers: dict[str, str] = {}
+    if not raw:
+        return headers
+    if isinstance(raw, dict):
+        return {str(k): str(v) for k, v in raw.items()}
+    if isinstance(raw, list):
+        for item in raw:
+            if not isinstance(item, dict):
+                continue
+            name = item.get("name") or item.get("Name")
+            value = item.get("value") or item.get("Value")
+            if name is not None and value is not None:
+                headers[str(name)] = str(value)
+    return headers
+
+
+def execute_upload_operations(client: ASCClient, operations: list[dict[str, Any]], file_bytes: bytes) -> None:
+    for op in operations:
+        method = str(op.get("method") or "PUT").upper()
+        url = op.get("url")
+        if not url:
+            raise ASCError("uploadOperation missing url")
+        offset = int(op.get("offset") or 0)
+        length = int(op.get("length") if op.get("length") is not None else (len(file_bytes) - offset))
+        chunk = file_bytes[offset : offset + length]
+        headers = parse_upload_operation_headers(op.get("requestHeaders"))
+        if method != "PUT":
+            raise ASCError(f"Unsupported uploadOperation method: {method}")
+        client.put_bytes(str(url), chunk, headers=headers)
+
+
+def list_images_for_iap(client: ASCClient, iap_id: str) -> list[dict[str, Any]]:
+    """Collect promotional images from v2 and v1 list endpoints (best-effort)."""
+    images: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    for path in (
+        f"/v2/inAppPurchases/{iap_id}/images",
+        f"/v1/inAppPurchases/{iap_id}/images",
+    ):
+        status, body = client.get_json(path, params={"limit": "50"}, allow_statuses={404, 403, 409})
+        if status >= 400:
+            continue
+        data = (body or {}).get("data") or []
+        if isinstance(data, dict):
+            data = [data]
+        for item in data:
+            image_id = item.get("id")
+            if image_id and image_id in seen:
+                continue
+            if image_id:
+                seen.add(image_id)
+            images.append(item)
+    return images
+
+
+def find_matching_ready_image(
+    images: list[dict[str, Any]],
+    *,
+    file_name: str,
+    file_size: int,
+    checksum: str,
+) -> Optional[dict[str, Any]]:
+    for image in images:
+        attrs = image.get("attributes") or {}
+        state = image_delivery_state(attrs)
+        if state and state not in IMAGE_READY_STATES and state not in {"", "PROCESSING"}:
+            # Still consider COMPLETE/UPLOADED only; ignore FAILED.
+            if state in {"FAILED", "INVALID"}:
+                continue
+        if image_matches_local(attrs, file_name=file_name, file_size=file_size, checksum=checksum):
+            if not state or state in IMAGE_READY_STATES or state == "PROCESSING":
+                return image
+    return None
+
+
+def build_version_create_payload(iap_id: str) -> dict[str, Any]:
+    return {
+        "data": {
+            "type": "inAppPurchaseVersions",
+            "relationships": {
+                "inAppPurchase": {
+                    "data": {
+                        "type": "inAppPurchases",
+                        "id": iap_id,
+                    }
+                }
+            },
+        }
+    }
+
+
+def build_version_localization_payload(version_id: str, product: ProductSpec) -> dict[str, Any]:
+    return {
+        "data": {
+            "type": "inAppPurchaseLocalizations",
+            "attributes": {
+                "locale": LOCALE,
+                "name": product.api_name,
+                "description": product.api_description,
+            },
+            "relationships": {
+                "version": {
+                    "data": {
+                        "type": "inAppPurchaseVersions",
+                        "id": version_id,
+                    }
+                }
+            },
+        }
+    }
+
+
+def build_v2_image_reserve_payload(version_id: str, file_name: str, file_size: int) -> dict[str, Any]:
+    return {
+        "data": {
+            "type": "inAppPurchaseImages",
+            "attributes": {
+                "fileName": file_name,
+                "fileSize": file_size,
+            },
+            "relationships": {
+                "version": {
+                    "data": {
+                        "type": "inAppPurchaseVersions",
+                        "id": version_id,
+                    }
+                }
+            },
+        }
+    }
+
+
+def build_v1_image_reserve_payload(iap_id: str, file_name: str, file_size: int) -> dict[str, Any]:
+    return {
+        "data": {
+            "type": "inAppPurchaseImages",
+            "attributes": {
+                "fileName": file_name,
+                "fileSize": file_size,
+            },
+            "relationships": {
+                "inAppPurchase": {
+                    "data": {
+                        "type": "inAppPurchases",
+                        "id": iap_id,
+                    }
+                }
+            },
+        }
+    }
+
+
+def ensure_version_english_localization(
+    client: ASCClient,
+    version_id: str,
+    product: ProductSpec,
+) -> str:
+    """Ensure the draft version has en-US copy without overwriting an existing localization."""
+    locs = client.paginate(
+        f"/v1/inAppPurchaseVersions/{version_id}/localizations",
+        params={"limit": "50"},
+    )
+    for loc in locs:
+        attrs = loc.get("attributes") or {}
+        if attrs.get("locale") == LOCALE:
+            # Preserve whatever name/description Apple already has — never blank it out.
+            return "exists"
+    payload = build_version_localization_payload(version_id, product)
+    # Prefer v2 create; fall back to v1 if needed.
+    try:
+        client.post_json("/v2/inAppPurchaseLocalizations", payload)
+    except ASCError as exc:
+        if exc.status not in {404, 403, 409}:
+            raise
+        client.post_json("/v1/inAppPurchaseLocalizations", payload)
+    return "created" if not client.dry_run else "would-create"
+
+
+def ensure_editable_iap_version(
+    client: ASCClient,
+    iap_id: str,
+    product: ProductSpec,
+) -> tuple[str, str]:
+    """Reuse PREPARE_FOR_SUBMISSION draft or create one. Never submits for review."""
+    status, body = client.get_json(
+        f"/v2/inAppPurchases/{iap_id}/versions",
+        params={"limit": "50", "include": "localizations"},
+        allow_statuses={404, 403, 409},
+    )
+    if status in {404, 403, 409}:
+        raise ASCError(
+            f"v2 versions unavailable for IAP {iap_id} ({status})",
+            status=status,
+            body=body,
+        )
+
+    versions = (body or {}).get("data") or []
+    draft = next(
+        (
+            v
+            for v in versions
+            if (v.get("attributes") or {}).get("state") == "PREPARE_FOR_SUBMISSION"
+        ),
+        None,
+    )
+    if draft is not None:
+        version_id = draft["id"]
+        ensure_version_english_localization(client, version_id, product)
+        return version_id, "exists"
+
+    payload = build_version_create_payload(iap_id)
+    _status, created = client.post_json("/v1/inAppPurchaseVersions", payload)
+    if client.dry_run:
+        return "dry-run-version", "would-create"
+    version_id = created["data"]["id"]
+    ensure_version_english_localization(client, version_id, product)
+    return version_id, "created"
+
+
+def delete_version_images(client: ASCClient, version_id: str) -> int:
+    """Remove images on a draft version so a replacement can be reserved (best-effort)."""
+    removed = 0
+    status, body = client.get_json(
+        f"/v1/inAppPurchaseVersions/{version_id}/images",
+        params={"limit": "50"},
+        allow_statuses={404, 403},
+    )
+    if status >= 400:
+        # Some tenants expose images only via include on the version resource.
+        return 0
+    data = (body or {}).get("data") or []
+    if isinstance(data, dict):
+        data = [data]
+    for image in data:
+        image_id = image.get("id")
+        if not image_id:
+            continue
+        # Prefer v2 delete; fall back to v1.
+        try:
+            client.delete(f"/v2/inAppPurchaseImages/{image_id}", allow_statuses={404})
+        except ASCError:
+            client.delete(f"/v1/inAppPurchaseImages/{image_id}", allow_statuses={404})
+        removed += 1
+    return removed
+
+
+def poll_image_delivery_state(
+    client: ASCClient,
+    image_id: str,
+    *,
+    api_prefix: str,
+    attempts: Optional[int] = None,
+    delay: Optional[float] = None,
+) -> str:
+    attempts_n = IMAGE_POLL_ATTEMPTS if attempts is None else attempts
+    delay_s = IMAGE_POLL_DELAY_SECONDS if delay is None else delay
+    last = ""
+    for index in range(max(1, attempts_n)):
+        _status, body = client.get_json(f"/{api_prefix}/inAppPurchaseImages/{image_id}")
+        attrs = ((body or {}).get("data") or {}).get("attributes") or {}
+        last = image_delivery_state(attrs) or "UNKNOWN"
+        if last in IMAGE_READY_STATES or last in {"FAILED", "INVALID"}:
+            return last
+        if index + 1 < attempts_n and delay_s > 0 and not client.dry_run:
+            time.sleep(delay_s)
+    return last or "UNKNOWN"
+
+
+def commit_image_upload(
+    client: ASCClient,
+    *,
+    api_prefix: str,
+    image_id: str,
+    checksum: Optional[str] = None,
+) -> None:
+    attributes: dict[str, Any] = {"uploaded": True}
+    if checksum and api_prefix == "v1":
+        attributes["sourceFileChecksum"] = checksum
+    payload = {
+        "data": {
+            "type": "inAppPurchaseImages",
+            "id": image_id,
+            "attributes": attributes,
+        }
+    }
+    client.patch_json(f"/{api_prefix}/inAppPurchaseImages/{image_id}", payload)
+
+
+def upload_iap_image_v2(
+    client: ASCClient,
+    *,
+    iap_id: str,
+    product: ProductSpec,
+    file_name: str,
+    file_bytes: bytes,
+    checksum: str,
+) -> str:
+    version_id, version_action = ensure_editable_iap_version(client, iap_id, product)
+    if version_id.startswith("dry-run"):
+        return f"would-upload(v2;version={version_action})"
+
+    # Replace any draft images so reserve does not 409 on a single-slot IAP.
+    delete_version_images(client, version_id)
+
+    reserve = build_v2_image_reserve_payload(version_id, file_name, len(file_bytes))
+    _status, body = client.post_json("/v2/inAppPurchaseImages", reserve)
+    if client.dry_run:
+        return f"would-upload(v2;version={version_action})"
+
+    image = (body or {}).get("data") or {}
+    image_id = image.get("id")
+    if not image_id:
+        raise ASCError("v2 image reserve response missing id", body=body)
+    attrs = image.get("attributes") or {}
+    operations = attrs.get("uploadOperations") or []
+    if not operations:
+        raise ASCError("v2 image reserve response missing uploadOperations", body=body)
+
+    execute_upload_operations(client, operations, file_bytes)
+    commit_image_upload(client, api_prefix="v2", image_id=image_id)
+    state = poll_image_delivery_state(client, image_id, api_prefix="v2")
+    if state in {"FAILED", "INVALID"}:
+        raise ASCError(f"v2 image upload ended in state={state} for {product.product_id}")
+    return f"uploaded(v2;version={version_action};state={state})"
+
+
+def upload_iap_image_v1(
+    client: ASCClient,
+    *,
+    iap_id: str,
+    product: ProductSpec,
+    file_name: str,
+    file_bytes: bytes,
+    checksum: str,
+) -> str:
+    reserve = build_v1_image_reserve_payload(iap_id, file_name, len(file_bytes))
+    _status, body = client.post_json("/v1/inAppPurchaseImages", reserve)
+    if client.dry_run:
+        return "would-upload(v1)"
+
+    image = (body or {}).get("data") or {}
+    image_id = image.get("id")
+    if not image_id:
+        raise ASCError("v1 image reserve response missing id", body=body)
+    attrs = image.get("attributes") or {}
+    operations = attrs.get("uploadOperations") or []
+    if not operations:
+        raise ASCError("v1 image reserve response missing uploadOperations", body=body)
+
+    execute_upload_operations(client, operations, file_bytes)
+    commit_image_upload(client, api_prefix="v1", image_id=image_id, checksum=checksum)
+    state = poll_image_delivery_state(client, image_id, api_prefix="v1")
+    if state in {"FAILED", "INVALID"}:
+        raise ASCError(f"v1 image upload ended in state={state} for {product.product_id}")
+    return f"uploaded(v1;state={state})"
+
+
+def sync_iap_image(
+    client: ASCClient,
+    iap_id: str,
+    product: ProductSpec,
+    *,
+    images_dir: Path,
+    force: bool = False,
+) -> str:
+    """Upload or verify the promotional image for one IAP. Never submits for review."""
+    image_path = images_dir / f"{product.product_id}.png"
+    if not image_path.is_file():
+        raise ASCError(f"Missing ASC image file: {image_path}")
+
+    file_bytes = image_path.read_bytes()
+    file_name = image_path.name
+    file_size = len(file_bytes)
+    checksum = hashlib.md5(file_bytes).hexdigest()
+
+    existing_images = list_images_for_iap(client, iap_id)
+    match = find_matching_ready_image(
+        existing_images,
+        file_name=file_name,
+        file_size=file_size,
+        checksum=checksum,
+    )
+    if match is not None and not force:
+        return "exists"
+
+    if client.dry_run:
+        # Read-only preview: report intent without creating versions or uploading.
+        if match is not None and force:
+            return "would-replace"
+        return "would-upload"
+
+    # Prefer v2 (version-scoped) route; fall back to deprecated v1 when versions are rejected.
+    try:
+        return upload_iap_image_v2(
+            client,
+            iap_id=iap_id,
+            product=product,
+            file_name=file_name,
+            file_bytes=file_bytes,
+            checksum=checksum,
+        )
+    except ASCError as exc:
+        if exc.status not in {404, 403, 409}:
+            raise
+        print(f"  v2 image route unavailable ({exc.status}); falling back to v1")
+        return upload_iap_image_v1(
+            client,
+            iap_id=iap_id,
+            product=product,
+            file_name=file_name,
+            file_bytes=file_bytes,
+            checksum=checksum,
+        )
+
+
 def sync_product(
     client: ASCClient,
     app_id: str,
     product: ProductSpec,
     existing: dict[str, dict[str, Any]],
+    *,
+    images_dir: Optional[Path] = None,
+    force_images: bool = False,
 ) -> ItemResult:
     key = product.product_id
     try:
@@ -527,7 +1014,10 @@ def sync_product(
             payload = build_iap_create_payload(app_id, product)
             status, body = client.post_json("/v2/inAppPurchases", payload)
             if client.dry_run:
-                return ItemResult(key, "would-create", "IAP + localization + price")
+                image_note = ""
+                if images_dir is not None:
+                    image_note = "; image=would-upload"
+                return ItemResult(key, "would-create", f"IAP + localization + price{image_note}")
             iap_id = body["data"]["id"]
             existing[product.product_id] = body["data"]
             iap_action = "created"
@@ -537,10 +1027,24 @@ def sync_product(
 
         loc_action = ensure_localization(client, iap_id, product)
         price_action = ensure_price_schedule(client, iap_id, product.usd_price)
-        detail = f"iap={iap_action}; locale={loc_action}; price={price_action}"
-        if iap_action == "created" or loc_action.endswith("created") or price_action.endswith("created"):
+        image_action = "skipped"
+        if images_dir is not None:
+            image_action = sync_iap_image(
+                client,
+                iap_id,
+                product,
+                images_dir=images_dir,
+                force=force_images,
+            )
+        detail = (
+            f"iap={iap_action}; locale={loc_action}; price={price_action}; image={image_action}"
+        )
+        actions = (iap_action, loc_action, price_action, image_action)
+        if iap_action == "created" or any(
+            x.endswith("created") or x.startswith("uploaded") for x in actions
+        ):
             status_label = "updated" if iap_action == "exists" else "created"
-        elif any(x.startswith("would") for x in (iap_action, loc_action, price_action)):
+        elif any(x.startswith("would") for x in actions):
             status_label = "would-create"
         else:
             status_label = "ok"
@@ -673,7 +1177,7 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Preview creates/updates without POST/PATCH calls.",
+        help="Preview creates/updates without POST/PATCH/PUT/DELETE calls.",
     )
     parser.add_argument(
         "--storekit",
@@ -681,13 +1185,44 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
         default=DEFAULT_STOREKIT,
         help="Path to Configuration.storekit (default: repo Shop.storekit config).",
     )
+    parser.add_argument(
+        "--images-dir",
+        type=Path,
+        default=DEFAULT_ASC_IMAGES,
+        help="Directory of App Store Connect IAP PNGs named <product_id>.png.",
+    )
+    parser.add_argument(
+        "--skip-images",
+        action="store_true",
+        help="Do not upload or verify IAP promotional images.",
+    )
+    parser.add_argument(
+        "--force-images",
+        action="store_true",
+        help="Re-upload IAP images even when a matching image already exists.",
+    )
     return parser.parse_args(argv)
 
 
-def run_sync(*, dry_run: bool, storekit_path: Path, client: Optional[ASCClient] = None) -> int:
+def run_sync(
+    *,
+    dry_run: bool,
+    storekit_path: Path,
+    client: Optional[ASCClient] = None,
+    images_dir: Optional[Path] = DEFAULT_ASC_IMAGES,
+    force_images: bool = False,
+) -> int:
     products = load_products(storekit_path)
     if len(products) != 13:
         raise SystemExit(f"Expected 13 products in StoreKit config, found {len(products)}")
+
+    if images_dir is not None:
+        missing = [p.product_id for p in products if not (images_dir / f"{p.product_id}.png").is_file()]
+        if missing:
+            raise SystemExit(
+                f"Missing ASC IAP images in {images_dir}: {', '.join(missing)}. "
+                "Run: swift ci_scripts/generate_shop_artwork.swift --asc-only"
+            )
 
     if client is None:
         key_id = require_env("APP_STORE_CONNECT_API_KEY_ID")
@@ -704,6 +1239,10 @@ def run_sync(*, dry_run: bool, storekit_path: Path, client: Optional[ASCClient] 
     print(f"Bundle ID: {BUNDLE_ID}")
     print(f"StoreKit:  {storekit_path}")
     print(f"Products:  {len(products)}")
+    if images_dir is not None:
+        print(f"Images:    {images_dir} (force={force_images})")
+    else:
+        print("Images:    skipped")
 
     app_id = lookup_app_id(client)
     print(f"App ID:    {app_id}")
@@ -714,7 +1253,14 @@ def run_sync(*, dry_run: bool, storekit_path: Path, client: Optional[ASCClient] 
     results: list[ItemResult] = []
     for product in products:
         print(f"\n→ {product.product_id} ({product.in_app_purchase_type}, ${product.usd_price})")
-        result = sync_product(client, app_id, product, existing)
+        result = sync_product(
+            client,
+            app_id,
+            product,
+            existing,
+            images_dir=images_dir,
+            force_images=force_images,
+        )
         print(f"  {result.status}: {result.detail}")
         results.append(result)
 
@@ -739,7 +1285,13 @@ def main(argv: Optional[list[str]] = None) -> int:
     if not args.storekit.is_file():
         print(f"StoreKit configuration not found: {args.storekit}", file=sys.stderr)
         return 1
-    return run_sync(dry_run=args.dry_run, storekit_path=args.storekit)
+    images_dir: Optional[Path] = None if args.skip_images else args.images_dir
+    return run_sync(
+        dry_run=args.dry_run,
+        storekit_path=args.storekit,
+        images_dir=images_dir,
+        force_images=args.force_images,
+    )
 
 
 if __name__ == "__main__":

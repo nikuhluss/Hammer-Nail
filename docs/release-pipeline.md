@@ -84,6 +84,23 @@ Apple includes **25 compute hours/month** of [Xcode Cloud](https://developer.app
 
 Xcode Cloud and this GitHub Actions release workflow both talk to the same App Store Connect app; use one or both. Neither requires a paid third-party service.
 
+## App Store Connect IAP + image sync
+
+Workflow: [`.github/workflows/sync-app-store-connect.yml`](../.github/workflows/sync-app-store-connect.yml) (manual **Actions → Sync App Store Connect**).
+
+`ci_scripts/sync_app_store_connect.py` creates/verifies the 13 IAPs, Game Center leaderboard, and uploads App Store Connect–compliant promotional images from `ci_scripts/asc_iap_images/<product_id>.png` (used on Apple’s payment sheet). It never submits an IAP for App Review. Use **dry_run** to preview; **force_images** to replace existing matching images.
+
+```bash
+# Regenerate StoreKit (512) + ASC (1024 RGB) artwork
+swift ci_scripts/generate_shop_artwork.swift
+
+# Unit tests for the sync script (no live Apple calls)
+python3 ci_scripts/test_sync_app_store_connect.py
+
+# Preview sync (read-only)
+python3 ci_scripts/sync_app_store_connect.py --dry-run
+```
+
 ## Local commands
 
 ```bash
