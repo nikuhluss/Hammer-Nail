@@ -58,6 +58,24 @@ for id in "${REQUIRED_IDS[@]}"; do
 done
 ok "StoreKit configuration contains all ${#REQUIRED_IDS[@]} product IDs"
 
+# Every Shop product must have a StoreKit promotional image (no empty purchase squares).
+PROMO_IDS=(
+  "ht1:BAAD34C0" "ho1:D067BB1A" "hp1:B572D620" "hy1:135FD1C6"
+  "hdb1:E6DAD1EF" "hw1:FE9D2507" "hbs1:89079C91" "hsg1:EBEB105B"
+  "pro1:PROHAMMER1" "bb1:BBCRATE001" "bb2:BBCRATE002" "bb3:BBCRATE003" "bb4:BBCRATE004"
+)
+for entry in "${PROMO_IDS[@]}"; do
+  pid="${entry%%:*}"
+  aid="${entry##*:}"
+  grep -A6 "\"productID\" : \"$pid\"" "$STOREKIT" | grep -q "\"promotionalImageID\" : \"$aid\"" \
+    || fail "StoreKit product $pid missing promotionalImageID $aid"
+  [[ -f "Shop.storekit/Assets/${aid}.png" ]] || fail "Missing StoreKit promo asset ${aid}.png for $pid"
+  # Reject tiny/empty legacy swatches — real workshop icons are ≥256px.
+  WIDTH="$(sips -g pixelWidth "Shop.storekit/Assets/${aid}.png" 2>/dev/null | awk '/pixelWidth/ {print $2}')"
+  [[ "${WIDTH:-0}" -ge 256 ]] || fail "Promo asset ${aid}.png too small (${WIDTH}px) for $pid"
+done
+ok "StoreKit promotional artwork present for all ${#PROMO_IDS[@]} products"
+
 # Crate / Pro descriptions must include exact numeric grants (not rough-size wording).
 grep -q 'Adds +500 Builder Bucks' "$STOREKIT" || fail "bb1 StoreKit description missing +500"
 grep -q 'Adds +1,500 Builder Bucks' "$STOREKIT" || fail "bb2 StoreKit description missing +1,500"
