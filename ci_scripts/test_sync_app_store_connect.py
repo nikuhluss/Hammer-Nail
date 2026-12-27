@@ -4,10 +4,12 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 from urllib.parse import parse_qs, urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -419,321 +421,300 @@ class AscIapImageFileTests(unittest.TestCase):
             self.assertEqual(color_type, 2, f"{product_id} must be RGB without alpha")
 
 
+class FakeStore:
+    """Stateful stand-in for the App Store Connect IAP version and image endpoints."""
+
+    UPLOAD_HOST = "upload.example.test"
+
+    def __init__(self):
+        self.versions: list[dict] = []
+        self.version_images: dict[str, list[dict]] = {}
+        self.version_locs: dict[str, list[dict]] = {}
+        self.product_images: list[dict] = []
+        self.product_locs: list[dict] = []
+        self.fail: dict[tuple[str, str], int] = {}
+        self.calls: list[tuple[str, str]] = []
+        self.uploaded = b""
+        self.upload_headers: list[dict] = []
+        self.commits: list[dict] = []
+        self.next_id = 0
+
+    def add_version(self, version_id, state, number, locs=(), images=()):
+        self.versions.append(
+            {
+                "type": "inAppPurchaseVersions",
+                "id": version_id,
+                "attributes": {"state": state, "version": number},
+            }
+        )
+        self.version_locs[version_id] = list(locs)
+        self.version_images[version_id] = list(images)
+
+    def new_id(self, prefix):
+        self.next_id += 1
+        return f"{prefix}-{self.next_id}"
+
+    def all_images(self):
+        return self.product_images + [i for group in self.version_images.values() for i in group]
+
+    def request(self, method, url, headers=None, json=None, data=None):
+        parsed = urlparse(url)
+        path = parsed.path
+        self.calls.append((method, path))
+        if parsed.netloc == self.UPLOAD_HOST:
+            self.upload_headers.append(headers)
+            self.uploaded += data
+            return FakeResponse(200, None)
+        if (method, path) in self.fail:
+            return FakeResponse(self.fail[(method, path)], {"errors": []})
+        return FakeResponse(*self.route(method, path, json))
+
+    def route(self, method, path, body):
+        tail = path.rsplit("/", 1)[-1]
+        if method == "GET" and tail == "versions":
+            return 200, self.versions_body()
+        if method == "GET" and "/inAppPurchaseVersions/" in path:
+            version_id = path.split("/")[3]
+            source = self.version_images if tail == "images" else self.version_locs
+            return 200, {"data": source[version_id]}
+        if method == "GET" and tail == "images":
+            return 200, {"data": self.product_images}
+        if method == "GET" and tail == "inAppPurchaseLocalizations":
+            return 200, {"data": self.product_locs}
+        if method == "POST" and path == "/v1/inAppPurchaseVersions":
+            version_id = self.new_id("ver")
+            self.add_version(version_id, "PREPARE_FOR_SUBMISSION", 99)
+            return 201, {"data": self.versions[-1]}
+        if method == "POST" and path == "/v2/inAppPurchaseLocalizations":
+            version_id = body["data"]["relationships"]["version"]["data"]["id"]
+            attrs = body["data"]["attributes"]
+            self.version_locs[version_id].append(localization(**attrs))
+            return 201, {"data": {"id": "loc"}}
+        if method == "POST" and tail == "inAppPurchaseImages":
+            return 201, {"data": self.reserve(path, body["data"])}
+        if "/inAppPurchaseImages/" in path:
+            image = next(i for i in self.all_images() if i["id"] == tail)
+            if method == "DELETE":
+                for group in [self.product_images, *self.version_images.values()]:
+                    group[:] = [i for i in group if i["id"] != tail]
+                return 204, None
+            if method == "PATCH":
+                self.commits.append(body["data"]["attributes"])
+                if path.startswith("/v1/"):
+                    image["attributes"]["state"] = "PREPARE_FOR_SUBMISSION"
+                    image["attributes"]["sourceFileChecksum"] = body["data"]["attributes"][
+                        "sourceFileChecksum"
+                    ]
+                else:
+                    image["attributes"]["assetDeliveryState"] = {"state": "COMPLETE"}
+            return 200, {"data": image}
+        raise AssertionError(f"Unexpected call {method} {path}")
+
+    def reserve(self, path, data):
+        size = data["attributes"]["fileSize"]
+        half = size // 2
+        image = {
+            "type": "inAppPurchaseImages",
+            "id": self.new_id("img"),
+            "attributes": {
+                **data["attributes"],
+                "uploadOperations": [
+                    {
+                        "method": "PUT",
+                        "url": f"https://{self.UPLOAD_HOST}/{offset}",
+                        "offset": offset,
+                        "length": length,
+                        "requestHeaders": [{"name": "Content-Type", "value": "image/png"}],
+                    }
+                    for offset, length in ((0, half), (half, size - half))
+                ],
+            },
+        }
+        if path.startswith("/v2/"):
+            self.version_images[data["relationships"]["version"]["data"]["id"]].append(image)
+        else:
+            assert data["relationships"]["inAppPurchase"]["data"]["id"] == "iap-bb2"
+            self.product_images.append(image)
+        return image
+
+    def versions_body(self):
+        data, included = [], []
+        for version in self.versions:
+            images = self.version_images[version["id"]]
+            locs = self.version_locs[version["id"]]
+            included += images + locs
+            data.append(
+                {
+                    **version,
+                    "relationships": {
+                        "images": {"data": [{"type": i["type"], "id": i["id"]} for i in images]},
+                        "localizations": {"data": [{"type": x["type"], "id": x["id"]} for x in locs]},
+                    },
+                }
+            )
+        return {"data": data, "included": included}
+
+
+def localization(locale, name, description="Text"):
+    return {
+        "type": "inAppPurchaseLocalizations",
+        "id": f"loc-{locale}-{name}",
+        "attributes": {"locale": locale, "name": name, "description": description},
+    }
+
+
 class IapImageSyncTests(unittest.TestCase):
     def setUp(self):
-        self.products = sync.load_products(STOREKIT)
-        self.by_id = {p.product_id: p for p in self.products}
-        self.calls: list[tuple] = []
-        self.images_dir = sync.DEFAULT_ASC_IMAGES
-        self.bb2_bytes = (self.images_dir / "bb2.png").read_bytes()
-        self.bb2_checksum = __import__("hashlib").md5(self.bb2_bytes).hexdigest()
-        self.upload_url = "https://upload.example.test/chunk"
+        self.product = {p.product_id: p for p in sync.load_products(STOREKIT)}["bb2"]
+        self.png = (sync.DEFAULT_ASC_IMAGES / "bb2.png").read_bytes()
+        self.checksum = hashlib.md5(self.png).hexdigest()
+        self.store = FakeStore()
+        patcher = mock.patch.object(sync, "IMAGE_POLL_DELAY_SECONDS", 0)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
-    def _client(self, handler) -> sync.ASCClient:
-        def request_fn(method, url, headers=None, json=None, data=None):
-            parsed = urlparse(url)
-            path = parsed.path if "api.appstoreconnect" in url or url.startswith("/") else url
-            # Keep absolute upload host paths distinguishable.
-            if url.startswith("http") and "api.appstoreconnect.apple.com" not in url:
-                path = url
-            self.calls.append((method, path, json, data))
-            status, body = handler(method, path, parse_qs(parsed.query), json, data)
-            return FakeResponse(status, body)
+    def tearDown(self):
+        for method, path in self.store.calls:
+            self.assertNotRegex(path, r"(?i)submission", f"{method} {path} submits for review")
 
-        return sync.ASCClient(token="test-token", dry_run=False, request_fn=request_fn)
-
-    def test_dry_run_image_skip_when_matching_exists(self):
-        product = self.by_id["bb2"]
-        file_size = len(self.bb2_bytes)
-
-        def handler(method, path, query, body, data=None):
-            if method == "GET" and path.endswith("/images"):
-                return 200, {
-                    "data": [
-                        {
-                            "id": "img-1",
-                            "attributes": {
-                                "fileName": "bb2.png",
-                                "fileSize": file_size,
-                                "sourceFileChecksum": self.bb2_checksum,
-                                "assetDeliveryState": {"state": "COMPLETE"},
-                            },
-                        }
-                    ]
-                }
-            if method in {"POST", "PATCH", "PUT", "DELETE"}:
-                self.fail(f"dry-run must not write: {method} {path}")
-            return 200, {"data": []}
-
-        client = sync.ASCClient(
-            token="t",
-            dry_run=True,
-            request_fn=lambda method, url, headers=None, json=None, data=None: FakeResponse(
-                *handler(method, urlparse(url).path, parse_qs(urlparse(url).query), json, data)
-            ),
+    def sync(self, *, dry_run=False, force=False):
+        client = sync.ASCClient(token="t", dry_run=dry_run, request_fn=self.store.request)
+        return sync.sync_iap_image(
+            client, "iap-bb2", self.product, images_dir=sync.DEFAULT_ASC_IMAGES, force=force
         )
-        action = sync.sync_iap_image(
-            client, "iap-bb2", product, images_dir=self.images_dir, force=False
+
+    def writes(self):
+        return [c for c in self.store.calls if c[0] != "GET"]
+
+    def image(self, **overrides):
+        attrs = {
+            "fileName": sync.remote_image_name("bb2", self.checksum),
+            "fileSize": len(self.png),
+            "assetDeliveryState": {"state": "COMPLETE"},
+            **overrides,
+        }
+        return {"type": "inAppPurchaseImages", "id": "img-old", "attributes": attrs}
+
+    def locales(self, version_id):
+        return {
+            x["attributes"]["locale"]: x["attributes"]["name"]
+            for x in self.store.version_locs[version_id]
+        }
+
+    def test_uploads_to_existing_draft_and_second_run_skips(self):
+        self.store.add_version("draft", "PREPARE_FOR_SUBMISSION", 1, [localization("en-US", "Edited")])
+        self.assertEqual(self.sync(), "uploaded(v2;version=exists;state=COMPLETE)")
+        self.assertEqual(self.store.uploaded, self.png)
+        self.assertEqual(self.store.commits, [{"uploaded": True}])
+        self.assertEqual(self.locales("draft"), {"en-US": "Edited"})
+        self.assertNotIn(("POST", "/v1/inAppPurchaseVersions"), self.store.calls)
+
+        self.store.calls.clear()
+        self.assertEqual(self.sync(), "exists")
+        self.assertEqual(self.writes(), [])
+
+    def test_upload_urls_never_receive_the_api_token(self):
+        self.store.add_version("draft", "PREPARE_FOR_SUBMISSION", 1)
+        self.sync()
+        self.assertEqual(self.store.upload_headers, [{"Content-Type": "image/png"}] * 2)
+
+    def test_new_draft_copies_live_copy_for_every_locale(self):
+        self.store.add_version(
+            "old", "REPLACED_WITH_NEW_VERSION", 1, [localization("en-US", "Ancient")]
         )
-        self.assertEqual(action, "exists")
-        self.assertEqual(client._writes_blocked, 0)
-
-    def test_dry_run_reports_would_upload_without_writes(self):
-        product = self.by_id["bb2"]
-
-        def handler(method, path, query, body, data=None):
-            if method == "GET" and path.endswith("/images"):
-                return 200, {"data": []}
-            if method in {"POST", "PATCH", "PUT", "DELETE"}:
-                self.fail(f"dry-run must not write: {method} {path}")
-            return 200, {"data": []}
-
-        client = sync.ASCClient(
-            token="t",
-            dry_run=True,
-            request_fn=lambda method, url, headers=None, json=None, data=None: FakeResponse(
-                *handler(method, urlparse(url).path, parse_qs(urlparse(url).query), json, data)
-            ),
+        self.store.add_version(
+            "live",
+            "APPROVED",
+            2,
+            [localization("en-US", "Custom Crate"), localization("fr-FR", "Caisse")],
         )
-        action = sync.sync_iap_image(
-            client, "iap-bb2", product, images_dir=self.images_dir, force=False
+        self.store.product_locs = [
+            localization("en-US", "Product Copy"),
+            localization("de-DE", "Kiste"),
+        ]
+        self.assertIn("version=created", self.sync())
+        self.assertEqual(
+            self.locales("ver-1"),
+            {"en-US": "Custom Crate", "fr-FR": "Caisse", "de-DE": "Kiste"},
         )
-        self.assertEqual(action, "would-upload")
-        self.assertEqual(client._writes_blocked, 0)
 
-    def test_v2_upload_flow_with_operations_and_commit(self):
-        product = self.by_id["bb2"]
-        upload_host = self.upload_url
-        states = {"n": 0}
+    def test_storekit_copy_is_used_only_when_apple_has_none(self):
+        self.sync()
+        self.assertEqual(self.locales("ver-1"), {"en-US": self.product.api_name})
 
-        def handler(method, path, query, body, data=None):
-            if method == "GET" and path.endswith("/images"):
-                return 200, {"data": []}
-            if method == "GET" and path.endswith("/versions"):
-                return 200, {
-                    "data": [
-                        {
-                            "id": "ver-draft",
-                            "attributes": {"state": "PREPARE_FOR_SUBMISSION"},
-                        }
-                    ]
-                }
-            if method == "GET" and path.endswith("/localizations"):
-                # Existing English localization must be preserved (not overwritten).
-                return 200, {
-                    "data": [
-                        {
-                            "id": "loc-en",
-                            "attributes": {
-                                "locale": "en-US",
-                                "name": "Medium Supply Crate",
-                                "description": "Adds +1,500 Builder Bucks to your wallet.",
-                            },
-                        }
-                    ]
-                }
-            if method == "GET" and "/inAppPurchaseVersions/" in path and path.endswith("/images"):
-                return 200, {"data": []}
-            if method == "POST" and path.endswith("/v2/inAppPurchaseImages"):
-                self.assertEqual(
-                    body["data"]["relationships"]["version"]["data"]["id"], "ver-draft"
+    def test_failed_localization_read_creates_no_draft(self):
+        self.store.add_version("live", "APPROVED", 1)
+        self.store.fail[("GET", "/v2/inAppPurchases/iap-bb2/inAppPurchaseLocalizations")] = 500
+        with self.assertRaises(sync.ASCError):
+            self.sync()
+        self.assertEqual(self.writes(), [])
+
+    def test_skips_when_approved_version_has_image(self):
+        self.store.add_version("live", "APPROVED", 1, images=[self.image()])
+        self.assertEqual(self.sync(), "exists")
+        self.assertEqual(self.writes(), [])
+
+    def test_changed_art_replaces_draft_image(self):
+        old = self.image(fileName=sync.remote_image_name("bb2", "0" * 32))
+        self.store.add_version("draft", "PREPARE_FOR_SUBMISSION", 1, images=[old])
+        self.assertIn("uploaded(v2", self.sync())
+        self.assertNotIn("img-old", [i["id"] for i in self.store.version_images["draft"]])
+
+    def test_unfinished_upload_is_not_a_match(self):
+        for state in ("AWAITING_UPLOAD", "FAILED"):
+            with self.subTest(state=state):
+                self.store = FakeStore()
+                self.store.add_version(
+                    "draft",
+                    "PREPARE_FOR_SUBMISSION",
+                    1,
+                    images=[self.image(assetDeliveryState={"state": state})],
                 )
-                self.assertEqual(body["data"]["attributes"]["fileName"], "bb2.png")
-                self.assertEqual(body["data"]["attributes"]["fileSize"], len(self.bb2_bytes))
-                return 201, {
-                    "data": {
-                        "id": "img-new",
-                        "attributes": {
-                            "fileName": "bb2.png",
-                            "fileSize": len(self.bb2_bytes),
-                            "uploadOperations": [
-                                {
-                                    "method": "PUT",
-                                    "url": upload_host,
-                                    "offset": 0,
-                                    "length": len(self.bb2_bytes),
-                                    "requestHeaders": [
-                                        {"name": "Content-Type", "value": "image/png"}
-                                    ],
-                                }
-                            ],
-                        },
-                    }
-                }
-            if method == "PUT" and path == upload_host:
-                self.assertEqual(data, self.bb2_bytes)
-                return 200, None
-            if method == "PATCH" and path.endswith("/v2/inAppPurchaseImages/img-new"):
-                self.assertEqual(body["data"]["attributes"]["uploaded"], True)
-                self.assertNotIn("sourceFileChecksum", body["data"]["attributes"])
-                return 200, {
-                    "data": {
-                        "id": "img-new",
-                        "attributes": {"assetDeliveryState": {"state": "PROCESSING"}},
-                    }
-                }
-            if method == "GET" and path.endswith("/v2/inAppPurchaseImages/img-new"):
-                states["n"] += 1
-                return 200, {
-                    "data": {
-                        "id": "img-new",
-                        "attributes": {"assetDeliveryState": {"state": "COMPLETE"}},
-                    }
-                }
-            # Never submit for review.
-            if "reviewSubmissions" in path or path.endswith("/submit"):
-                self.fail(f"Must not submit for review: {method} {path}")
-            self.fail(f"Unexpected call {method} {path}")
+                self.assertIn("uploaded(v2", self.sync())
 
-        # Avoid sleeping in unit tests.
-        original_delay = sync.IMAGE_POLL_DELAY_SECONDS
-        sync.IMAGE_POLL_DELAY_SECONDS = 0
-        try:
-            client = self._client(handler)
-            action = sync.sync_iap_image(
-                client, "iap-bb2", product, images_dir=self.images_dir, force=False
-            )
-        finally:
-            sync.IMAGE_POLL_DELAY_SECONDS = original_delay
+    def test_force_replaces_a_matching_image(self):
+        self.store.add_version("draft", "PREPARE_FOR_SUBMISSION", 1, images=[self.image()])
+        self.assertEqual(self.sync(dry_run=True, force=True), "would-replace")
+        self.assertEqual(self.writes(), [])
+        self.assertIn("uploaded(v2", self.sync(force=True))
+        self.assertEqual(len(self.store.version_images["draft"]), 1)
 
-        self.assertTrue(action.startswith("uploaded(v2"))
-        self.assertIn("state=COMPLETE", action)
-        methods = [c[0] for c in self.calls]
-        self.assertIn("PUT", methods)
-        self.assertIn("PATCH", methods)
-        self.assertNotIn("reviewSubmissions", " ".join(c[1] for c in self.calls))
+    def test_version_in_review_is_left_alone(self):
+        self.store.add_version("review", "IN_REVIEW", 1)
+        with self.assertRaisesRegex(sync.ASCError, "IN_REVIEW"):
+            self.sync()
+        self.assertEqual(self.writes(), [])
 
-    def test_v2_preserves_existing_localization_when_creating_version(self):
-        product = self.by_id["bb2"]
-        created_loc_posts = []
+    def test_dry_run_is_read_only(self):
+        self.store.add_version("live", "APPROVED", 1)
+        self.assertEqual(self.sync(dry_run=True), "would-upload")
+        self.assertEqual(self.writes(), [])
 
-        def handler(method, path, query, body, data=None):
-            if method == "GET" and path.endswith("/versions"):
-                return 200, {"data": []}
-            if method == "POST" and path.endswith("/inAppPurchaseVersions"):
-                return 201, {
-                    "data": {
-                        "id": "ver-new",
-                        "attributes": {"state": "PREPARE_FOR_SUBMISSION"},
-                    }
-                }
-            if method == "GET" and path.endswith("/localizations"):
-                return 200, {"data": []}
-            if method == "POST" and "inAppPurchaseLocalizations" in path:
-                created_loc_posts.append(body)
-                attrs = body["data"]["attributes"]
-                self.assertEqual(attrs["locale"], "en-US")
-                self.assertEqual(attrs["name"], product.api_name)
-                self.assertEqual(attrs["description"], product.api_description)
-                self.assertEqual(
-                    body["data"]["relationships"]["version"]["data"]["id"], "ver-new"
-                )
-                return 201, {"data": {"id": "loc-new"}}
-            if method == "GET" and path.endswith("/images"):
-                return 200, {"data": []}
-            if method == "POST" and path.endswith("/v2/inAppPurchaseImages"):
-                return 201, {
-                    "data": {
-                        "id": "img-new",
-                        "attributes": {
-                            "uploadOperations": [
-                                {
-                                    "method": "PUT",
-                                    "url": self.upload_url,
-                                    "offset": 0,
-                                    "length": len(self.bb2_bytes),
-                                }
-                            ]
-                        },
-                    }
-                }
-            if method == "PUT":
-                return 200, None
-            if method == "PATCH":
-                return 200, {"data": {"id": "img-new", "attributes": {}}}
-            if method == "GET" and "inAppPurchaseImages/img-new" in path:
-                return 200, {
-                    "data": {
-                        "id": "img-new",
-                        "attributes": {"assetDeliveryState": {"state": "COMPLETE"}},
-                    }
-                }
-            self.fail(f"Unexpected call {method} {path}")
+    def test_falls_back_to_v1_when_v2_is_rejected(self):
+        for route in (
+            ("GET", "/v2/inAppPurchases/iap-bb2/versions"),
+            ("POST", "/v1/inAppPurchaseVersions"),
+            ("POST", "/v2/inAppPurchaseImages"),
+        ):
+            for status in (403, 404, 409):
+                with self.subTest(route=route, status=status):
+                    self.store = FakeStore()
+                    self.store.fail[route] = status
+                    self.assertEqual(self.sync(), "uploaded(v1;state=PREPARE_FOR_SUBMISSION)")
+                    self.assertEqual(self.store.uploaded, self.png)
+                    self.assertEqual(
+                        self.store.commits,
+                        [{"uploaded": True, "sourceFileChecksum": self.checksum}],
+                    )
+                    self.store.calls.clear()
+                    self.assertEqual(self.sync(), "exists")
+                    self.assertNotIn("PUT", [m for m, _ in self.store.calls])
 
-        sync.IMAGE_POLL_DELAY_SECONDS = 0
-        client = self._client(handler)
-        action = sync.sync_iap_image(
-            client, "iap-bb2", product, images_dir=self.images_dir, force=False
-        )
-        self.assertIn("uploaded(v2", action)
-        self.assertEqual(len(created_loc_posts), 1)
-
-    def test_falls_back_to_v1_when_v2_versions_rejected(self):
-        product = self.by_id["bb2"]
-
-        def handler(method, path, query, body, data=None):
-            if method == "GET" and path.endswith("/images"):
-                return 200, {"data": []}
-            if method == "GET" and path.endswith("/versions"):
-                return 404, {"errors": [{"status": "404", "title": "Not Found"}]}
-            if method == "POST" and path.endswith("/v1/inAppPurchaseImages"):
-                self.assertEqual(
-                    body["data"]["relationships"]["inAppPurchase"]["data"]["id"],
-                    "iap-bb2",
-                )
-                return 201, {
-                    "data": {
-                        "id": "img-v1",
-                        "attributes": {
-                            "uploadOperations": [
-                                {
-                                    "method": "PUT",
-                                    "url": self.upload_url,
-                                    "offset": 0,
-                                    "length": len(self.bb2_bytes),
-                                }
-                            ]
-                        },
-                    }
-                }
-            if method == "PUT" and path == self.upload_url:
-                self.assertEqual(data, self.bb2_bytes)
-                return 200, None
-            if method == "PATCH" and path.endswith("/v1/inAppPurchaseImages/img-v1"):
-                attrs = body["data"]["attributes"]
-                self.assertTrue(attrs["uploaded"])
-                self.assertEqual(attrs["sourceFileChecksum"], self.bb2_checksum)
-                return 200, {"data": {"id": "img-v1", "attributes": {}}}
-            if method == "GET" and path.endswith("/v1/inAppPurchaseImages/img-v1"):
-                return 200, {
-                    "data": {
-                        "id": "img-v1",
-                        "attributes": {"assetDeliveryState": {"state": "COMPLETE"}},
-                    }
-                }
-            self.fail(f"Unexpected call {method} {path}")
-
-        sync.IMAGE_POLL_DELAY_SECONDS = 0
-        client = self._client(handler)
-        action = sync.sync_iap_image(
-            client, "iap-bb2", product, images_dir=self.images_dir, force=False
-        )
-        self.assertTrue(action.startswith("uploaded(v1"))
-        self.assertIn("state=COMPLETE", action)
-
-    def test_never_posts_review_submission_endpoints(self):
-        """Guard: image helpers must not touch App Review submission routes."""
-        forbidden = (
-            "/v1/reviewSubmissions",
-            "/v1/reviewSubmissionItems",
-            "/submit",
-        )
-        for path in forbidden:
-            self.assertFalse(path.endswith("inAppPurchaseImages"))
-        # Source-level safeguard: sync module must not reference review submission URLs.
-        source = Path(sync.__file__).read_text(encoding="utf-8")
-        self.assertNotIn("reviewSubmissions", source)
-        self.assertNotIn("reviewSubmissionItems", source)
+    def test_server_error_does_not_fall_back(self):
+        self.store.fail[("POST", "/v2/inAppPurchaseImages")] = 500
+        with self.assertRaises(sync.ASCError):
+            self.sync()
+        self.assertNotIn(("POST", "/v1/inAppPurchaseImages"), self.store.calls)
 
 
 if __name__ == "__main__":
