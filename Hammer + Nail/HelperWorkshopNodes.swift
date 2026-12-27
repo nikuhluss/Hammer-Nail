@@ -11,33 +11,53 @@ import SceneKit
 enum HelperWorkshopNodes {
     static let rootName = "helpersRoot"
     private static let idleActionKey = "helperIdleBob"
-    /// Cap visible figures per helper type so the board stays readable on phone/iPad.
-    private static let maxVisiblePerType = 3
+    /// Figures carry only this bit, so tap hit-tests that skip it reach the nail and board behind them.
+    static let categoryBitMask = 1 << 1
 
-    /// Positions around the board that stay clear of the nail tap target (center).
-    private static let slots: [SCNVector3] = [
-        SCNVector3(-1.55, -0.35, 0.95),
-        SCNVector3(1.55, -0.35, 0.95),
-        SCNVector3(-1.55, -0.35, -0.85),
-        SCNVector3(1.55, -0.35, -0.85),
-        SCNVector3(-1.9, -0.35, 0.1),
-        SCNVector3(1.9, -0.35, 0.1),
-        SCNVector3(0.0, -0.35, -1.15),
-        SCNVector3(-0.85, -0.35, 1.15),
-        SCNVector3(0.85, -0.35, 1.15),
-        SCNVector3(0.0, -0.35, 1.25),
-        SCNVector3(-1.2, -0.35, -1.15),
-        SCNVector3(1.2, -0.35, -1.15),
-        SCNVector3(-1.9, -0.35, 0.55),
-        SCNVector3(1.9, -0.35, -0.55),
-        SCNVector3(-0.4, -0.35, -1.2),
+    private struct Placement {
+        let position: SCNVector3
+        var scale: Float = 1
+        var yaw: Float = 0
+    }
+
+    private static let boardTopY: Float = -0.25
+    private static let groundY: Float = -1.75
+
+    /// Fixed spots per helper type: behind and beside the nail, never between it and the camera.
+    private static let placements: [String: [Placement]] = [
+        "apprentice": [
+            Placement(position: SCNVector3(-1.0, boardTopY, -0.7), scale: 0.85),
+            Placement(position: SCNVector3(1.0, boardTopY, -0.7), scale: 0.85),
+        ],
+        "nailgun": [
+            Placement(position: SCNVector3(-0.65, boardTopY, -0.4), scale: 0.8),
+            Placement(position: SCNVector3(0.65, boardTopY, -0.4), scale: 0.8, yaw: .pi),
+        ],
+        "framing": [
+            Placement(position: SCNVector3(-1.72, groundY, 0.5)),
+            Placement(position: SCNVector3(1.72, groundY, 0.5)),
+        ],
+        "pneumatic": [
+            Placement(position: SCNVector3(-1.3, boardTopY, -0.3), scale: 0.8),
+            Placement(position: SCNVector3(1.3, boardTopY, -0.3), scale: 0.8, yaw: .pi),
+        ],
+        "crane": [
+            Placement(position: SCNVector3(-2.0, groundY, -0.9), scale: 2),
+            Placement(position: SCNVector3(2.0, groundY, -0.9), scale: 2, yaw: .pi),
+        ],
     ]
 
-    /// Rebuilds helper visuals from current crew counts. Safe to call every Yard refresh.
+    /// One figure once hired, and a second at the first crew milestone.
+    static func visibleFigureCount(owned: Int) -> Int {
+        guard owned > 0 else { return 0 }
+        return GameCatalog.unlockedCrewMilestones(owned: owned).isEmpty ? 1 : 2
+    }
+
+    /// Adds and removes only what changed. This runs on every hit and idle tick, so existing
+    /// figures must be left alone or their animation would keep restarting.
     static func sync(in scene: SCNScene, helperCounts: [String: Int]) {
         let root: SCNNode
         if let existing = scene.rootNode.childNode(withName: rootName, recursively: false) {
-            existing.childNodes.forEach { $0.removeFromParentNode() }
             root = existing
         } else {
             root = SCNNode()
@@ -45,28 +65,25 @@ enum HelperWorkshopNodes {
             scene.rootNode.addChildNode(root)
         }
 
-        var slotIndex = 0
-        for helper in GameCatalog.helpers {
-            let owned = helperCounts[helper.id] ?? 0
-            guard owned > 0 else { continue }
-            let visible = min(owned, maxVisiblePerType)
-            for copy in 0..<visible {
-                guard slotIndex < slots.count else { return }
-                let figure = makeFigure(for: helper.id, variant: copy)
-                figure.position = slots[slotIndex]
-                figure.name = "helper-\(helper.id)-\(copy)"
-                applyIdleBob(to: figure, phase: Double(slotIndex) * 0.37)
-                root.addChildNode(figure)
-                slotIndex += 1
-            }
-        }
-    }
-
-    static func pulseIdleAnimation(in scene: SCNScene) {
-        guard let root = scene.rootNode.childNode(withName: rootName, recursively: false) else { return }
-        for child in root.childNodes {
-            if child.action(forKey: idleActionKey) == nil {
-                applyIdleBob(to: child, phase: Double.random(in: 0...1))
+        for (typeIndex, helper) in GameCatalog.helpers.enumerated() {
+            let visible = visibleFigureCount(owned: helperCounts[helper.id] ?? 0)
+            for (copy, placement) in (placements[helper.id] ?? []).enumerated() {
+                let name = "helper-\(helper.id)-\(copy)"
+                let existing = root.childNode(withName: name, recursively: false)
+                if copy >= visible {
+                    existing?.removeFromParentNode()
+                } else if existing == nil {
+                    let figure = makeFigure(for: helper.id, variant: copy)
+                    figure.name = name
+                    figure.position = placement.position
+                    figure.scale = SCNVector3(placement.scale, placement.scale, placement.scale)
+                    figure.eulerAngles.y = placement.yaw
+                    figure.enumerateHierarchy { node, _ in node.categoryBitMask = categoryBitMask }
+                    if !UIAccessibility.isReduceMotionEnabled {
+                        applyIdleBob(to: figure, phase: Double(typeIndex * 2 + copy) * 0.37)
+                    }
+                    root.addChildNode(figure)
+                }
             }
         }
     }
@@ -141,10 +158,22 @@ enum HelperWorkshopNodes {
         torsoNode.position = SCNVector3(0, 0.22, 0)
         root.addChildNode(torsoNode)
 
+        let head = SCNSphere(radius: 0.1)
+        head.materials = [solid(UIColor(red: 0.80, green: 0.60, blue: 0.45, alpha: 1))]
+        let headNode = SCNNode(geometry: head)
+        headNode.position = SCNVector3(0, 0.52, 0)
+        root.addChildNode(headNode)
+
+        let hat = SCNCylinder(radius: 0.11, height: 0.06)
+        hat.materials = [solid(ConstructionTheme.hardHat)]
+        let hatNode = SCNNode(geometry: hat)
+        hatNode.position = SCNVector3(0, 0.61, 0)
+        root.addChildNode(hatNode)
+
         let beam = SCNBox(width: 0.55, height: 0.06, length: 0.08, chamferRadius: 0.01)
         beam.materials = [solid(UIColor(red: 0.72, green: 0.52, blue: 0.28, alpha: 1))]
         let beamNode = SCNNode(geometry: beam)
-        beamNode.position = SCNVector3(0, 0.48, 0)
+        beamNode.position = SCNVector3(0, 0.3, 0.13)
         root.addChildNode(beamNode)
         return root
     }
@@ -197,7 +226,6 @@ enum HelperWorkshopNodes {
     }
 
     private static func applyIdleBob(to node: SCNNode, phase: Double) {
-        node.removeAction(forKey: idleActionKey)
         let up = SCNAction.moveBy(x: 0, y: 0.04, z: 0, duration: 0.9)
         up.timingMode = .easeInEaseOut
         let down = up.reversed()

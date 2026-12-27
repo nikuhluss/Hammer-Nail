@@ -93,9 +93,9 @@ final class YardItemCell: UITableViewCell {
             accessoryType = .checkmark
             accessoryView = nil
             tintColor = ConstructionTheme.safetyOrange
-        case .buy(let title, let enabled, let tag, let target, let action):
+        case .buy(let title, let spokenTitle, let enabled, let tag, let target, let action):
             accessoryType = .none
-            let button = makeBuyButton(title: title, enabled: enabled)
+            let button = makeBuyButton(title: title, spokenTitle: spokenTitle, enabled: enabled)
             button.tag = tag
             button.addTarget(target, action: action, for: .touchUpInside)
             accessoryView = button
@@ -103,21 +103,22 @@ final class YardItemCell: UITableViewCell {
         }
     }
 
-    private func makeBuyButton(title: String, enabled: Bool) -> UIButton {
+    private func makeBuyButton(title: String, spokenTitle: String?, enabled: Bool) -> UIButton {
         let button = UIButton(type: .system)
         var config = UIButton.Configuration.filled()
         config.title = title
-        config.baseForegroundColor = .white
-        config.baseBackgroundColor = enabled ? ConstructionTheme.safetyOrange : .systemGray
+        // Set explicitly: UIKit washes out base colors when the button is disabled.
+        config.background.backgroundColor = enabled ? ConstructionTheme.safetyOrange : ConstructionTheme.sawdust
         config.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 14)
         config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
             var outgoing = incoming
             outgoing.font = ConstructionTheme.yardBuyFont()
+            outgoing.foregroundColor = enabled ? .white : ConstructionTheme.inkSecondary
             return outgoing
         }
         button.configuration = config
         button.isEnabled = enabled
-        button.accessibilityLabel = enabled ? "Buy for \(title)" : "Cannot afford \(title)"
+        button.accessibilityLabel = spokenTitle ?? (enabled ? "Buy for \(title)" : "Cannot afford \(title)")
         button.sizeToFit()
         return button
     }
@@ -126,7 +127,7 @@ final class YardItemCell: UITableViewCell {
 enum YardAccessory {
     case none
     case checkmark
-    case buy(title: String, enabled: Bool, tag: Int, target: Any?, action: Selector)
+    case buy(title: String, spokenTitle: String? = nil, enabled: Bool, tag: Int, target: Any?, action: Selector)
 }
 
 final class YardViewController: UIViewController {
@@ -138,6 +139,8 @@ final class YardViewController: UIViewController {
     private let tableView = UITableView(frame: .zero, style: .insetGrouped)
     private let bucksLabel = UILabel()
     private var buyQuantity: HelperBuyQuantity = .one
+    private lazy var tableBelowQuantity = tableView.topAnchor.constraint(equalTo: buyQuantityControl.bottomAnchor, constant: 10)
+    private lazy var tableBelowSegments = tableView.topAnchor.constraint(equalTo: segmentedControl.bottomAnchor, constant: 10)
 
     private enum Segment: Int {
         case handles = 0
@@ -218,7 +221,6 @@ final class YardViewController: UIViewController {
             buyQuantityControl.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
             buyQuantityControl.heightAnchor.constraint(greaterThanOrEqualToConstant: 32),
 
-            tableView.topAnchor.constraint(equalTo: buyQuantityControl.bottomAnchor, constant: 10),
             tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
@@ -243,15 +245,22 @@ final class YardViewController: UIViewController {
         dismiss(animated: true)
     }
 
+    private func updateQuantityControlVisibility() {
+        let showsQuantity = currentSegment == .helpers
+        buyQuantityControl.isHidden = !showsQuantity
+        // Deactivate first so the two top constraints never conflict.
+        (showsQuantity ? tableBelowSegments : tableBelowQuantity).isActive = false
+        (showsQuantity ? tableBelowQuantity : tableBelowSegments).isActive = true
+    }
+
     @objc private func segmentChanged() {
-        buyQuantityControl.isHidden = currentSegment != .helpers
-        tableView.reloadData()
+        refreshHeader()
     }
 
     @objc private func buyQuantityChanged() {
         let index = buyQuantityControl.selectedSegmentIndex
         buyQuantity = HelperBuyQuantity.allCases[safe: index] ?? .one
-        tableView.reloadData()
+        refreshHeader()
     }
 
     private func applySegmentStyle(_ control: UISegmentedControl, font: UIFont) {
@@ -272,7 +281,7 @@ final class YardViewController: UIViewController {
             lines.append("Blueprints: \(gameModel.state.blueprints) · \(pct)% production")
         }
         bucksLabel.text = lines.joined(separator: "\n")
-        buyQuantityControl.isHidden = currentSegment != .helpers
+        updateQuantityControlVisibility()
         tableView.reloadData()
     }
 
@@ -485,14 +494,13 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
 
     private func configureActiveWorkOrder(_ cell: YardItemCell) {
         guard let job = gameModel.currentJob,
-              let number = GameCatalog.workOrderNumber(forJobIndex: gameModel.state.currentJobIndex) else {
+              gameModel.isOnWorkOrder else {
             cell.configure(title: "Work Orders", detail: "Complete all job chapters to unlock.", accessory: .none)
             return
         }
         cell.configure(
             title: "▶ \(job.name)",
-            detail: YardRowCopy.workOrderDetail(
-                number: number,
+            detail: YardRowCopy.jobCurrentDetail(
                 progress: gameModel.state.currentJobProgress,
                 required: job.nailsRequired,
                 reward: job.builderBucksReward
@@ -513,6 +521,7 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
             titleColor: ConstructionTheme.blueprint,
             accessory: .buy(
                 title: "Renovate",
+                spokenTitle: "Start Blueprint Renovation",
                 enabled: true,
                 tag: 0,
                 target: self,
@@ -549,7 +558,6 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
             let result = self.gameModel.performBlueprintRenovation()
             self.showToast(result.message)
             self.refreshHeader()
-            self.delegate?.yardDidChangeGameState()
             self.delegate?.yardDidRequestBlueprintRenovation()
         })
         present(alert, animated: true)

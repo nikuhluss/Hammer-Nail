@@ -18,8 +18,7 @@ struct YardTypographyTests {
             milestoneMultiplier: 2.0,
             blurb: "Steady helper."
         )
-        #expect(milestoneDetail.contains("2"))
-        #expect(milestoneDetail.contains("milestone"))
+        #expect(milestoneDetail == "+1.0/s each (10/s total) · 2× milestone bonus, next at 25 — Steady helper.")
         #expect(detail.hasPrefix("+0.5/s each"))
         #expect(detail.contains("Steady helper."))
     }

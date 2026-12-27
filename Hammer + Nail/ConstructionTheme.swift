@@ -191,8 +191,9 @@ enum YardRowCopy {
         let total = each * Double(owned)
         let milestoneNote: String
         if milestoneMultiplier > 1.0 {
-            let unlocked = GameCatalog.unlockedCrewMilestones(owned: owned).count
-            milestoneNote = " · Crew \(unlocked)× milestone (\(ConstructionTheme.formatNailsPerSecond(milestoneMultiplier))×)"
+            let bonus = " · \(Int(milestoneMultiplier))× milestone bonus"
+            milestoneNote = GameCatalog.nextCrewMilestone(owned: owned)
+                .map { "\(bonus), next at \($0.ownedRequired)" } ?? bonus
         } else if let next = GameCatalog.nextCrewMilestone(owned: owned) {
             milestoneNote = " · Next milestone at \(next.ownedRequired)"
         } else {
@@ -208,10 +209,8 @@ enum YardRowCopy {
         case .ten:
             return "10× \(ConstructionTheme.formatBucks(totalCost)) BB"
         case .max:
-            if quantity <= 0 {
-                return "Max \(ConstructionTheme.formatBucks(totalCost)) BB"
-            }
-            return "\(quantity)× \(ConstructionTheme.formatBucks(totalCost)) BB"
+            // With nothing affordable the quote is the price of the next one.
+            return "\(max(quantity, 1))× \(ConstructionTheme.formatBucks(totalCost)) BB"
         }
     }
 
@@ -225,10 +224,6 @@ enum YardRowCopy {
 
     static func jobUnlockedDetail(required: Int, reward: Int) -> String {
         "\(required) nails · \(reward) Builder Bucks"
-    }
-
-    static func workOrderDetail(number: Int, progress: Int, required: Int, reward: Int) -> String {
-        "Work Order #\(number) · \(progress)/\(required) nails · Pays \(reward) Builder Bucks"
     }
 
     static func buyButtonTitle(cost: Int) -> String {

@@ -1,0 +1,84 @@
+//
+//  HelperWorkshopNodesTests.swift
+//  Hammer + NailTests
+//
+
+import SceneKit
+import Testing
+@testable import HammerAndNail
+
+@MainActor
+struct HelperWorkshopNodesTests {
+
+    private func figures(in scene: SCNScene) -> [SCNNode] {
+        scene.rootNode.childNode(withName: HelperWorkshopNodes.rootName, recursively: false)?.childNodes ?? []
+    }
+
+    private var fullCrew: [String: Int] {
+        Dictionary(uniqueKeysWithValues: GameCatalog.helpers.map { ($0.id, 50) })
+    }
+
+    @Test func secondFigureAppearsAtFirstMilestone() {
+        #expect(HelperWorkshopNodes.visibleFigureCount(owned: 0) == 0)
+        #expect(HelperWorkshopNodes.visibleFigureCount(owned: 1) == 1)
+        #expect(HelperWorkshopNodes.visibleFigureCount(owned: 9) == 1)
+        #expect(HelperWorkshopNodes.visibleFigureCount(owned: 10) == 2)
+        #expect(HelperWorkshopNodes.visibleFigureCount(owned: 500) == 2)
+    }
+
+    @Test func repeatedSyncKeepsExistingFigures() throws {
+        let scene = SCNScene()
+        HelperWorkshopNodes.sync(in: scene, helperCounts: ["apprentice": 1])
+        let original = try #require(figures(in: scene).first)
+
+        HelperWorkshopNodes.sync(in: scene, helperCounts: ["apprentice": 2])
+        #expect(figures(in: scene).count == 1)
+        #expect(figures(in: scene).first === original)
+
+        HelperWorkshopNodes.sync(in: scene, helperCounts: ["apprentice": 10, "crane": 1])
+        #expect(figures(in: scene).count == 3)
+        #expect(figures(in: scene).contains { $0 === original })
+    }
+
+    @Test func renovatedCrewLeavesTheScene() {
+        let scene = SCNScene()
+        HelperWorkshopNodes.sync(in: scene, helperCounts: fullCrew)
+        #expect(figures(in: scene).count == GameCatalog.helpers.count * 2)
+        HelperWorkshopNodes.sync(in: scene, helperCounts: [:])
+        #expect(figures(in: scene).isEmpty)
+    }
+
+    @Test func fullCrewStaysClearOfTheNailAndOutOfTapHitTests() {
+        let scene = SCNScene()
+        HelperWorkshopNodes.sync(in: scene, helperCounts: fullCrew)
+        for figure in figures(in: scene) {
+            figure.enumerateHierarchy { node, _ in
+                #expect(node.categoryBitMask == HelperWorkshopNodes.categoryBitMask)
+                guard node.geometry != nil else { return }
+                let (low, high) = node.boundingBox
+                let corners = [low.x, high.x].flatMap { x in
+                    [low.y, high.y].flatMap { y in
+                        [low.z, high.z].map { z in
+                            node.convertPosition(SCNVector3(x, y, z), to: scene.rootNode).x
+                        }
+                    }
+                }
+                let isLeft = corners.allSatisfy { $0 < -0.35 }
+                let isRight = corners.allSatisfy { $0 > 0.35 }
+                #expect(isLeft || isRight, "\(figure.name ?? "") covers the nail")
+            }
+        }
+    }
+
+    @Test func mixedBatchIsNotAnnouncedAsWorkOrders() {
+        let finalJob = GameCatalog.jobs[GameCatalog.jobs.count - 1]
+        let mixed = JobCompletionBannerItem.from(jobs: [finalJob, GameCatalog.workOrder(number: 1)], bucks: 1)
+        #expect(mixed?.title == "Jobs Complete!")
+
+        let orders = JobCompletionBannerItem.from(
+            jobs: [GameCatalog.workOrder(number: 1), GameCatalog.workOrder(number: 2)], bucks: 1
+        )
+        #expect(orders?.title == "Work Orders Complete!")
+        #expect(JobCompletionBannerItem.from(jobs: [GameCatalog.workOrder(number: 1)], bucks: 1)?.title == "Work Order Complete!")
+    }
+}

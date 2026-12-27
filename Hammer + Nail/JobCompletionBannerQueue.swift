@@ -14,9 +14,11 @@ struct JobCompletionBannerItem: Equatable {
     let blurb: String
     let builderBucksEarned: Int
     let completedJobCount: Int
+    /// False when a batch also finished a main chapter, so that chapter isn't announced as a Work Order.
+    let isWorkOrdersOnly: Bool
 
     var title: String {
-        if jobName.hasPrefix("Work Order") || blurb.contains("Repeatable contractor") {
+        if isWorkOrdersOnly {
             return completedJobCount > 1 ? "Work Orders Complete!" : "Work Order Complete!"
         }
         return completedJobCount > 1 ? "Jobs Complete!" : "Job Complete!"
@@ -26,7 +28,7 @@ struct JobCompletionBannerItem: Equatable {
         if completedJobCount == 1 {
             return "\(jobName)\n\(blurb)\n+\(builderBucksEarned) Builder Bucks"
         }
-        let noun = jobName.hasPrefix("Work Order") ? "work orders" : "jobs"
+        let noun = isWorkOrdersOnly ? "work orders" : "jobs"
         return "Finished \(completedJobCount) \(noun) ending with \(jobName).\n+\(builderBucksEarned) Builder Bucks"
     }
 
@@ -36,7 +38,8 @@ struct JobCompletionBannerItem: Equatable {
             jobName: jobs.count == 1 ? last.name : jobs.map(\.name).joined(separator: ", "),
             blurb: last.blurb,
             builderBucksEarned: bucks,
-            completedJobCount: jobs.count
+            completedJobCount: jobs.count,
+            isWorkOrdersOnly: !jobs.contains { job in GameCatalog.jobs.contains { $0.id == job.id } }
         )
     }
 }

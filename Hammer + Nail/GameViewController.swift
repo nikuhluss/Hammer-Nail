@@ -1586,19 +1586,19 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     func refreshHUD() {
         guard bucksLabel != nil else { return }
         let state = gameModel.state
-        var bucksLine = "Builder Bucks: \(ConstructionTheme.formatBucks(state.builderBucks))"
+        bucksLabel.text = "Builder Bucks: \(ConstructionTheme.formatBucks(state.builderBucks))"
+        var nailsLine = "Nails Hammered: \(ConstructionTheme.formatBucks(state.totalNailsHammered))"
         if state.blueprints > 0 {
             let pct = Int((gameModel.blueprintMultiplier * 100).rounded())
-            bucksLine += " · BP \(state.blueprints) (\(pct)%)"
+            nailsLine += " · Blueprints: \(state.blueprints) (\(pct)%)"
         }
-        bucksLabel.text = bucksLine
-        nailsLabel.text = "Nails Hammered: \(ConstructionTheme.formatBucks(state.totalNailsHammered))"
+        nailsLabel.text = nailsLine
         let wood = gameModel.currentWoodSpecies.displayName
         rateLabel.text = "\(ConstructionTheme.formatNailsPerSecond(gameModel.nailsPerSecond))/s · \(gameModel.nailsPerHit) per hit · \(GameCatalog.handle(at: state.handleTier).name) · \(wood)"
 
         if let job = gameModel.currentJob {
-            let prefix = gameModel.isOnWorkOrder ? "Work Order" : "Job"
-            jobLabel.text = "\(prefix): \(job.name)  (\(state.currentJobProgress)/\(job.nailsRequired))"
+            let title = gameModel.isOnWorkOrder ? job.name : "Job: \(job.name)"
+            jobLabel.text = "\(title)  (\(state.currentJobProgress)/\(job.nailsRequired))"
             let progress = Float(state.currentJobProgress) / Float(max(job.nailsRequired, 1))
             jobProgressView.setProgress(progress, animated: true)
             jobProgressView.isHidden = false
@@ -1664,9 +1664,6 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             if isGameCenterEnabled {
                 gameCenter.submitScore(gameModel.state.totalNailsHammered)
             }
-        }
-        if scnScene != nil {
-            HelperWorkshopNodes.pulseIdleAnimation(in: scnScene)
         }
     }
 
@@ -1951,7 +1948,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
         let location = gesture.location(in: scnView)
         let hits = scnView.hitTest(location, options: [
-            SCNHitTestOption.searchMode: SCNHitTestSearchMode.closest.rawValue
+            SCNHitTestOption.searchMode: SCNHitTestSearchMode.closest.rawValue,
+            SCNHitTestOption.categoryBitMask: ~HelperWorkshopNodes.categoryBitMask
         ])
         guard let first = hits.first else { return }
 
@@ -1995,22 +1993,14 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 extension GameViewController: YardViewControllerDelegate {
     func yardDidChangeGameState() {
         refreshHUD()
-        syncWorkshopHelpers()
-        syncBoardWoodSpeciesIfNeeded()
         updateNailDepth(animated: true, presentFreshNail: false)
         persistGame()
     }
 
     func yardDidRequestBlueprintRenovation() {
         refreshHUD()
-        syncWorkshopHelpers()
-        syncBoardWoodSpeciesIfNeeded()
         updateNailDepth(animated: false, presentFreshNail: true)
         persistGame()
-        showSimpleAlert(
-            title: "Blueprint Renovation",
-            message: "Workshop reset. Handles, Pro Hammer, colors, and Blueprints stay. Fresh jobs await!"
-        )
     }
 }
 
