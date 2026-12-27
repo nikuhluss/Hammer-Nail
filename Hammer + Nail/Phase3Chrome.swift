@@ -96,59 +96,164 @@ enum Phase3Chrome {
         }
     }
 
-    /// Compact crew-pairing glyph for synergy rows.
+    /// Two overlapping workshop badges showing the helpers a synergy pairs.
     static func synergyPairImage(id: CrewSynergyID, pointSize: CGFloat = 40) -> UIImage {
-        let labels: (String, String)
+        let pair: (ToolGlyph, ToolGlyph)
         switch id {
-        case .apprenticeFraming: labels = ("A", "F")
-        case .nailgunTapAssist: labels = ("N", "T")
-        case .pneumaticCrane: labels = ("P", "C")
+        case .apprenticeFraming: pair = (.symbol("person.fill"), .symbol("person.3.fill"))
+        case .nailgunTapAssist: pair = (.nailGun, .symbol("hammer.fill"))
+        case .pneumaticCrane: pair = (.compressor, .crane)
         }
-        let size = CGSize(width: pointSize, height: pointSize)
         let format = UIGraphicsImageRendererFormat()
-        format.scale = UIScreen.main.scale
         format.opaque = false
+        let size = CGSize(width: pointSize, height: pointSize)
         return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
-            let cg = ctx.cgContext
-            let left = CGRect(x: 2, y: 8, width: pointSize * 0.48, height: pointSize * 0.58)
-            let right = CGRect(x: pointSize * 0.42, y: 8, width: pointSize * 0.48, height: pointSize * 0.58)
-            drawToolBadge(in: left, letter: labels.0, fill: ConstructionTheme.hardHat, ink: ConstructionTheme.ink, context: cg)
-            drawToolBadge(in: right, letter: labels.1, fill: ConstructionTheme.safetyOrange, ink: .white, context: cg)
-            // Linking bracket
-            cg.setStrokeColor(ConstructionTheme.darkWood.cgColor)
-            cg.setLineWidth(1.5)
-            cg.move(to: CGPoint(x: left.maxX - 2, y: left.midY))
-            cg.addLine(to: CGPoint(x: right.minX + 2, y: right.midY))
-            cg.strokePath()
+            let side = pointSize * 0.58
+            let first = CGRect(x: 1, y: 1, width: side, height: side)
+            let second = CGRect(x: pointSize - side - 1, y: pointSize - side - 1, width: side, height: side)
+            drawToolBadge(pair.0, in: first, fill: ConstructionTheme.hardHat, ink: ConstructionTheme.ink, context: ctx.cgContext)
+            drawToolBadge(pair.1, in: second, fill: ConstructionTheme.safetyOrange, ink: .white, context: ctx.cgContext)
         }
     }
 
+    private enum ToolGlyph {
+        case symbol(String)
+        case nailGun
+        case compressor
+        case crane
+    }
+
     private static func drawToolBadge(
+        _ glyph: ToolGlyph,
         in rect: CGRect,
-        letter: String,
         fill: UIColor,
         ink: UIColor,
         context: CGContext
     ) {
-        let path = UIBezierPath(roundedRect: rect, cornerRadius: 6)
-        context.setFillColor(fill.cgColor)
-        context.addPath(path.cgPath)
-        context.fillPath()
-        context.setStrokeColor(ConstructionTheme.darkWood.withAlphaComponent(0.35).cgColor)
-        context.setLineWidth(1)
-        context.addPath(path.cgPath)
-        context.strokePath()
+        let badge = UIBezierPath(roundedRect: rect, cornerRadius: 6)
+        fill.setFill()
+        badge.fill()
+        ConstructionTheme.darkWood.setStroke()
+        badge.lineWidth = 1
+        badge.stroke()
 
-        let attrs: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: rect.height * 0.45, weight: .heavy),
-            .foregroundColor: ink,
-        ]
-        let text = letter as NSString
-        let textSize = text.size(withAttributes: attrs)
-        text.draw(
-            at: CGPoint(x: rect.midX - textSize.width / 2, y: rect.midY - textSize.height / 2),
-            withAttributes: attrs
-        )
+        let box = rect.insetBy(dx: rect.width * 0.16, dy: rect.height * 0.16)
+        if case .symbol(let name) = glyph {
+            guard let image = UIImage(systemName: name)?.withTintColor(ink, renderingMode: .alwaysOriginal) else { return }
+            let scale = min(box.width / image.size.width, box.height / image.size.height)
+            let fitted = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+            image.draw(in: CGRect(
+                x: box.midX - fitted.width / 2,
+                y: box.midY - fitted.height / 2,
+                width: fitted.width,
+                height: fitted.height
+            ))
+            return
+        }
+
+        // Custom tools are drawn on a unit square, then scaled into the badge.
+        context.saveGState()
+        context.translateBy(x: box.minX, y: box.minY)
+        context.scaleBy(x: box.width, y: box.height)
+        ink.setFill()
+        ink.setStroke()
+        func bar(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) {
+            UIBezierPath(rect: CGRect(x: x, y: y, width: width, height: height)).fill()
+        }
+        func disc(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat) {
+            UIBezierPath(ovalIn: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)).fill()
+        }
+        switch glyph {
+        case .symbol:
+            break
+        case .nailGun:
+            bar(0.0, 0.12, 0.72, 0.28)
+            bar(0.72, 0.18, 0.12, 0.16)
+            bar(0.84, 0.24, 0.16, 0.05)
+            bar(0.08, 0.40, 0.22, 0.52)
+            bar(0.52, 0.40, 0.14, 0.42)
+            bar(0.30, 0.56, 0.22, 0.08)
+        case .compressor:
+            UIBezierPath(roundedRect: CGRect(x: 0, y: 0.42, width: 1, height: 0.36), cornerRadius: 0.18).fill()
+            bar(0.18, 0.20, 0.34, 0.22)
+            bar(0.70, 0.28, 0.06, 0.16)
+            disc(0.73, 0.22, 0.12)
+            disc(0.22, 0.86, 0.12)
+            disc(0.78, 0.86, 0.12)
+        case .crane:
+            bar(0.24, 0.06, 0.12, 0.84)
+            bar(0.0, 0.18, 1.0, 0.10)
+            bar(0.0, 0.28, 0.16, 0.16)
+            bar(0.80, 0.28, 0.05, 0.28)
+            bar(0.70, 0.56, 0.25, 0.18)
+            bar(0.08, 0.88, 0.44, 0.10)
+        }
+        context.restoreGState()
+    }
+
+    // MARK: - Workshop toast
+
+    /// Brief cardstock toast, used in place of system alerts. Constrain it vertically from `position`.
+    static func showToast(
+        title: String? = nil,
+        message: String,
+        in view: UIView,
+        position: (UIView) -> NSLayoutConstraint
+    ) {
+        let identifier = "workshopToast"
+        view.subviews.filter { $0.accessibilityIdentifier == identifier }.forEach { $0.removeFromSuperview() }
+
+        let toast = UIView()
+        toast.accessibilityIdentifier = identifier
+        toast.backgroundColor = clipboard
+        toast.layer.cornerRadius = 12
+        toast.layer.borderWidth = 1.5
+        toast.layer.borderColor = brassDark.cgColor
+        toast.isUserInteractionEnabled = false
+        toast.translatesAutoresizingMaskIntoConstraints = false
+
+        func label(_ text: String, font: UIFont, color: UIColor) -> UILabel {
+            let label = UILabel()
+            label.text = text
+            label.font = font
+            label.textColor = color
+            label.textAlignment = .center
+            label.numberOfLines = 0
+            label.adjustsFontForContentSizeCategory = true
+            return label
+        }
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = 2
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        if let title {
+            stack.addArrangedSubview(label(title, font: ConstructionTheme.yardTitleFont(), color: ConstructionTheme.ink))
+        }
+        stack.addArrangedSubview(label(message, font: ConstructionTheme.yardBodyFont(), color: ConstructionTheme.ink))
+        toast.addSubview(stack)
+        view.addSubview(toast)
+
+        NSLayoutConstraint.activate([
+            position(toast),
+            toast.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            toast.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 28),
+            toast.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -28),
+            toast.widthAnchor.constraint(lessThanOrEqualToConstant: 420),
+            stack.topAnchor.constraint(equalTo: toast.topAnchor, constant: 10),
+            stack.leadingAnchor.constraint(equalTo: toast.leadingAnchor, constant: 14),
+            stack.trailingAnchor.constraint(equalTo: toast.trailingAnchor, constant: -14),
+            stack.bottomAnchor.constraint(equalTo: toast.bottomAnchor, constant: -10),
+        ])
+
+        UIAccessibility.post(notification: .announcement, argument: [title, message].compactMap { $0 }.joined(separator: ". "))
+        let reduceMotion = UIAccessibility.isReduceMotionEnabled
+        toast.alpha = 0
+        UIView.animate(withDuration: reduceMotion ? 0.01 : 0.22) { toast.alpha = 1 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
+            UIView.animate(withDuration: reduceMotion ? 0.01 : 0.2, animations: {
+                toast.alpha = 0
+            }, completion: { _ in toast.removeFromSuperview() })
+        }
     }
 
     // MARK: - Punch card stamps
@@ -232,7 +337,8 @@ enum Phase3Chrome {
         valueLabel.font = ConstructionTheme.yardTitleFont()
         valueLabel.textColor = ConstructionTheme.ink
         valueLabel.textAlignment = .center
-        valueLabel.numberOfLines = 2
+        valueLabel.adjustsFontSizeToFitWidth = true
+        valueLabel.minimumScaleFactor = 0.5
         valueLabel.adjustsFontForContentSizeCategory = true
         valueLabel.translatesAutoresizingMaskIntoConstraints = false
 
