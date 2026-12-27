@@ -1,6 +1,13 @@
 name: Sync App Store Connect
 
 on:
+  # Pushes have no inputs, so every flag below is off: this is a live sync.
+  push:
+    branches:
+      - main
+    paths:
+      - 'ci_scripts/asc_iap_images/**'
+      - 'ci_scripts/sync_app_store_connect.py'
   workflow_dispatch:
     inputs:
       dry_run:
