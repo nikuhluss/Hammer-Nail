@@ -12,6 +12,14 @@ struct YardTypographyTests {
     @Test func helperCopyKeepsOwnedCountAndRate() {
         #expect(YardRowCopy.helperTitle(name: "Apprentice", owned: 3) == "Apprentice  ×3")
         let detail = YardRowCopy.helperDetail(nailsPerSecond: 0.5, blurb: "Steady helper.")
+        let milestoneDetail = YardRowCopy.helperDetail(
+            baseNailsPerSecond: 0.5,
+            owned: 10,
+            milestoneMultiplier: 2.0,
+            blurb: "Steady helper."
+        )
+        #expect(milestoneDetail.contains("2"))
+        #expect(milestoneDetail.contains("milestone"))
         #expect(detail.hasPrefix("+0.5/s each"))
         #expect(detail.contains("Steady helper."))
     }

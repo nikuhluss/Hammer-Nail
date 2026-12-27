@@ -208,7 +208,10 @@ struct GameModelTests {
         }
 
         #expect(model.isAllJobsComplete)
-        #expect(model.currentJob == nil)
+        #expect(model.isAllMainJobsComplete)
+        // Phase 2: Work Orders continue after the main board.
+        #expect(model.currentJob?.id == "workorder-1")
+        #expect(model.isOnWorkOrder)
     }
 
     @Test func jobBoardPaysExactBuilderBucksTotals() {

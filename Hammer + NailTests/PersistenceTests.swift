@@ -175,5 +175,67 @@ struct PersistenceTests {
         let migrated = GameState.migrated(from: decoded)
         #expect(migrated.totalNailsHammered == 50)
         #expect(migrated.builderBucks == 10)
+        #expect(migrated.schemaVersion == GameState.currentSchemaVersion)
+        #expect(migrated.runNailsHammered == 50)
+        #expect(migrated.blueprints == 0)
+    }
+
+    @Test func blueprintRenovationPersistsThroughSaveLoad() throws {
+        try withIsolatedStore {
+            var state = GameState.fresh()
+            state.currentJobIndex = GameCatalog.jobs.count
+            state.runNailsHammered = 1_000_000
+            state.handleTier = 3
+            state.hasProHammer = true
+            let model = GameModel(state: state)
+            #expect(model.performBlueprintRenovation().success)
+            GamePersistence.save(model.state)
+
+            let loaded = try #require(GamePersistence.load())
+            #expect(loaded.blueprints == model.state.blueprints)
+            #expect(loaded.renovationCount == 1)
+            #expect(loaded.handleTier == 3)
+            #expect(loaded.hasProHammer)
+            #expect(loaded.currentJobIndex == 0)
+            #expect(loaded.schemaVersion == 2)
+        }
+    }
+
+    @Test func v1SaveMigratesToV2WithoutLosingProgress() throws {
+        try withIsolatedStore {
+            let v1JSON = """
+            {
+              "schemaVersion": 1,
+              "totalNailsHammered": 55000,
+              "builderBucks": 12345,
+              "currentJobIndex": 9,
+              "currentJobProgress": 500,
+              "handleTier": 4,
+              "helperCounts": {"apprentice": 7, "nailgun": 2},
+              "lastSaveDate": 100,
+              "hasProHammer": true,
+              "creditedTransactionIDs": ["tx-legacy"]
+            }
+            """
+            try Data(v1JSON.utf8).write(to: GamePersistence.saveURL, options: [.atomic])
+
+            let loaded = try #require(GamePersistence.load())
+            #expect(loaded.schemaVersion == 2)
+            #expect(loaded.totalNailsHammered == 55000)
+            #expect(loaded.runNailsHammered == 55000)
+            #expect(loaded.builderBucks == 12345)
+            #expect(loaded.currentJobIndex == 9)
+            #expect(loaded.currentJobProgress == 500)
+            #expect(loaded.handleTier == 4)
+            #expect(loaded.helperCounts["apprentice"] == 7)
+            #expect(loaded.helperCounts["nailgun"] == 2)
+            #expect(loaded.hasProHammer)
+            #expect(loaded.creditedTransactionIDs == ["tx-legacy"])
+            #expect(loaded.blueprints == 0)
+            #expect(loaded.renovationCount == 0)
+            for helper in GameCatalog.helpers {
+                #expect(loaded.helperCounts[helper.id] != nil)
+            }
+        }
     }
 }

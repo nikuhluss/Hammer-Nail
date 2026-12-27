@@ -229,6 +229,9 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     var scnScene: SCNScene!
     var hammerNode: SCNNode!
     var nailNode: SCNNode!
+    var boardNode: SCNNode!
+    /// Tracks last applied board wood so we only rebuild materials on chapter change.
+    var appliedWoodSpecies: WoodSpecies?
 
     // Idle clicker game model (persisted)
     var gameModel: GameModel!
@@ -884,16 +887,19 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         nailNode.addChildNode(nailShaftNode)
         nailNode.position = SCNVector3(x: 0, y: 0.5, z: 0) // Original nail position
 
-        // Cartoon maple wood board (warm honey face grain + end-grain sides)
+        // Cartoon wood board — species advances with job chapters (Phase 2).
+        let species = gameModel?.currentWoodSpecies ?? .maple
         let boardGeo = SCNBox(width: 3.0, height: 1.5, length: 2, chamferRadius: 0.06)
-        boardGeo.materials = MapleWoodStyle.boxMaterials()
+        boardGeo.materials = MapleWoodStyle.boxMaterials(for: species)
 
-        let boardNode = SCNNode(geometry: boardGeo)
+        boardNode = SCNNode(geometry: boardGeo)
         boardNode.name = "mapleWoodBoard"
         boardNode.position = SCNVector3(x: 0, y: -1.0, z: 0) // Original board position
         scnScene.rootNode.addChildNode(boardNode)
+        appliedWoodSpecies = species
 
         scnScene.rootNode.addChildNode(nailNode)
+        syncWorkshopHelpers()
     }
     
 
@@ -1481,12 +1487,19 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     func refreshHUD() {
         guard bucksLabel != nil else { return }
         let state = gameModel.state
-        bucksLabel.text = "Builder Bucks: \(ConstructionTheme.formatBucks(state.builderBucks))"
+        var bucksLine = "Builder Bucks: \(ConstructionTheme.formatBucks(state.builderBucks))"
+        if state.blueprints > 0 {
+            let pct = Int((gameModel.blueprintMultiplier * 100).rounded())
+            bucksLine += " · BP \(state.blueprints) (\(pct)%)"
+        }
+        bucksLabel.text = bucksLine
         nailsLabel.text = "Nails Hammered: \(ConstructionTheme.formatBucks(state.totalNailsHammered))"
-        rateLabel.text = "\(ConstructionTheme.formatNailsPerSecond(gameModel.nailsPerSecond))/s · \(gameModel.nailsPerHit) per hit · \(GameCatalog.handle(at: state.handleTier).name)"
+        let wood = gameModel.currentWoodSpecies.displayName
+        rateLabel.text = "\(ConstructionTheme.formatNailsPerSecond(gameModel.nailsPerSecond))/s · \(gameModel.nailsPerHit) per hit · \(GameCatalog.handle(at: state.handleTier).name) · \(wood)"
 
         if let job = gameModel.currentJob {
-            jobLabel.text = "Job: \(job.name)  (\(state.currentJobProgress)/\(job.nailsRequired))"
+            let prefix = gameModel.isOnWorkOrder ? "Work Order" : "Job"
+            jobLabel.text = "\(prefix): \(job.name)  (\(state.currentJobProgress)/\(job.nailsRequired))"
             let progress = Float(state.currentJobProgress) / Float(max(job.nailsRequired, 1))
             jobProgressView.setProgress(progress, animated: true)
             jobProgressView.isHidden = false
@@ -1494,6 +1507,22 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             jobLabel.text = "All contractor jobs complete! Keep hammering for the leaderboard."
             jobProgressView.setProgress(1, animated: true)
         }
+
+        syncBoardWoodSpeciesIfNeeded()
+        syncWorkshopHelpers()
+    }
+
+    func syncBoardWoodSpeciesIfNeeded() {
+        guard boardNode != nil, gameModel != nil else { return }
+        let species = gameModel.currentWoodSpecies
+        guard appliedWoodSpecies != species else { return }
+        boardNode.geometry?.materials = MapleWoodStyle.boxMaterials(for: species)
+        appliedWoodSpecies = species
+    }
+
+    func syncWorkshopHelpers() {
+        guard scnScene != nil, gameModel != nil else { return }
+        HelperWorkshopNodes.sync(in: scnScene, helperCounts: gameModel.state.helperCounts)
     }
 
     func startIdleTimer() {
@@ -1524,6 +1553,9 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             if isGameCenterEnabled {
                 gameCenter.submitScore(gameModel.state.totalNailsHammered)
             }
+        }
+        if scnScene != nil {
+            HelperWorkshopNodes.pulseIdleAnimation(in: scnScene)
         }
     }
 
@@ -1584,14 +1616,17 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     func announceJobCompletions(_ jobs: [JobDefinition], bucks: Int) {
         guard !jobs.isEmpty else { return }
         let names = jobs.map(\.name).joined(separator: ", ")
+        let onlyWorkOrders = jobs.allSatisfy { $0.id.hasPrefix("workorder-") }
+        let title = onlyWorkOrders ? "Work Order Complete" : "Job Complete"
         let message = jobs.count == 1
             ? "Finished \(names)!\n+\(bucks) Builder Bucks"
             : "Finished \(jobs.count) jobs (\(names))!\n+\(bucks) Builder Bucks"
         // Avoid stacking alerts during long-press spam.
         if presentedViewController == nil {
-            showSimpleAlert(title: "Job Complete", message: message)
+            showSimpleAlert(title: title, message: message)
         }
         persistGame()
+        syncBoardWoodSpeciesIfNeeded()
     }
 
     func showOfflineSummary(_ summary: OfflineProgressSummary) {
@@ -1619,6 +1654,19 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 extension GameViewController: YardViewControllerDelegate {
     func yardDidChangeGameState() {
         refreshHUD()
+        syncWorkshopHelpers()
+        syncBoardWoodSpeciesIfNeeded()
         persistGame()
+    }
+
+    func yardDidRequestBlueprintRenovation() {
+        refreshHUD()
+        syncWorkshopHelpers()
+        syncBoardWoodSpeciesIfNeeded()
+        persistGame()
+        showSimpleAlert(
+            title: "Blueprint Renovation",
+            message: "Workshop reset. Handles, Pro Hammer, colors, and Blueprints stay. Fresh jobs await!"
+        )
     }
 }
