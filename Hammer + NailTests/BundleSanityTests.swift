@@ -24,7 +24,7 @@ struct BundleSanityTests {
         // When running unit tests, Bundle.main is the test host app.
         let displayName = bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
             ?? bundle.object(forInfoDictionaryKey: "CFBundleName") as? String
-        #expect(displayName == "Hammer + Nail" || displayName?.contains("Hammer") == true)
+        #expect(displayName == "Hammer!" || displayName?.contains("Hammer") == true)
 
         // GENERATE_INFOPLIST_FILE embeds ITSAppUsesNonExemptEncryption = NO.
         let usesNonExempt = bundle.object(forInfoDictionaryKey: "ITSAppUsesNonExemptEncryption") as? Bool
@@ -40,7 +40,7 @@ struct BundleSanityTests {
 
     @Test func executableNameIsAppStoreSafe() {
         // App Store Connect rejects CFBundleExecutable values containing + or other
-        // reserved characters (error 90121). The home-screen name stays "Hammer + Nail".
+        // reserved characters (error 90121). The Home Screen label is "Hammer!".
         let bundle = Bundle(for: GameModel.self)
         let executable = bundle.object(forInfoDictionaryKey: "CFBundleExecutable") as? String ?? ""
         #expect(executable == "HammerAndNail")
@@ -49,7 +49,7 @@ struct BundleSanityTests {
         #expect(executable.rangeOfCharacter(from: forbidden) == nil)
 
         let displayName = bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
-        #expect(displayName == "Hammer + Nail")
+        #expect(displayName == "Hammer!")
     }
 
     @Test func gameCenterLeaderboardIDIsStable() {

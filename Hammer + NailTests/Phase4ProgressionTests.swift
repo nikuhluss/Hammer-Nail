@@ -242,5 +242,12 @@ struct Phase4ProgressionTests {
             UIActivityViewController(activityItems: [], applicationActivities: nil),
             subjectForActivityType: nil
         ) == "Build Card test")
+
+        if #available(iOS 13.0, *) {
+            let metadata = item.activityViewControllerLinkMetadata(
+                UIActivityViewController(activityItems: [], applicationActivities: nil)
+            )
+            #expect(metadata?.title == "Hammer! Build Card")
+        }
     }
 }

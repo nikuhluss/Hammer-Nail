@@ -1,6 +1,6 @@
 # Release pipeline
 
-Free, Apple-native delivery for **Hammer + Nail**: GitHub Actions validates every PR, and merges to `main` can upload to App Store Connect / TestFlight using your App Store Connect API key (no paid CI or third-party release tools).
+Free, Apple-native delivery for **Hammer!** (Xcode project `Hammer + Nail`): GitHub Actions validates every PR, and merges to `main` can upload to App Store Connect / TestFlight using your App Store Connect API key (no paid CI or third-party release tools).
 
 ## PR validation gate
 
@@ -111,7 +111,7 @@ Xcode Cloud and this GitHub Actions release workflow both talk to the same App S
 
 Workflow: [`.github/workflows/sync-app-store-connect.yml`](../.github/workflows/sync-app-store-connect.yml) (manual **Actions → Sync App Store Connect**).
 
-`ci_scripts/sync_app_store_connect.py` creates/verifies the 13 IAPs, Game Center leaderboard, and uploads App Store Connect–compliant promotional images from `ci_scripts/asc_iap_images/<product_id>.png` (used on Apple’s payment sheet). It never submits an IAP for App Review. Use **dry_run** to preview; **force_images** to replace existing matching images.
+`ci_scripts/sync_app_store_connect.py` creates/verifies the 13 IAPs, Game Center leaderboard/achievements, App Store name/subtitle (`appInfoLocalizations`), and uploads App Store Connect–compliant promotional images from `ci_scripts/asc_iap_images/<product_id>.png` (used on Apple’s payment sheet). It never submits an IAP for App Review. Name/subtitle updates are skipped with a clear log when no editable App Info exists. Use **dry_run** to preview; **force_images** to replace existing matching images.
 
 ```bash
 # Regenerate StoreKit (512) + ASC (1024 RGB) artwork
@@ -154,4 +154,4 @@ xcodebuild build \
 - StoreKit product ID catalog alignment (`pro1`, `bb1`–`bb4`, color packs)
 - Game Center presentation / leaderboard ID stability
 - Bundle privacy manifest + export compliance settings
-- App Store executable name (`HammerAndNail`) while the home-screen name stays **Hammer + Nail**
+- App Store executable name (`HammerAndNail`) while the Home Screen label is **Hammer!**
