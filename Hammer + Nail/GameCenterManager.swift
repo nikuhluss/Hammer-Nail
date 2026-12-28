@@ -49,6 +49,8 @@ enum GameCenterAuthStatus: Equatable {
 enum GameCenterPresentation {
     static let leaderboardID = "com.app.Hammer_Nail.highscores"
     static let minimumScoreSubmitInterval: TimeInterval = 5
+    /// Achievement vendor ID prefix — keep in sync with `AchievementID.gameCenterID`.
+    static let achievementIDPrefix = "com.app.Hammer_Nail.achievement."
 
     static func authStatus(
         isAuthenticated: Bool,
@@ -154,6 +156,8 @@ final class GameCenterManager: NSObject, GKGameCenterControllerDelegate {
     private var isAuthenticating = false
     private var showLeaderboardAfterAuth = false
     private var pendingScoreToFlush: Int?
+    /// Achievement progress waiting for Game Center auth / connectivity.
+    private var pendingAchievementReports: [String: Double] = [:]
     /// When true, a Settings / menu tap is driving auth.
     private var userInitiatedSignIn = false
     /// True once this user-initiated attempt already presented GameKit’s auth view controller.
@@ -234,6 +238,9 @@ final class GameCenterManager: NSObject, GKGameCenterControllerDelegate {
                 if self.isEnabled, let score = self.pendingScoreToFlush {
                     self.submitScore(score, force: true)
                 }
+                if self.isEnabled {
+                    self.flushPendingAchievements()
+                }
 
                 guard wasUserInitiated else { return }
 
@@ -260,6 +267,52 @@ final class GameCenterManager: NSObject, GKGameCenterControllerDelegate {
             displayName: localPlayer.displayName,
             lastErrorDescription: lastErrorDescription
         )
+    }
+
+    /// Reports achievement progress from the current game state. Safe when Game Center is offline.
+    func reportAchievements(for state: GameState) {
+        let progressList = AchievementEvaluator.evaluate(state: state)
+        for progress in progressList {
+            let percent = progress.isComplete ? 100.0 : progress.percentComplete
+            queueAchievement(id: progress.id.gameCenterID, percentComplete: percent)
+        }
+        guard isEnabled else { return }
+        flushPendingAchievements()
+    }
+
+    /// Queues a single achievement percent (0...100). Never crashes if Game Center is unavailable.
+    func queueAchievement(id: String, percentComplete: Double) {
+        let clamped = min(100, max(0, percentComplete))
+        let previous = pendingAchievementReports[id] ?? 0
+        pendingAchievementReports[id] = max(previous, clamped)
+    }
+
+    private func flushPendingAchievements() {
+        guard isEnabled, !pendingAchievementReports.isEmpty else { return }
+        let snapshot = pendingAchievementReports
+        pendingAchievementReports.removeAll()
+
+        let achievements: [GKAchievement] = snapshot.map { id, percent in
+            let achievement = GKAchievement(identifier: id)
+            achievement.percentComplete = percent
+            achievement.showsCompletionBanner = percent >= 100
+            return achievement
+        }
+
+        GKAchievement.report(achievements) { [weak self] error in
+            if let error {
+                print("Error reporting achievements: \(error.localizedDescription)")
+                // Re-queue so a later sign-in / sync can retry.
+                DispatchQueue.main.async {
+                    for achievement in achievements {
+                        self?.queueAchievement(
+                            id: achievement.identifier,
+                            percentComplete: achievement.percentComplete
+                        )
+                    }
+                }
+            }
+        }
     }
 
     /// Submits lifetime nails hammered. Throttled unless `force` is true (e.g. entering background).

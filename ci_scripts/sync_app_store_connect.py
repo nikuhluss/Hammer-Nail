@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Idempotent App Store Connect sync for Hammer + Nail IAPs + Game Center leaderboard.
+"""Idempotent App Store Connect sync for Hammer + Nail IAPs + Game Center.
 
 Reads product metadata from Shop.storekit/Configuration.storekit and creates or
-verifies matching In-App Purchases and the lifetime high-score leaderboard via
-the official App Store Connect REST API.
+verifies matching In-App Purchases, the lifetime high-score leaderboard, and
+Phase 4 Game Center achievements via the official App Store Connect REST API.
 
 Never logs secret values or JWT tokens.
 """
@@ -33,6 +33,21 @@ LEADERBOARD_REFERENCE_NAME = "Lifetime Nails Hammered"
 LEADERBOARD_LOCALE_NAME = "Top Builders"
 LEADERBOARD_SUFFIX = " nails"
 LEADERBOARD_SUFFIX_SINGULAR = " nail"
+# Keep in sync with AchievementID in Hammer + Nail/Phase4Catalog.swift
+ACHIEVEMENTS: list[dict[str, Any]] = [
+    {"vendor": "com.app.Hammer_Nail.achievement.firstJob", "name": "First Nail Home", "points": 5},
+    {"vendor": "com.app.Hammer_Nail.achievement.birdhouse", "name": "Tiny Roof Pride", "points": 10},
+    {"vendor": "com.app.Hammer_Nail.achievement.shed", "name": "Backyard Crown", "points": 15},
+    {"vendor": "com.app.Hammer_Nail.achievement.cabin", "name": "Timberline Finish", "points": 20},
+    {"vendor": "com.app.Hammer_Nail.achievement.workOrder", "name": "Repeat Contractor", "points": 10},
+    {"vendor": "com.app.Hammer_Nail.achievement.wornGrip", "name": "Broken In", "points": 5},
+    {"vendor": "com.app.Hammer_Nail.achievement.crewTen", "name": "Small Crew", "points": 10},
+    {"vendor": "com.app.Hammer_Nail.achievement.goldenFive", "name": "Five Golden Catches", "points": 10},
+    {"vendor": "com.app.Hammer_Nail.achievement.goldenTwentyFive", "name": "Golden Nail Ace", "points": 20},
+    {"vendor": "com.app.Hammer_Nail.achievement.renovation", "name": "Blueprint Renovator", "points": 15},
+    {"vendor": "com.app.Hammer_Nail.achievement.nailsTenThousand", "name": "Ten Thousand Driven", "points": 15},
+    {"vendor": "com.app.Hammer_Nail.achievement.nailsOneMillion", "name": "Million Nail Club", "points": 25},
+]
 LOCALE = "en-US"
 NAME_MAX = 30
 DESCRIPTION_MAX = 55
@@ -975,6 +990,90 @@ def ensure_leaderboard_localization(client: ASCClient, leaderboard_id: str) -> s
     return "created" if not client.dry_run else "would-create"
 
 
+def build_achievement_payload(detail_id: str, spec: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "data": {
+            "type": "gameCenterAchievements",
+            "attributes": {
+                "vendorIdentifier": spec["vendor"],
+                "referenceName": spec["name"],
+                "points": int(spec["points"]),
+                "showBeforeEarned": True,
+                "repeatable": False,
+            },
+            "relationships": {
+                "gameCenterDetail": {
+                    "data": {
+                        "type": "gameCenterDetails",
+                        "id": detail_id,
+                    }
+                }
+            },
+        }
+    }
+
+
+def build_achievement_localization_payload(achievement_id: str, spec: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "data": {
+            "type": "gameCenterAchievementLocalizations",
+            "attributes": {
+                "locale": LOCALE,
+                "name": spec["name"],
+                "beforeEarnedDescription": spec["name"],
+                "afterEarnedDescription": spec["name"],
+            },
+            "relationships": {
+                "gameCenterAchievement": {
+                    "data": {
+                        "type": "gameCenterAchievements",
+                        "id": achievement_id,
+                    }
+                }
+            },
+        }
+    }
+
+
+def sync_achievements(client: ASCClient, app_id: str) -> list[ItemResult]:
+    results: list[ItemResult] = []
+    try:
+        detail_id, _detail_action = ensure_game_center_detail(client, app_id)
+    except Exception as exc:  # noqa: BLE001
+        return [ItemResult("achievements", "error", f"{type(exc).__name__}: {exc}")]
+
+    existing = client.paginate(
+        f"/v1/gameCenterDetails/{detail_id}/gameCenterAchievements",
+        params={"limit": "200"},
+    )
+    by_vendor = {
+        (item.get("attributes") or {}).get("vendorIdentifier"): item
+        for item in existing
+        if (item.get("attributes") or {}).get("vendorIdentifier")
+    }
+
+    for spec in ACHIEVEMENTS:
+        key = spec["vendor"]
+        try:
+            if key in by_vendor:
+                results.append(ItemResult(key, "ok", "exists"))
+                continue
+            payload = build_achievement_payload(detail_id, spec)
+            _status, created = client.post_json("/v1/gameCenterAchievements", payload)
+            if client.dry_run:
+                results.append(ItemResult(key, "would-create", "achievement"))
+                continue
+            achievement_id = created["data"]["id"]
+            loc_payload = build_achievement_localization_payload(achievement_id, spec)
+            client.post_json("/v1/gameCenterAchievementLocalizations", loc_payload)
+            results.append(ItemResult(key, "created", f"points={spec['points']}"))
+        except ASCError as exc:
+            results.append(ItemResult(key, "error", str(exc)))
+        except Exception as exc:  # noqa: BLE001
+            results.append(ItemResult(key, "error", f"{type(exc).__name__}: {exc}"))
+    return results
+
+
 def sync_leaderboard(client: ASCClient, app_id: str) -> ItemResult:
     key = LEADERBOARD_VENDOR_ID
     try:
@@ -1142,6 +1241,11 @@ def run_sync(
     lb = sync_leaderboard(client, app_id)
     print(f"  {lb.status}: {lb.detail}")
     results.append(lb)
+
+    print("\n→ Game Center achievements (Phase 4)")
+    for item in sync_achievements(client, app_id):
+        print(f"  {item.status}: {item.key} ({item.detail})")
+        results.append(item)
 
     print_summary(results)
     write_github_summary(results, dry_run=dry_run)

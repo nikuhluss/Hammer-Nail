@@ -27,6 +27,19 @@ ok "PrivacyInfo.xcprivacy tracking disabled"
   || fail "Game Center entitlement missing"
 ok "Game Center entitlement enabled"
 
+# Entitlements include iCloud Key-Value Storage (Phase 4 save sync)
+/usr/libexec/PlistBuddy -c 'Print :com.apple.developer.ubiquity-kvstore-identifier' "Hammer + Nail/Hammer + Nail.entitlements" \
+  | grep -q 'TeamIdentifierPrefix' \
+  || fail "iCloud Key-Value Storage entitlement missing"
+ok "iCloud Key-Value Storage entitlement present"
+
+# Achievement IDs stable (Phase 4)
+grep -q 'com.app.Hammer_Nail.achievement.' "Hammer + Nail/Phase4Catalog.swift" \
+  || fail "Game Center achievement ID prefix missing"
+grep -q 'case nailsOneMillion' "Hammer + Nail/Phase4Catalog.swift" \
+  || fail "Expected Phase 4 achievement cases missing"
+ok "Game Center achievement catalog present"
+
 # Export compliance key in generated Info.plist settings
 grep -q 'INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO' "Hammer + Nail.xcodeproj/project.pbxproj" \
   || fail "ITSAppUsesNonExemptEncryption must be NO in project settings"

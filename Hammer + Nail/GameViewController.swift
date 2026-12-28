@@ -62,17 +62,19 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             case 0:
                 self.showLeaderboard()
             case 1:
+                self.openWorkshop()
+            case 2:
                 self.updateAvailableColors()
                 self.presentCustomizationScreen()
-            case 2:
+            case 3:
                 // Always open the Shop. Loading / empty / error UI lives inside Jobsite Shop
                 // so we never block behind a misleading "check your internet" alert.
                 self.presentShop(manager: self.storeManager)
-            case 3:
-                self.openYard()
             case 4:
-                self.openSettings()
+                self.openYard()
             case 5:
+                self.openSettings()
+            case 6:
                 self.shareProgress()
             default:
                 break
@@ -128,7 +130,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         menuStackView.addArrangedSubview(menuTitleLabel)
         menuStackView.setCustomSpacing(18, after: menuTitleLabel)
 
-        let options = ["Leaderboard", "Customize", "Shop", "Contractor Yard", "Settings", "Share"]
+        let options = ["Leaderboard", "Workshop", "Customize", "Shop", "Contractor Yard", "Settings", "Share"]
 
         for (index, option) in options.enumerated() {
             let button = UIButton(type: .system)
@@ -177,7 +179,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             menuButton.heightAnchor.constraint(equalToConstant: 44),
             menuView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             menuView.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            menuView.widthAnchor.constraint(equalToConstant: 280),
+            menuView.widthAnchor.constraint(equalToConstant: 300),
 
             // Stack View inside Menu View
             menuStackView.topAnchor.constraint(equalTo: menuView.topAnchor, constant: 20),
@@ -314,6 +316,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     var previewStatusBadge: UILabel!
     var customizeSaveButton: UIButton!
     var lastEditedCustomizePart: CustomizePart = .head
+    var appliedNailFinishID: String?
+    var achievementToastView: UIView?
 
     enum CustomizePart {
         case head
@@ -407,6 +411,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             pendingOfflineSummary = offline
         }
         persistGame()
+        performiCloudSync(showToast: false)
 
         Task {
             try? await Task.sleep(nanoseconds: 1_000_000_000)
@@ -712,7 +717,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         customizationContainerView.addSubview(closeButton)
 
         let titleLabel = UILabel()
-        titleLabel.text = "Customize Hammer"
+        titleLabel.text = "Customize Workshop"
         titleLabel.font = ConstructionTheme.menuTitleFont()
         titleLabel.textColor = ConstructionTheme.ink
         titleLabel.textAlignment = .center
@@ -808,6 +813,18 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         customizeSaveButton.translatesAutoresizingMaskIntoConstraints = false
         customizationContainerView.addSubview(customizeSaveButton)
 
+        let finishesButton = UIButton(type: .system)
+        finishesButton.setTitle("Nail Finishes & Board Stains", for: .normal)
+        finishesButton.titleLabel?.font = ConstructionTheme.yardBuyFont()
+        finishesButton.titleLabel?.adjustsFontForContentSizeCategory = true
+        finishesButton.setTitleColor(.white, for: .normal)
+        finishesButton.backgroundColor = ConstructionTheme.blueprint
+        finishesButton.layer.cornerRadius = 12
+        finishesButton.accessibilityIdentifier = "customize.finishes"
+        finishesButton.addTarget(self, action: #selector(openCosmeticPicker), for: .touchUpInside)
+        finishesButton.translatesAutoresizingMaskIntoConstraints = false
+        customizationContainerView.addSubview(finishesButton)
+
         let padding: CGFloat = 16
         let carouselHeight: CGFloat = 58
 
@@ -854,7 +871,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             hammerPreviewView.trailingAnchor.constraint(equalTo: previewChrome.trailingAnchor, constant: -8),
             hammerPreviewView.bottomAnchor.constraint(equalTo: previewChrome.bottomAnchor, constant: -8),
             // Tall enough viewport for a vertical hammer with padding at both ends.
-            hammerPreviewView.heightAnchor.constraint(equalTo: customizationContainerView.widthAnchor, multiplier: 0.58),
+            hammerPreviewView.heightAnchor.constraint(equalTo: customizationContainerView.widthAnchor, multiplier: 0.48),
 
             headLabel.topAnchor.constraint(equalTo: previewChrome.bottomAnchor, constant: 12),
             headLabel.leadingAnchor.constraint(equalTo: customizationContainerView.leadingAnchor, constant: padding),
@@ -874,7 +891,12 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             handleColorCollectionView.trailingAnchor.constraint(equalTo: customizationContainerView.trailingAnchor),
             handleColorCollectionView.heightAnchor.constraint(equalToConstant: carouselHeight),
 
-            customizeSaveButton.topAnchor.constraint(equalTo: handleColorCollectionView.bottomAnchor, constant: 14),
+            finishesButton.topAnchor.constraint(equalTo: handleColorCollectionView.bottomAnchor, constant: 12),
+            finishesButton.leadingAnchor.constraint(equalTo: customizationContainerView.leadingAnchor, constant: padding),
+            finishesButton.trailingAnchor.constraint(equalTo: customizationContainerView.trailingAnchor, constant: -padding),
+            finishesButton.heightAnchor.constraint(equalToConstant: 44),
+
+            customizeSaveButton.topAnchor.constraint(equalTo: finishesButton.bottomAnchor, constant: 10),
             customizeSaveButton.leadingAnchor.constraint(equalTo: customizationContainerView.leadingAnchor, constant: padding),
             customizeSaveButton.trailingAnchor.constraint(equalTo: customizationContainerView.trailingAnchor, constant: -padding),
             customizeSaveButton.heightAnchor.constraint(equalToConstant: 48),
@@ -882,6 +904,15 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         ])
 
         refreshCustomizePreviewChrome()
+    }
+
+    @objc func openCosmeticPicker() {
+        let picker = CosmeticPickerViewController(gameModel: gameModel)
+        picker.delegate = self
+        let nav = UINavigationController(rootViewController: picker)
+        ConstructionTheme.applyReadableNavigationBar(to: nav)
+        nav.modalPresentationStyle = .pageSheet
+        present(nav, animated: true)
     }
 
     // --- NEW: Helper to create Collection Views ---
@@ -1022,11 +1053,12 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
     func createNail() {
         // Use original nail and board geometry and positioning
+        let finish = EarnableCosmeticCatalog.nailFinish(id: gameModel?.state.equippedNailFinishID)
         let nailHeadGeo = SCNCylinder(radius: 0.15, height: 0.1)
-        nailHeadGeo.firstMaterial?.diffuse.contents = UIColor.lightGray
+        nailHeadGeo.firstMaterial?.diffuse.contents = finish.color
 
         let nailShaftGeo = SCNCylinder(radius: 0.03, height: 1.2)
-        nailShaftGeo.firstMaterial?.diffuse.contents = UIColor.darkGray
+        nailShaftGeo.firstMaterial?.diffuse.contents = finish.color.withAlphaComponent(0.92)
 
         let nailHeadNode = SCNNode(geometry: nailHeadGeo)
         nailHeadNode.name = "nailHead"
@@ -1041,9 +1073,10 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         nailNode.addChildNode(nailHeadNode)
         nailNode.addChildNode(nailShaftNode)
         nailNode.position = SCNVector3(x: 0, y: NailProgressDepth.fullyRaisedY, z: 0)
+        appliedNailFinishID = finish.id
 
-        // Cartoon wood board — species advances with job chapters (Phase 2).
-        let species = gameModel?.currentWoodSpecies ?? .maple
+        // Cartoon wood board — chapter species, unless a custom board stain is equipped.
+        let species = gameModel?.displayWoodSpecies ?? .maple
         let boardGeo = SCNBox(width: 3.0, height: 1.5, length: 2, chamferRadius: 0.06)
         boardGeo.materials = MapleWoodStyle.boxMaterials(for: species)
 
@@ -1673,8 +1706,77 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     }
 
     func persistGame() {
+        let grants = gameModel.grantPendingCosmeticsAndAchievements()
         gameModel.markSaved()
         GamePersistence.save(gameModel.state)
+        gameCenter.reportAchievements(for: gameModel.state)
+        if !grants.achievements.isEmpty {
+            presentAchievementToasts(grants.achievements)
+        }
+    }
+
+    func presentAchievementToasts(_ achievements: [AchievementID]) {
+        guard let first = achievements.first else { return }
+        presentSubtleToast(title: "Craftsmanship Mark", body: first.title)
+    }
+
+    func presentSubtleToast(title: String, body: String) {
+        achievementToastView?.removeFromSuperview()
+        let toast = UIView()
+        toast.backgroundColor = ConstructionTheme.cardFill
+        toast.layer.cornerRadius = 12
+        toast.layer.borderWidth = 1.5
+        toast.layer.borderColor = Phase3Chrome.brassDark.cgColor
+        toast.translatesAutoresizingMaskIntoConstraints = false
+        toast.isUserInteractionEnabled = false
+        toast.accessibilityIdentifier = "achievementToast"
+
+        let titleLabel = UILabel()
+        titleLabel.text = title
+        titleLabel.font = ConstructionTheme.yardMetaFont()
+        titleLabel.textColor = Phase3Chrome.brassInk
+        titleLabel.textAlignment = .center
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        let bodyLabel = UILabel()
+        bodyLabel.text = body
+        bodyLabel.font = ConstructionTheme.yardTitleFont()
+        bodyLabel.textColor = ConstructionTheme.ink
+        bodyLabel.textAlignment = .center
+        bodyLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        toast.addSubview(titleLabel)
+        toast.addSubview(bodyLabel)
+        view.addSubview(toast)
+        NSLayoutConstraint.activate([
+            toast.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            toast.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -24),
+            toast.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 24),
+            toast.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -24),
+
+            titleLabel.topAnchor.constraint(equalTo: toast.topAnchor, constant: 10),
+            titleLabel.leadingAnchor.constraint(equalTo: toast.leadingAnchor, constant: 16),
+            titleLabel.trailingAnchor.constraint(equalTo: toast.trailingAnchor, constant: -16),
+
+            bodyLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 2),
+            bodyLabel.leadingAnchor.constraint(equalTo: toast.leadingAnchor, constant: 16),
+            bodyLabel.trailingAnchor.constraint(equalTo: toast.trailingAnchor, constant: -16),
+            bodyLabel.bottomAnchor.constraint(equalTo: toast.bottomAnchor, constant: -10)
+        ])
+        achievementToastView = toast
+        toast.alpha = 0
+        let reduce = UIAccessibility.isReduceMotionEnabled
+        UIView.animate(withDuration: reduce ? 0.01 : 0.25) { toast.alpha = 1 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { [weak self, weak toast] in
+            UIView.animate(withDuration: reduce ? 0.01 : 0.2, animations: {
+                toast?.alpha = 0
+            }, completion: { _ in
+                toast?.removeFromSuperview()
+                if self?.achievementToastView === toast {
+                    self?.achievementToastView = nil
+                }
+            })
+        }
     }
 
     func syncProEntitlement() {
@@ -1826,10 +1928,22 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
     func syncBoardWoodSpeciesIfNeeded() {
         guard boardNode != nil, gameModel != nil else { return }
-        let species = gameModel.currentWoodSpecies
-        guard appliedWoodSpecies != species else { return }
-        boardNode.geometry?.materials = MapleWoodStyle.boxMaterials(for: species)
-        appliedWoodSpecies = species
+        let species = gameModel.displayWoodSpecies
+        if appliedWoodSpecies != species {
+            boardNode.geometry?.materials = MapleWoodStyle.boxMaterials(for: species)
+            appliedWoodSpecies = species
+        }
+        syncNailFinishIfNeeded()
+    }
+
+    func syncNailFinishIfNeeded() {
+        guard nailNode != nil, gameModel != nil else { return }
+        let finish = EarnableCosmeticCatalog.nailFinish(id: gameModel.state.equippedNailFinishID)
+        guard appliedNailFinishID != finish.id else { return }
+        for child in nailNode.childNodes {
+            child.geometry?.firstMaterial?.diffuse.contents = finish.color
+        }
+        appliedNailFinishID = finish.id
     }
 
     func syncWorkshopHelpers() {
@@ -1925,7 +2039,18 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         let settings = SettingsViewController()
         settings.storeManager = storeManager
         settings.gameCenter = gameCenter
+        settings.onSyncRequested = { [weak self] in
+            self?.performiCloudSync(showToast: true)
+        }
         let nav = UINavigationController(rootViewController: settings)
+        ConstructionTheme.applyReadableNavigationBar(to: nav)
+        nav.modalPresentationStyle = .pageSheet
+        present(nav, animated: true)
+    }
+
+    @objc func openWorkshop() {
+        let workshop = WorkshopViewController(gameModel: gameModel)
+        let nav = UINavigationController(rootViewController: workshop)
         ConstructionTheme.applyReadableNavigationBar(to: nav)
         nav.modalPresentationStyle = .pageSheet
         present(nav, animated: true)
@@ -1940,11 +2065,53 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         present(nav, animated: true)
     }
 
+    func performiCloudSync(showToast: Bool) {
+        let outcome = GamePersistence.syncWithiCloud(local: gameModel.state)
+        switch outcome {
+        case .downloaded(let state), .merged(let state):
+            gameModel.replaceState(state)
+            refreshHUD()
+            syncBoardWoodSpeciesIfNeeded()
+            syncNailFinishIfNeeded()
+            persistGame()
+            if showToast {
+                presentSubtleToast(title: "iCloud Sync", body: "Workshop progress merged.")
+            }
+        case .uploaded:
+            if showToast {
+                presentSubtleToast(title: "iCloud Sync", body: "Saved to iCloud.")
+            }
+        case .unchanged:
+            if showToast {
+                presentSubtleToast(title: "iCloud Sync", body: "Already up to date.")
+            }
+        case .localOnly:
+            if showToast {
+                presentSubtleToast(title: "iCloud Sync", body: "Local only — sign in to iCloud.")
+            }
+        case .unavailable:
+            if showToast {
+                presentSubtleToast(title: "iCloud Sync", body: "Unavailable on this device.")
+            }
+        }
+    }
+
     func shareProgress() {
-        let text = "I've driven \(gameModel.state.totalNailsHammered) nails and earned \(gameModel.state.builderBucks) Builder Bucks in Hammer + Nail!"
-        let activity = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+        let head = CustomizeColorCatalog.swatch(at: equippedHeadColorIndex)?.color
+            ?? CustomizeColorCatalog.baseSwatches[0].color
+        let handle = CustomizeColorCatalog.swatch(at: equippedHandleColorIndex)?.color
+            ?? CustomizeColorCatalog.baseSwatches[1].color
+        let snapshot = BuildCardRenderer.snapshot(
+            state: gameModel.state,
+            headColor: head,
+            handleColor: handle
+        )
+        let image = BuildCardRenderer.render(snapshot)
+        let caption = "I've driven \(gameModel.state.totalNailsHammered) nails in Hammer + Nail — here's my Workshop Build Card!"
+        let activity = UIActivityViewController(activityItems: [image, caption], applicationActivities: nil)
         if let pop = activity.popoverPresentationController {
             pop.sourceView = menuButton
+            pop.sourceRect = menuButton.bounds
         }
         present(activity, animated: true)
     }
@@ -2353,6 +2520,15 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         print("GameViewController deinitialized")
     }
 
+}
+
+extension GameViewController: CosmeticPickerDelegate {
+    func cosmeticPickerDidChangeEquipment(_ controller: CosmeticPickerViewController) {
+        persistGame()
+        syncBoardWoodSpeciesIfNeeded()
+        syncNailFinishIfNeeded()
+        refreshHUD()
+    }
 }
 
 extension GameViewController: YardViewControllerDelegate {
