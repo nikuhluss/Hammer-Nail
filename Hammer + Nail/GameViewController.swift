@@ -2123,7 +2123,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             handleColor: handle
         )
         let image = BuildCardRenderer.render(snapshot)
-        let caption = "I've driven \(gameModel.state.totalNailsHammered) nails in Hammer + Nail — here's my Workshop Build Card!"
+        let caption = "I've driven \(gameModel.state.totalNailsHammered) nails in Hammer! — here's my Workshop Build Card!"
         var fileURL: URL?
         if let data = image.pngData() {
             let url = FileManager.default.temporaryDirectory

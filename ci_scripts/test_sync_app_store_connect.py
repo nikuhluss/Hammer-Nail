@@ -717,5 +717,191 @@ class IapImageSyncTests(unittest.TestCase):
         self.assertNotIn(("POST", "/v1/inAppPurchaseImages"), self.store.calls)
 
 
+class AppStoreListingSyncTests(unittest.TestCase):
+    """App Store name/subtitle via appInfoLocalizations (no live ASC calls)."""
+
+    def setUp(self):
+        self.calls = []
+
+    def _client(self, handler) -> sync.ASCClient:
+        def request_fn(method, url, headers=None, json=None, data=None):
+            parsed = urlparse(url)
+            path = parsed.path
+            query = parse_qs(parsed.query)
+            self.calls.append((method, path, query, json, data))
+            status, payload = handler(method, path, query, json, data)
+            return FakeResponse(status, payload)
+
+        return sync.ASCClient(token="test-token", dry_run=False, request_fn=request_fn)
+
+    def test_name_and_subtitle_within_apple_limits(self):
+        self.assertEqual(sync.APP_STORE_NAME, "Hammer! Idle Woodshop Clicker")
+        self.assertEqual(sync.APP_STORE_SUBTITLE, "Drive Nails, Upgrade & Build")
+        self.assertLessEqual(len(sync.APP_STORE_NAME), sync.NAME_MAX)
+        self.assertLessEqual(len(sync.APP_STORE_SUBTITLE), sync.NAME_MAX)
+        self.assertEqual(len(sync.APP_STORE_NAME), 29)
+        self.assertEqual(len(sync.APP_STORE_SUBTITLE), 28)
+
+    def test_skips_when_no_editable_app_info(self):
+        def handler(method, path, query, body, data=None):
+            if method == "GET" and path.endswith("/appInfos"):
+                return 200, {
+                    "data": [
+                        {
+                            "id": "info-live",
+                            "attributes": {"state": "READY_FOR_DISTRIBUTION"},
+                        }
+                    ]
+                }
+            self.fail(f"Unexpected call {method} {path}")
+
+        client = self._client(handler)
+        result = sync.sync_app_store_listing(client, "app-1")
+        self.assertEqual(result.status, "skipped")
+        self.assertIn("No editable App Info", result.detail)
+        self.assertTrue(all(c[0] == "GET" for c in self.calls))
+
+    def test_updates_existing_en_us_localization(self):
+        patches = []
+
+        def handler(method, path, query, body, data=None):
+            if method == "GET" and path.endswith("/appInfos"):
+                return 200, {
+                    "data": [
+                        {
+                            "id": "info-edit",
+                            "attributes": {"state": "PREPARE_FOR_SUBMISSION"},
+                        }
+                    ]
+                }
+            if method == "GET" and path.endswith("/appInfoLocalizations"):
+                return 200, {
+                    "data": [
+                        {
+                            "id": "loc-1",
+                            "attributes": {
+                                "locale": "en-US",
+                                "name": "Hammer + Nail",
+                                "subtitle": "Old Subtitle",
+                            },
+                        }
+                    ]
+                }
+            if method == "PATCH" and path.endswith("/appInfoLocalizations/loc-1"):
+                patches.append(body)
+                attrs = body["data"]["attributes"]
+                self.assertEqual(attrs["name"], sync.APP_STORE_NAME)
+                self.assertEqual(attrs["subtitle"], sync.APP_STORE_SUBTITLE)
+                self.assertNotIn("locale", attrs)
+                return 200, {"data": {"id": "loc-1", "attributes": attrs}}
+            self.fail(f"Unexpected call {method} {path}")
+
+        client = self._client(handler)
+        result = sync.sync_app_store_listing(client, "app-1")
+        self.assertEqual(result.status, "updated")
+        self.assertEqual(len(patches), 1)
+
+    def test_idempotent_when_already_set(self):
+        def handler(method, path, query, body, data=None):
+            if method == "GET" and path.endswith("/appInfos"):
+                return 200, {
+                    "data": [
+                        {
+                            "id": "info-edit",
+                            "attributes": {"state": "PREPARE_FOR_SUBMISSION"},
+                        }
+                    ]
+                }
+            if method == "GET" and path.endswith("/appInfoLocalizations"):
+                return 200, {
+                    "data": [
+                        {
+                            "id": "loc-1",
+                            "attributes": {
+                                "locale": "en-US",
+                                "name": sync.APP_STORE_NAME,
+                                "subtitle": sync.APP_STORE_SUBTITLE,
+                            },
+                        }
+                    ]
+                }
+            self.fail(f"Unexpected call {method} {path}")
+
+        client = self._client(handler)
+        result = sync.sync_app_store_listing(client, "app-1")
+        self.assertEqual(result.status, "ok")
+        self.assertTrue(all(c[0] == "GET" for c in self.calls))
+
+    def test_creates_missing_en_us_localization(self):
+        posts = []
+
+        def handler(method, path, query, body, data=None):
+            if method == "GET" and path.endswith("/appInfos"):
+                return 200, {
+                    "data": [
+                        {
+                            "id": "info-edit",
+                            "attributes": {"state": "PREPARE_FOR_SUBMISSION"},
+                        }
+                    ]
+                }
+            if method == "GET" and path.endswith("/appInfoLocalizations"):
+                return 200, {"data": []}
+            if method == "POST" and path.endswith("/appInfoLocalizations"):
+                posts.append(body)
+                attrs = body["data"]["attributes"]
+                self.assertEqual(attrs["locale"], "en-US")
+                self.assertEqual(attrs["name"], sync.APP_STORE_NAME)
+                self.assertEqual(attrs["subtitle"], sync.APP_STORE_SUBTITLE)
+                return 201, {"data": {"id": "loc-new"}}
+            self.fail(f"Unexpected call {method} {path}")
+
+        client = self._client(handler)
+        result = sync.sync_app_store_listing(client, "app-1")
+        self.assertEqual(result.status, "created")
+        self.assertEqual(len(posts), 1)
+
+    def test_conflict_on_patch_is_skipped_not_error(self):
+        def handler(method, path, query, body, data=None):
+            if method == "GET" and path.endswith("/appInfos"):
+                return 200, {
+                    "data": [
+                        {
+                            "id": "info-edit",
+                            "attributes": {"state": "PREPARE_FOR_SUBMISSION"},
+                        }
+                    ]
+                }
+            if method == "GET" and path.endswith("/appInfoLocalizations"):
+                return 200, {
+                    "data": [
+                        {
+                            "id": "loc-1",
+                            "attributes": {
+                                "locale": "en-US",
+                                "name": "Old",
+                                "subtitle": "Older",
+                            },
+                        }
+                    ]
+                }
+            if method == "PATCH" and path.endswith("/appInfoLocalizations/loc-1"):
+                return 409, {
+                    "errors": [
+                        {
+                            "status": "409",
+                            "title": "Conflict",
+                            "detail": "The provided resource data is not valid.",
+                        }
+                    ]
+                }
+            self.fail(f"Unexpected call {method} {path}")
+
+        client = self._client(handler)
+        result = sync.sync_app_store_listing(client, "app-1")
+        self.assertEqual(result.status, "skipped")
+        self.assertIn("not editable", result.detail.lower())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -36,7 +36,7 @@ enum GameCenterAuthStatus: Equatable {
     var settingsStatusDetail: String {
         switch self {
         case .authenticated:
-            return "Scores sync to the Hammer + Nail leaderboard (total nails hammered)."
+            return "Scores sync to the Hammer! leaderboard (total nails hammered)."
         case .notAuthenticated:
             return "Sign in to submit scores and view the global leaderboard."
         case .unavailable(let message):
@@ -437,7 +437,7 @@ final class GameCenterManager: NSObject, GKGameCenterControllerDelegate {
     private func promptSignInThenShowLeaderboard(from presenter: UIViewController) {
         let alert = UIAlertController(
             title: "Game Center",
-            message: "Sign in to Game Center to view the Hammer + Nail leaderboard and submit your nail count.",
+            message: "Sign in to Game Center to view the Hammer! leaderboard and submit your nail count.",
             preferredStyle: .alert
         )
         alert.addAction(UIAlertAction(title: "Not Now", style: .cancel))

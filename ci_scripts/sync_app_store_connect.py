@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Idempotent App Store Connect sync for Hammer + Nail IAPs + Game Center.
+"""Idempotent App Store Connect sync for Hammer! IAPs, Game Center, and listing.
 
 Reads product metadata from Shop.storekit/Configuration.storekit and creates or
-verifies matching In-App Purchases, the lifetime high-score leaderboard, and
-Phase 4 Game Center achievements via the official App Store Connect REST API.
+verifies matching In-App Purchases, the lifetime high-score leaderboard,
+Phase 4 Game Center achievements, and App Store name/subtitle
+(appInfoLocalizations) via the official App Store Connect REST API.
 
 Never logs secret values or JWT tokens.
 """
@@ -61,6 +62,12 @@ IMAGE_UNUSABLE_STATES = {"AWAITING_UPLOAD", "FAILED"}
 IMAGE_PENDING_STATES = {"", "AWAITING_UPLOAD", "UPLOAD_COMPLETE"}
 # v1 images that are neither live nor in review, so a new upload may replace them.
 V1_REPLACEABLE_STATES = {"AWAITING_UPLOAD", "FAILED", "PREPARE_FOR_SUBMISSION", "REJECTED"}
+
+# Player-facing App Store Connect listing (appInfoLocalizations). ≤30 chars each.
+APP_STORE_NAME = "Hammer! Idle Woodshop Clicker"
+APP_STORE_SUBTITLE = "Drive Nails, Upgrade & Build"
+# App Info is only writable while Apple has an editable record for the next submission.
+APP_INFO_EDITABLE_STATES = {"PREPARE_FOR_SUBMISSION"}
 
 TYPE_MAP = {
     "Consumable": "CONSUMABLE",
@@ -503,6 +510,153 @@ def lookup_app_id(client: ASCClient, bundle_id: str = BUNDLE_ID) -> str:
     if not data:
         raise ASCError(f"No app found for bundle ID {bundle_id}")
     return data[0]["id"]
+
+
+def build_app_info_localization_create_payload(app_info_id: str) -> dict[str, Any]:
+    return {
+        "data": {
+            "type": "appInfoLocalizations",
+            "attributes": {
+                "locale": LOCALE,
+                "name": APP_STORE_NAME,
+                "subtitle": APP_STORE_SUBTITLE,
+            },
+            "relationships": {
+                "appInfo": {
+                    "data": {
+                        "type": "appInfos",
+                        "id": app_info_id,
+                    }
+                }
+            },
+        }
+    }
+
+
+def build_app_info_localization_update_payload(localization_id: str) -> dict[str, Any]:
+    return {
+        "data": {
+            "type": "appInfoLocalizations",
+            "id": localization_id,
+            "attributes": {
+                "name": APP_STORE_NAME,
+                "subtitle": APP_STORE_SUBTITLE,
+            },
+        }
+    }
+
+
+def find_editable_app_info(client: ASCClient, app_id: str) -> Optional[dict[str, Any]]:
+    """Return the editable App Info record, if Apple currently has one."""
+    items = client.paginate(
+        f"/v1/apps/{app_id}/appInfos",
+        params={"limit": "50"},
+    )
+    editable = [
+        item
+        for item in items
+        if (item.get("attributes") or {}).get("state") in APP_INFO_EDITABLE_STATES
+    ]
+    if not editable:
+        return None
+    # Prefer the newest editable record when Apple returns more than one.
+    return editable[0]
+
+
+def sync_app_store_listing(client: ASCClient, app_id: str) -> ItemResult:
+    """Idempotently set App Store name + en-US subtitle via appInfoLocalizations.
+
+    Apple only allows these fields while an App Info version is editable
+    (typically PREPARE_FOR_SUBMISSION). When nothing is editable, log clearly
+    and return a non-error skipped status so the CI job stays green.
+    """
+    key = "app-info.en-US"
+    assert len(APP_STORE_NAME) <= NAME_MAX, APP_STORE_NAME
+    assert len(APP_STORE_SUBTITLE) <= NAME_MAX, APP_STORE_SUBTITLE
+
+    try:
+        app_info = find_editable_app_info(client, app_id)
+        if app_info is None:
+            message = (
+                "No editable App Info (state PREPARE_FOR_SUBMISSION). "
+                f"Skipping App Store name/subtitle sync — create or open a version "
+                f"in App Store Connect to set name='{APP_STORE_NAME}' "
+                f"subtitle='{APP_STORE_SUBTITLE}'."
+            )
+            print(f"  note: {message}")
+            return ItemResult(key, "skipped", message)
+
+        app_info_id = app_info["id"]
+        state = (app_info.get("attributes") or {}).get("state", "?")
+        locs = client.paginate(
+            f"/v1/appInfos/{app_info_id}/appInfoLocalizations",
+            params={"limit": "50"},
+        )
+        existing = next(
+            (
+                loc
+                for loc in locs
+                if (loc.get("attributes") or {}).get("locale") == LOCALE
+            ),
+            None,
+        )
+
+        if existing is None:
+            payload = build_app_info_localization_create_payload(app_info_id)
+            client.post_json("/v1/appInfoLocalizations", payload)
+            detail = (
+                f"created en-US name/subtitle on App Info {app_info_id} ({state}): "
+                f"'{APP_STORE_NAME}' / '{APP_STORE_SUBTITLE}'"
+            )
+            return ItemResult(
+                key,
+                "would-create" if client.dry_run else "created",
+                detail,
+            )
+
+        attrs = existing.get("attributes") or {}
+        current_name = (attrs.get("name") or "").strip()
+        current_subtitle = (attrs.get("subtitle") or "").strip()
+        if current_name == APP_STORE_NAME and current_subtitle == APP_STORE_SUBTITLE:
+            return ItemResult(
+                key,
+                "ok",
+                f"en-US name/subtitle already set on App Info {app_info_id} ({state})",
+            )
+
+        loc_id = existing["id"]
+        try:
+            client.patch_json(
+                f"/v1/appInfoLocalizations/{loc_id}",
+                build_app_info_localization_update_payload(loc_id),
+            )
+        except ASCError as exc:
+            # Apple returns 409 when the App Info stopped being editable mid-flight.
+            if exc.status == 409:
+                message = (
+                    f"App Info localization not editable right now ({exc}). "
+                    f"Skipping — set name='{APP_STORE_NAME}' "
+                    f"subtitle='{APP_STORE_SUBTITLE}' when a version is in "
+                    "Prepare for Submission."
+                )
+                print(f"  note: {message}")
+                return ItemResult(key, "skipped", message)
+            raise
+
+        detail = (
+            f"updated en-US name/subtitle on App Info {app_info_id} ({state}): "
+            f"'{current_name}'→'{APP_STORE_NAME}', "
+            f"'{current_subtitle}'→'{APP_STORE_SUBTITLE}'"
+        )
+        return ItemResult(
+            key,
+            "would-update" if client.dry_run else "updated",
+            detail,
+        )
+    except ASCError as exc:
+        return ItemResult(key, "error", str(exc))
+    except Exception as exc:  # noqa: BLE001
+        return ItemResult(key, "error", f"{type(exc).__name__}: {exc}")
 
 
 def fetch_existing_iaps(client: ASCClient, app_id: str) -> dict[str, dict[str, Any]]:
@@ -1145,7 +1299,10 @@ def require_env(name: str) -> str:
 
 def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Create/verify Hammer + Nail IAPs and Game Center leaderboard in App Store Connect."
+        description=(
+            "Create/verify Hammer! IAPs, Game Center, and App Store name/subtitle "
+            "in App Store Connect."
+        )
     )
     parser.add_argument(
         "--dry-run",
@@ -1219,11 +1376,19 @@ def run_sync(
 
     app_id = lookup_app_id(client)
     print(f"App ID:    {app_id}")
+    print(f"App Store name:     {APP_STORE_NAME} ({len(APP_STORE_NAME)} chars)")
+    print(f"App Store subtitle: {APP_STORE_SUBTITLE} ({len(APP_STORE_SUBTITLE)} chars)")
 
     existing = fetch_existing_iaps(client, app_id)
     print(f"Existing IAPs fetched: {len(existing)}")
 
     results: list[ItemResult] = []
+
+    print("\n→ App Store name + subtitle (appInfoLocalizations)")
+    listing = sync_app_store_listing(client, app_id)
+    print(f"  {listing.status}: {listing.detail}")
+    results.append(listing)
+
     for product in products:
         print(f"\n→ {product.product_id} ({product.in_app_purchase_type}, ${product.usd_price})")
         result = sync_product(

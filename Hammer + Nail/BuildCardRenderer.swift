@@ -113,9 +113,9 @@ enum BuildCardRenderer {
     }
 
     private static func drawHeader(in rect: CGRect) {
-        let title = "Hammer + Nail" as NSString
+        let title = "Hammer!" as NSString
         let titleAttrs: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: 64, weight: .bold),
+            .font: UIFont.systemFont(ofSize: 72, weight: .bold),
             .foregroundColor: UIColor(red: 0.14, green: 0.09, blue: 0.05, alpha: 1)
         ]
         let titleSize = title.size(withAttributes: titleAttrs)
@@ -265,7 +265,7 @@ final class BuildCardShareItem: NSObject, UIActivityItemSource {
         _ activityViewController: UIActivityViewController
     ) -> LPLinkMetadata? {
         let metadata = LPLinkMetadata()
-        metadata.title = "Hammer + Nail Build Card"
+        metadata.title = "Hammer! Build Card"
         metadata.imageProvider = NSItemProvider(object: image)
         if let fileURL {
             metadata.url = fileURL
