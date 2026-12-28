@@ -304,6 +304,9 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     let hammerAnimationKey = "hammerSwingAnimation"
     let nailAnimationKey = "nailSinkAnimation"
 
+    /// Active hammer handedness for rest pose + swing arc (mirrors Settings).
+    var activeHammerSide: HammerSide = PlayerFeedbackPreferences.hammerSide
+
     var customizationContainerView: UIView! // Main view for customization UI
     var hammerPreviewView: SCNView!        // SCNView for the hammer preview
     var previewScene: SCNScene!            // Scene specifically for the preview
@@ -366,6 +369,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         NotificationCenter.default.addObserver(self, selector: #selector(handleConsumableCredited(_:)), name: .consumableCredited, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(appDidEnterBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(appWillEnterForeground), name: UIApplication.willEnterForegroundNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(handleHammerSideDidChange(_:)), name: .hammerSideDidChange, object: nil)
 
         storeManager.onConsumablePurchase = { [weak self] _, bucks, transactionID in
             guard let self else { return }
@@ -1016,7 +1020,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     // MARK: - Game Object Creation (Original + Naming)
 
     func createHammer() {
-        // Use original geometry and positioning
+        // Geometry matches the historical right-handed layout; side offsets come from HammerSideLayout.
         let hammerHeadGeo = SCNBox(width: 1.0, height: 0.3, length: 0.5, chamferRadius: 0.05)
         // Initial color set here, will be overridden by applyHammerColors
         let headSwatch = CustomizeColorCatalog.swatch(at: selectedHeadColorIndex) ?? CustomizeColorCatalog.baseSwatches[0]
@@ -1033,20 +1037,37 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         hammerHandleNode.position = SCNVector3(x: 0, y: 0, z: 0) // Original relative position
         hammerHandleNode.name = "hammerHandle" // *** Assign Name ***
 
-        // Original pivot and main node setup
         let pivotNode = SCNNode()
-        pivotNode.position = SCNVector3(x: 1.5, y: 0, z: 0) // Original pivot position
+        pivotNode.name = "hammerPivot"
 
         hammerNode = SCNNode()
-        hammerNode.position = SCNVector3(x: 0.1, y: 0.2, z: 0) // Original main node position
+        hammerNode.name = "hammer"
 
         pivotNode.addChildNode(hammerHandleNode)
         pivotNode.addChildNode(hammerHeadNode)
         hammerNode.addChildNode(pivotNode)
 
-        pivotNode.eulerAngles = SCNVector3(x: 0, y: 0, z: Float.pi / 12) // Original initial tilt
-
         scnScene.rootNode.addChildNode(hammerNode)
+        applyHammerSide(PlayerFeedbackPreferences.hammerSide)
+    }
+
+    /// Repositions the hammer for Right- or Left-Handed play without rebuilding geometry.
+    func applyHammerSide(_ side: HammerSide) {
+        guard hammerNode != nil, let pivotNode = hammerNode.childNodes.first else { return }
+        activeHammerSide = side
+        pivotNode.removeAction(forKey: hammerAnimationKey)
+        // Disable implicit actions so the flip is immediate under a covering page sheet.
+        SCNTransaction.begin()
+        SCNTransaction.disableActions = true
+        hammerNode.position = HammerSideLayout.rootPosition(side: side)
+        pivotNode.position = HammerSideLayout.pivotLocalPosition(side: side)
+        pivotNode.eulerAngles = HammerSideLayout.restEuler(side: side)
+        SCNTransaction.commit()
+    }
+
+    @objc func handleHammerSideDidChange(_ notification: Notification) {
+        let side = (notification.object as? HammerSide) ?? PlayerFeedbackPreferences.hammerSide
+        applyHammerSide(side)
     }
 
     func createNail() {
@@ -1608,11 +1629,14 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
         let swingDuration = 0.05
         let returnDuration = 0.06
+        let side = activeHammerSide
+        let swingZ = CGFloat(HammerSideLayout.swingEulerZ(side: side))
+        let restZ = CGFloat(HammerSideLayout.restEulerZ(side: side))
 
-        let swingDown = SCNAction.rotateTo(x: 0, y: 0, z: .pi / 2.5, duration: swingDuration)
+        let swingDown = SCNAction.rotateTo(x: 0, y: 0, z: swingZ, duration: swingDuration)
         swingDown.timingMode = .easeIn
 
-        let returnUp = SCNAction.rotateTo(x: 0, y: 0, z: CGFloat(Float.pi) / 12, duration: returnDuration)
+        let returnUp = SCNAction.rotateTo(x: 0, y: 0, z: restZ, duration: returnDuration)
         returnUp.timingMode = .easeOut
 
         pivotNode.runAction(SCNAction.sequence([swingDown, returnUp]), forKey: hammerAnimationKey)
@@ -2142,6 +2166,10 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
     func restoreJobsiteChrome() {
         menuButton?.isHidden = false
+        // Page sheets can pause SceneKit updates; re-sync after dismiss so Left/Right always matches Settings.
+        if hammerNode != nil {
+            applyHammerSide(PlayerFeedbackPreferences.hammerSide)
+        }
     }
 
     func announceJobCompletions(_ jobs: [JobDefinition], bucks: Int) {
