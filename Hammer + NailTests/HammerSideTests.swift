@@ -3,8 +3,7 @@ import SceneKit
 import Testing
 @testable import HammerAndNail
 
-/// Serialized so `PlayerFeedbackPreferences` static overrides never race Phase1FeelTests.
-@Suite(.serialized)
+/// Preference storage is process-wide; isolate each test with `withIsolatedTestStores`.
 struct HammerSideTests {
 
     // MARK: - Defaults & persistence
@@ -13,26 +12,21 @@ struct HammerSideTests {
         let suite = "HammerSideTests-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         let mockCloud = MockiCloudKeyValueStore()
-        defer {
-            PlayerFeedbackPreferences.defaultsOverride = nil
-            PlayerFeedbackPreferences.iCloudStoreOverride = nil
-            defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        try PlayerFeedbackPreferences.withIsolatedTestStores(defaults: defaults, iCloud: mockCloud) {
+            #expect(PlayerFeedbackPreferences.hammerSide == .right)
+            #expect(HammerSide.default == .right)
+
+            PlayerFeedbackPreferences.hammerSide = .left
+            #expect(PlayerFeedbackPreferences.hammerSide == .left)
+            #expect(defaults.string(forKey: "jobsite.hammerSide") == "left")
+            #expect(mockCloud.object(forKey: "jobsite.hammerSide") as? String == "left")
+
+            PlayerFeedbackPreferences.hammerSide = .right
+            #expect(PlayerFeedbackPreferences.hammerSide == .right)
+            #expect(defaults.string(forKey: "jobsite.hammerSide") == "right")
         }
-        PlayerFeedbackPreferences.defaultsOverride = defaults
-        PlayerFeedbackPreferences.iCloudStoreOverride = mockCloud
-        PlayerFeedbackPreferences.resetToDefaults()
-
-        #expect(PlayerFeedbackPreferences.hammerSide == .right)
-        #expect(HammerSide.default == .right)
-
-        PlayerFeedbackPreferences.hammerSide = .left
-        #expect(PlayerFeedbackPreferences.hammerSide == .left)
-        #expect(defaults.string(forKey: "jobsite.hammerSide") == "left")
-        #expect(mockCloud.object(forKey: "jobsite.hammerSide") as? String == "left")
-
-        PlayerFeedbackPreferences.hammerSide = .right
-        #expect(PlayerFeedbackPreferences.hammerSide == .right)
-        #expect(defaults.string(forKey: "jobsite.hammerSide") == "right")
     }
 
     @Test func hammerSideSeedsFromiCloudWhenLocalUnset() throws {
@@ -40,50 +34,47 @@ struct HammerSideTests {
         let defaults = try #require(UserDefaults(suiteName: suite))
         let mockCloud = MockiCloudKeyValueStore()
         mockCloud.set("left", forKey: "jobsite.hammerSide")
-        defer {
-            PlayerFeedbackPreferences.defaultsOverride = nil
-            PlayerFeedbackPreferences.iCloudStoreOverride = nil
-            defaults.removePersistentDomain(forName: suite)
-        }
-        PlayerFeedbackPreferences.defaultsOverride = defaults
-        PlayerFeedbackPreferences.iCloudStoreOverride = mockCloud
-        // Local key intentionally absent — iCloud should seed Left.
-        defaults.removeObject(forKey: "jobsite.hammerSide")
+        defer { defaults.removePersistentDomain(forName: suite) }
 
-        #expect(PlayerFeedbackPreferences.hammerSide == .left)
-        // Cached locally after seed.
-        #expect(defaults.string(forKey: "jobsite.hammerSide") == "left")
+        try PlayerFeedbackPreferences.withIsolatedTestStores(
+            defaults: defaults,
+            iCloud: mockCloud,
+            reset: false
+        ) {
+            defaults.removeObject(forKey: "jobsite.hammerSide")
+            #expect(PlayerFeedbackPreferences.hammerSide == .left)
+            #expect(defaults.string(forKey: "jobsite.hammerSide") == "left")
+        }
     }
 
     @Test func hammerSideDidChangePostsNotification() throws {
         let suite = "HammerSideNotify-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
-        defer {
-            PlayerFeedbackPreferences.defaultsOverride = nil
-            PlayerFeedbackPreferences.iCloudStoreOverride = nil
-            defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        try PlayerFeedbackPreferences.withIsolatedTestStores(
+            defaults: defaults,
+            iCloud: MockiCloudKeyValueStore()
+        ) {
+            PlayerFeedbackPreferences.hammerSide = .right
+
+            var received: HammerSide?
+            let token = NotificationCenter.default.addObserver(
+                forName: .hammerSideDidChange,
+                object: nil,
+                queue: nil
+            ) { note in
+                received = note.object as? HammerSide
+            }
+            defer { NotificationCenter.default.removeObserver(token) }
+
+            PlayerFeedbackPreferences.hammerSide = .left
+            #expect(received == .left)
+
+            received = nil
+            PlayerFeedbackPreferences.hammerSide = .left
+            #expect(received == nil) // no-op when unchanged
         }
-        PlayerFeedbackPreferences.defaultsOverride = defaults
-        PlayerFeedbackPreferences.iCloudStoreOverride = MockiCloudKeyValueStore()
-        PlayerFeedbackPreferences.resetToDefaults()
-        PlayerFeedbackPreferences.hammerSide = .right
-
-        var received: HammerSide?
-        let token = NotificationCenter.default.addObserver(
-            forName: .hammerSideDidChange,
-            object: nil,
-            queue: nil
-        ) { note in
-            received = note.object as? HammerSide
-        }
-        defer { NotificationCenter.default.removeObserver(token) }
-
-        PlayerFeedbackPreferences.hammerSide = .left
-        #expect(received == .left)
-
-        received = nil
-        PlayerFeedbackPreferences.hammerSide = .left
-        #expect(received == nil) // no-op when unchanged
     }
 
     // MARK: - Pure layout helpers
@@ -116,7 +107,6 @@ struct HammerSideTests {
 
         #expect(HammerSideLayout.restEulerZ(side: .left) == -HammerSideLayout.restEulerZ(side: .right))
         #expect(HammerSideLayout.swingEulerZ(side: .left) == -HammerSideLayout.swingEulerZ(side: .right))
-        // Swing stays farther from zero than rest on both sides (arc toward the nail).
         #expect(abs(HammerSideLayout.swingEulerZ(side: .left)) > abs(HammerSideLayout.restEulerZ(side: .left)))
         #expect(abs(HammerSideLayout.swingEulerZ(side: .right)) > abs(HammerSideLayout.restEulerZ(side: .right)))
     }

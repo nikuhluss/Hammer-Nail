@@ -102,24 +102,21 @@ struct Phase1FeelTests {
     @Test func soundAndHapticsDefaultOnAndPersist() throws {
         let suite = "Phase1FeelTests-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
-        defer {
-            PlayerFeedbackPreferences.defaultsOverride = nil
-            defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        try PlayerFeedbackPreferences.withIsolatedTestStores(defaults: defaults) {
+            #expect(PlayerFeedbackPreferences.isSoundEnabled)
+            #expect(PlayerFeedbackPreferences.isHapticsEnabled)
+
+            PlayerFeedbackPreferences.isSoundEnabled = false
+            PlayerFeedbackPreferences.isHapticsEnabled = false
+            #expect(!PlayerFeedbackPreferences.isSoundEnabled)
+            #expect(!PlayerFeedbackPreferences.isHapticsEnabled)
+
+            PlayerFeedbackPreferences.isSoundEnabled = true
+            #expect(PlayerFeedbackPreferences.isSoundEnabled)
+            #expect(!PlayerFeedbackPreferences.isHapticsEnabled)
         }
-        PlayerFeedbackPreferences.defaultsOverride = defaults
-        PlayerFeedbackPreferences.resetToDefaults()
-
-        #expect(PlayerFeedbackPreferences.isSoundEnabled)
-        #expect(PlayerFeedbackPreferences.isHapticsEnabled)
-
-        PlayerFeedbackPreferences.isSoundEnabled = false
-        PlayerFeedbackPreferences.isHapticsEnabled = false
-        #expect(!PlayerFeedbackPreferences.isSoundEnabled)
-        #expect(!PlayerFeedbackPreferences.isHapticsEnabled)
-
-        PlayerFeedbackPreferences.isSoundEnabled = true
-        #expect(PlayerFeedbackPreferences.isSoundEnabled)
-        #expect(!PlayerFeedbackPreferences.isHapticsEnabled)
     }
 
     @Test func proceduralStrikeWAVLooksLikeValidPCM() {
