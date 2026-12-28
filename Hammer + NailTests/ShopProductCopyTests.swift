@@ -6,10 +6,10 @@ struct ShopProductCopyTests {
 
     @Test func crateShopDescriptionsIncludeExactGrantAmounts() {
         let expected: [(String, Int, String)] = [
-            (ProductIDs.crateSmall, 500, "+500 Builder Bucks"),
-            (ProductIDs.crateMedium, 1_500, "+1,500 Builder Bucks"),
-            (ProductIDs.crateLarge, 4_000, "+4,000 Builder Bucks"),
-            (ProductIDs.crateMega, 10_000, "+10,000 Builder Bucks"),
+            (ProductIDs.crateSmall, 500, "+500 Builder Bucks added to your wallet"),
+            (ProductIDs.crateMedium, 1_500, "+1,500 Builder Bucks added to your wallet"),
+            (ProductIDs.crateLarge, 4_000, "+4,000 Builder Bucks added to your wallet"),
+            (ProductIDs.crateMega, 10_000, "+10,000 Builder Bucks added to your wallet"),
         ]
 
         for (productID, amount, description) in expected {
@@ -35,7 +35,7 @@ struct ShopProductCopyTests {
             let storeKit = try #require(ShopProductCopy.storeKitLocalizationDescription(forProductID: productID))
             let exact = ShopProductCopy.formatExactCount(grant)
 
-            #expect(shop == "+\(exact) Builder Bucks")
+            #expect(shop == "+\(exact) Builder Bucks added to your wallet")
             #expect(storeKit.contains("+\(exact)"))
             #expect(storeKit.contains("Builder Bucks"))
             #expect(storeKit.count <= 55)
@@ -74,26 +74,25 @@ struct ShopProductCopyTests {
         #expect(storeKit.count <= 55)
     }
 
-    @Test func colorPacksKeepStoreKitFallbackWithoutInventedNumbers() {
+    @Test func colorPacksDescribeCustomizeUnlockWithoutInventedNumbers() {
         let fallback = "Aqua vibes"
         let text = ShopProductCopy.shopDescription(
             forProductID: ProductIDs.teal,
             storeKitFallback: fallback
         )
-        #expect(text == fallback)
+        #expect(text.contains("Teal"))
+        #expect(text.contains("Customize Workshop"))
+        #expect(!text.contains(fallback))
         #expect(ShopProductCopy.builderBucksGrant(forProductID: ProductIDs.teal) == nil)
         #expect(ShopProductCopy.storeKitLocalizationDescription(forProductID: ProductIDs.teal) == nil)
     }
 
     @Test func crateAlertFormatsExactGrantedAmount() {
-        #expect(
-            ShopProductCopy.crateCreditedAlertMessage(bucks: 10_000)
-                == "+10,000 Builder Bucks added to your wallet."
-        )
-        #expect(
-            ShopProductCopy.crateCreditedAlertMessage(bucks: 500)
-                == "+500 Builder Bucks added to your wallet."
-        )
+        let mega = ShopProductCopy.crateCreditedAlertMessage(bucks: 10_000)
+        #expect(mega.contains("+10,000 Builder Bucks added to your wallet"))
+        #expect(mega.contains("consumable"))
+        let small = ShopProductCopy.crateCreditedAlertMessage(bucks: 500)
+        #expect(small.contains("+500 Builder Bucks added to your wallet"))
     }
 
     @Test func storeKitConfigurationDescriptionsMatchSharedNumericCopy() throws {

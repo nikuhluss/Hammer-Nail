@@ -33,7 +33,7 @@ final class WorkshopViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = ConstructionTheme.sawdust
-        title = "Workshop"
+        title = "Workshop Trophy Shelf"
 
         navigationItem.rightBarButtonItem = UIBarButtonItem(
             barButtonSystemItem: .done,
@@ -188,7 +188,12 @@ final class WorkshopViewController: UIViewController {
         button.tag = WorkshopTrophyCatalog.plaques.firstIndex(where: { $0.id == trophy.id }) ?? 0
         button.addTarget(self, action: #selector(trophyTapped(_:)), for: .touchUpInside)
         button.accessibilityIdentifier = "workshop.trophy.\(trophy.id)"
-        button.accessibilityLabel = trophy.title
+        button.accessibilityLabel = unlocked
+            ? "\(trophy.title), unlocked"
+            : "\(trophy.title), locked blueprint outline"
+        button.accessibilityHint = unlocked
+            ? "Shows finished-build details"
+            : "Finish this job to unlock the trophy"
         button.layer.cornerRadius = 12
         button.clipsToBounds = true
         button.heightAnchor.constraint(equalToConstant: 92).isActive = true
@@ -302,6 +307,12 @@ final class WorkshopViewController: UIViewController {
         percent.font = ConstructionTheme.yardMetaFont()
         percent.adjustsFontForContentSizeCategory = true
         percent.translatesAutoresizingMaskIntoConstraints = false
+
+        card.isAccessibilityElement = true
+        let progressSpoken = progress.isComplete
+            ? "Complete"
+            : "\(Int(progress.current.rounded())) of \(Int(progress.target.rounded()))"
+        card.accessibilityLabel = "\(progress.id.title). \(progressSpoken). \(progress.id.blurb)"
 
         card.addSubview(title)
         card.addSubview(detail)

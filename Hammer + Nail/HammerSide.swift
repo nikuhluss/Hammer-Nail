@@ -17,8 +17,8 @@ enum HammerSide: String, CaseIterable, Codable, Equatable, Sendable {
 
     var displayName: String {
         switch self {
-        case .right: return "Right"
-        case .left: return "Left"
+        case .right: return "Right hand"
+        case .left: return "Left hand"
         }
     }
 

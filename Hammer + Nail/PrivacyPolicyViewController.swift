@@ -114,7 +114,7 @@ final class SettingsViewController: UIViewController {
         view.addSubview(scrollView)
 
         let feedbackHeader = UILabel()
-        feedbackHeader.text = "Feel"
+        feedbackHeader.text = "Sound & Haptics"
         feedbackHeader.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
         feedbackHeader.textColor = ConstructionTheme.darkWood
         feedbackHeader.accessibilityTraits = .header
@@ -217,6 +217,14 @@ final class SettingsViewController: UIViewController {
         stack.addArrangedSubview(makeSecondaryButton(title: "Privacy Policy", action: #selector(openPrivacy)))
         stack.addArrangedSubview(makeTertiaryButton(title: "Restore Purchases", action: #selector(restorePurchases)))
 
+        let restoreNote = UILabel()
+        restoreNote.text = "Restore recovers color packs and Pro Hammer. Supply crates are consumable and are not re-granted."
+        restoreNote.font = UIFont.preferredFont(forTextStyle: .footnote)
+        restoreNote.textColor = ConstructionTheme.inkSecondary
+        restoreNote.numberOfLines = 0
+        restoreNote.adjustsFontForContentSizeCategory = true
+        stack.addArrangedSubview(restoreNote)
+
         let note = UILabel()
         note.text = "Need help? Use the Support link on the App Store page for Hammer!"
         note.font = UIFont.systemFont(ofSize: 14)
@@ -317,7 +325,7 @@ final class SettingsViewController: UIViewController {
         titleLabel.accessibilityTraits = .header
 
         let detailLabel = UILabel()
-        detailLabel.text = "Place the hammer on the right or left of the nail. Updates the jobsite immediately."
+        detailLabel.text = "Right hand places the hammer on the right of the nail; Left hand mirrors it for left-handed play. Updates the jobsite immediately."
         detailLabel.font = UIFont.preferredFont(forTextStyle: .footnote)
         detailLabel.textColor = ConstructionTheme.inkSecondary
         detailLabel.numberOfLines = 0
@@ -487,7 +495,7 @@ final class SettingsViewController: UIViewController {
             await MainActor.run {
                 let alert = UIAlertController(
                     title: "Restore Complete",
-                    message: "Non-consumable purchases such as color packs and Pro Hammer have been refreshed.",
+                    message: ShopRowCopy.restoreCompleteMessage(),
                     preferredStyle: .alert
                 )
                 alert.addAction(UIAlertAction(title: "OK", style: .default))

@@ -7,17 +7,18 @@ struct ShopTypographyTests {
 
     @Test func sectionHeadersUseHighContrastTitles() {
         #expect(ShopRowCopy.sectionHeader(for: 0, hasProducts: true) == "PRO TOOLS")
-        #expect(ShopRowCopy.sectionHeader(for: 1, hasProducts: true) == "SUPPLY CRATES (BUILDER BUCKS)")
+        #expect(ShopRowCopy.sectionHeader(for: 1, hasProducts: true) == "SUPPLY CRATES — BUILDER BUCKS")
         #expect(ShopRowCopy.sectionHeader(for: 2, hasProducts: true) == "HAMMER COLOR PACKS")
         #expect(ShopRowCopy.sectionHeader(for: 0, hasProducts: false) == nil)
         #expect(ShopRowCopy.sectionHeader(for: 99, hasProducts: true) == nil)
+        #expect(ShopRowCopy.sectionSubtitle(for: 1, hasProducts: true)?.contains("Builder Bucks") == true)
     }
 
     @Test func buyButtonTitlesCoverOwnedAndProcessingStates() {
         #expect(ShopRowCopy.buyButtonTitle(isPurchased: false, isConsumable: true, processing: false) == "Buy")
         #expect(ShopRowCopy.buyButtonTitle(isPurchased: true, isConsumable: true, processing: false) == "Buy")
         #expect(ShopRowCopy.buyButtonTitle(isPurchased: true, isConsumable: false, processing: false) == "✓ Owned")
-        #expect(ShopRowCopy.buyButtonTitle(isPurchased: false, isConsumable: false, processing: true) == "…")
+        #expect(ShopRowCopy.buyButtonTitle(isPurchased: false, isConsumable: false, processing: true) == "Buying…")
         #expect(ShopRowCopy.ownedBadgeTitle() == "✓ Owned")
         #expect(ShopRowCopy.ownedBadgeTitle().contains("Owned"))
         #expect(ShopRowCopy.ownedBadgeTitle().contains("✓"))

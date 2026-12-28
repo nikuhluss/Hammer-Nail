@@ -117,8 +117,8 @@ struct HammerSideTests {
     }
 
     @Test func displayNamesAreStableForSettingsUI() {
-        #expect(HammerSide.right.displayName == "Right")
-        #expect(HammerSide.left.displayName == "Left")
+        #expect(HammerSide.right.displayName == "Right hand")
+        #expect(HammerSide.left.displayName == "Left hand")
         #expect(HammerSide.right.accessibilityName == "Right-Handed")
         #expect(HammerSide.left.accessibilityName == "Left-Handed")
         #expect(HammerSide.allCases.count == 2)
