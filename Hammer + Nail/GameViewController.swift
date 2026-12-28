@@ -1056,9 +1056,13 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         guard hammerNode != nil, let pivotNode = hammerNode.childNodes.first else { return }
         activeHammerSide = side
         pivotNode.removeAction(forKey: hammerAnimationKey)
+        // Disable implicit actions so the flip is immediate under a covering page sheet.
+        SCNTransaction.begin()
+        SCNTransaction.disableActions = true
         hammerNode.position = HammerSideLayout.rootPosition(side: side)
         pivotNode.position = HammerSideLayout.pivotLocalPosition(side: side)
         pivotNode.eulerAngles = HammerSideLayout.restEuler(side: side)
+        SCNTransaction.commit()
     }
 
     @objc func handleHammerSideDidChange(_ notification: Notification) {
@@ -2162,6 +2166,10 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
     func restoreJobsiteChrome() {
         menuButton?.isHidden = false
+        // Page sheets can pause SceneKit updates; re-sync after dismiss so Left/Right always matches Settings.
+        if hammerNode != nil {
+            applyHammerSide(PlayerFeedbackPreferences.hammerSide)
+        }
     }
 
     func announceJobCompletions(_ jobs: [JobDefinition], bucks: Int) {
