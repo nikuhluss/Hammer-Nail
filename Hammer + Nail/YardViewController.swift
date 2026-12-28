@@ -497,7 +497,7 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
         switch currentSegment {
         case .perks:
             let blueprint = Phase3Chrome.blueprintSectionContainer(
-                title: "BLUEPRINT PERK TREE\nSpend unspent Blueprints · lifetime prestige stays after Renovation"
+                title: "BLUEPRINT PERK TREE\nSpend unspent Blueprints · prestige stays after Renovation"
             )
             let wrap = UIView()
             blueprint.translatesAutoresizingMaskIntoConstraints = false
@@ -523,12 +523,12 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
             label.text = "JOURNEYMAN HANDLES\nMore nails per tap — buy the next grip in order"
         case .helpers:
             label.text = section == HelperSection.synergies.rawValue
-                ? "CREW SYNERGIES — JOBSITE PAIRINGS\nPermanent pair bonuses once crew sizes match"
-                : "IDLE HELPERS — NAILS PER SECOND\nHire crew that drive nails while you’re away"
+                ? "CREW SYNERGIES\nPermanent pair bonuses once crew sizes match"
+                : "IDLE HELPERS\nHire crew that drive nails while you’re away"
         case .perks:
             label.text = "BLUEPRINT PERK TREE"
         case .jobs:
-            label.text = "CONTRACTOR JOB BOARD\nDrive nails to finish chapters and earn Builder Bucks"
+            label.text = "CONTRACTOR JOB BOARD\nFinish chapters to earn Builder Bucks"
         }
         let container = UIView()
         label.translatesAutoresizingMaskIntoConstraints = false
