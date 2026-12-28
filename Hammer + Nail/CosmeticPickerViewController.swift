@@ -36,7 +36,7 @@ final class CosmeticPickerViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = ConstructionTheme.sawdust
-        title = "Finishes & Stains"
+        title = "Nail Finishes & Board Stains"
 
         navigationItem.rightBarButtonItem = UIBarButtonItem(
             barButtonSystemItem: .done,
@@ -66,6 +66,14 @@ final class CosmeticPickerViewController: UIViewController {
         previewView.heightAnchor.constraint(equalToConstant: 180).isActive = true
 
         setupPreviewScene()
+
+        let intro = UILabel()
+        intro.text = "Play-earned looks. Tap an Owned finish to Equip it. Locked rows show exactly what unlocks them."
+        intro.font = ConstructionTheme.yardMetaFont()
+        intro.textColor = ConstructionTheme.inkSecondary
+        intro.numberOfLines = 0
+        intro.adjustsFontForContentSizeCategory = true
+        stack.addArrangedSubview(intro)
 
         let nailHeader = sectionLabel("Nail Finishes")
         stack.addArrangedSubview(nailHeader)
@@ -141,9 +149,15 @@ final class CosmeticPickerViewController: UIViewController {
         title.isUserInteractionEnabled = false
 
         let detail = UILabel()
-        detail.text = unlocked
-            ? (equipped ? "Equipped · \(cosmetic.blurb)" : "Owned · \(cosmetic.blurb)")
-            : EarnableCosmeticCatalog.unlockProgressText(for: cosmetic, state: gameModel.state)
+        let statusLine: String
+        if !unlocked {
+            statusLine = EarnableCosmeticCatalog.unlockProgressText(for: cosmetic, state: gameModel.state)
+        } else if equipped {
+            statusLine = "Equipped · \(cosmetic.blurb)"
+        } else {
+            statusLine = "Owned · Tap to equip · \(cosmetic.blurb)"
+        }
+        detail.text = statusLine
         detail.font = unlocked
             ? ConstructionTheme.yardBodyFont()
             : ConstructionTheme.yardMetaFont()
@@ -154,6 +168,13 @@ final class CosmeticPickerViewController: UIViewController {
         detail.translatesAutoresizingMaskIntoConstraints = false
         detail.isUserInteractionEnabled = false
         detail.lineBreakMode = .byWordWrapping
+
+        card.accessibilityLabel = "\(cosmetic.name). \(statusLine)"
+        if unlocked && !equipped {
+            card.accessibilityHint = "Double tap to equip"
+        } else if !unlocked {
+            card.accessibilityHint = "Locked — progress listed in the description"
+        }
 
         card.addSubview(swatch)
         card.addSubview(title)
@@ -203,14 +224,22 @@ final class CosmeticPickerViewController: UIViewController {
     }
 
     private func rebuildCosmeticRows() {
-        let preserved = stack.arrangedSubviews.first
+        let preview = stack.arrangedSubviews.first
         for view in stack.arrangedSubviews {
             stack.removeArrangedSubview(view)
             view.removeFromSuperview()
         }
-        if let preserved {
-            stack.addArrangedSubview(preserved)
+        if let preview {
+            stack.addArrangedSubview(preview)
         }
+        let intro = UILabel()
+        intro.text = "Play-earned looks. Tap an Owned finish to Equip it. Locked rows show exactly what unlocks them."
+        intro.font = ConstructionTheme.yardMetaFont()
+        intro.textColor = ConstructionTheme.inkSecondary
+        intro.numberOfLines = 0
+        intro.adjustsFontForContentSizeCategory = true
+        stack.addArrangedSubview(intro)
+
         let nailHeader = sectionLabel("Nail Finishes")
         stack.addArrangedSubview(nailHeader)
         for (index, item) in EarnableCosmeticCatalog.nailFinishes.enumerated() {

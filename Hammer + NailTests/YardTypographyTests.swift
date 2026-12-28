@@ -25,14 +25,20 @@ struct YardTypographyTests {
 
     @Test func jobCopyUsesBuilderBucksConsistently() {
         let current = YardRowCopy.jobCurrentDetail(progress: 10, required: 150, reward: 25)
-        #expect(current == "10/150 nails · Pays 25 Builder Bucks")
+        #expect(current.contains("In progress"))
+        #expect(current.contains("10/150"))
+        #expect(current.contains("Builder Bucks"))
         #expect(YardRowCopy.jobCompletedDetail(reward: 40) == "Completed · +40 Builder Bucks")
-        #expect(YardRowCopy.jobUnlockedDetail(required: 200, reward: 50) == "200 nails · 50 Builder Bucks")
+        #expect(YardRowCopy.jobUnlockedDetail(required: 200, reward: 50).contains("Builder Bucks"))
+        #expect(YardRowCopy.jobCurrentEffect(progress: 10, required: 150, reward: 25).contains("Pays"))
     }
 
-    @Test func buyButtonTitleFormatsCosts() {
-        #expect(YardRowCopy.buyButtonTitle(cost: 15) == "15 BB")
-        #expect(YardRowCopy.buyButtonTitle(cost: 12_500).contains("BB"))
+    @Test func buyButtonTitleFormatsCostsWithoutBBAbbreviation() {
+        #expect(YardRowCopy.buyButtonTitle(cost: 15) == "Buy · 15")
+        #expect(YardRowCopy.buyButtonTitle(cost: 12_500).hasPrefix("Buy ·"))
+        #expect(!YardRowCopy.buyButtonTitle(cost: 15).contains("BB"))
+        #expect(YardRowCopy.handleUpgradeEffect(from: 2, to: 4) == "2 → 4 nails per hit")
+        #expect(YardRowCopy.handleEffect(nailsPerHit: 8) == "8 nails per hit")
     }
 
     @Test func themeInkColorsRemainHighContrastOnCardFill() {

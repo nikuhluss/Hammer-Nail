@@ -308,9 +308,13 @@ struct Phase2ProgressionTests {
 
         let preview = try #require(model.renovationPreview)
         let detail = YardRowCopy.renovationPreviewDetail(preview, purchasedBuilderBucks: 350)
+        #expect(detail.contains("YOU GAIN:"))
+        #expect(detail.contains("RESETS:"))
+        #expect(detail.contains("KEEPS:"))
         #expect(detail.contains("earned Builder Bucks"))
         #expect(detail.contains("350 unspent purchased Builder Bucks"))
-        #expect(!YardRowCopy.renovationPreviewDetail(preview, purchasedBuilderBucks: 0).contains("purchased"))
+        #expect(!YardRowCopy.renovationPreviewDetail(preview, purchasedBuilderBucks: 0).contains("purchased Builder Bucks"))
+        #expect(YardRowCopy.renovationGainEffect(preview).contains("Blueprints"))
 
         #expect(model.performBlueprintRenovation().success)
         #expect(model.state.builderBucks == 350)

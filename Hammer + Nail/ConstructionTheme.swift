@@ -168,8 +168,73 @@ enum YardRowCopy {
         case locked
     }
 
+    /// Last main-chapter job name used in Renovation lock copy.
+    static var renovationUnlockJobName: String {
+        GameCatalog.jobs.last?.name ?? "Build a Mountain Cabin"
+    }
+
     static func handleDetail(nailsPerHit: Int, blurb: String) -> String {
         "\(nailsPerHit) nails/hit — \(blurb)"
+    }
+
+    /// Egg, Inc.–style one-line effect for handle rows (big readable number).
+    static func handleEffect(nailsPerHit: Int) -> String {
+        "\(nailsPerHit) nails per hit"
+    }
+
+    /// Current → next nails/hit when buying the next grip.
+    static func handleUpgradeEffect(from: Int, to: Int) -> String {
+        if from > 0 {
+            return "\(from) → \(to) nails per hit"
+        }
+        return "\(to) nails per hit"
+    }
+
+    /// Owned handle row — explicit state so ownership isn't checkmark-only.
+    static func handleOwnedDetail(nailsPerHit: Int, blurb: String) -> String {
+        "Owned · \(nailsPerHit) nails/hit — \(blurb)"
+    }
+
+    static func handleLockedDetail(previousHandleName: String) -> String {
+        "Locked — unlock \(previousHandleName) first."
+    }
+
+    /// Compact helper rate line — numbers first, milestone note second (Egg, Inc. research style).
+    static func helperEffectLine(
+        eachPerSecond: Double,
+        totalPerSecond: Double,
+        owned: Int,
+        milestoneMultiplier: Double
+    ) -> String {
+        var line = "+\(ConstructionTheme.formatNailsPerSecond(eachPerSecond))/s each"
+        if owned > 0 {
+            line += " · \(ConstructionTheme.formatNailsPerSecond(totalPerSecond))/s total"
+        }
+        if milestoneMultiplier > 1.0 {
+            line += " · \(Int(milestoneMultiplier))× milestone"
+        } else if let next = GameCatalog.nextCrewMilestone(owned: owned) {
+            line += " · next milestone at \(next.ownedRequired)"
+        }
+        return line
+    }
+
+    /// Progress toward the next crew milestone (nil when maxed or no milestones).
+    static func helperMilestoneProgress(owned: Int) -> Float? {
+        let milestones = GameCatalog.crewMilestones
+        guard let next = GameCatalog.nextCrewMilestone(owned: owned) else { return nil }
+        let previousOwned = milestones.last(where: { $0.ownedRequired <= owned })?.ownedRequired ?? 0
+        let span = next.ownedRequired - previousOwned
+        guard span > 0 else { return nil }
+        return Float(owned - previousOwned) / Float(span)
+    }
+
+    static func jobCurrentEffect(progress: Int, required: Int, reward: Int) -> String {
+        "\(progress)/\(required) nails · Pays \(ShopProductCopy.formatExactCount(reward)) Builder Bucks"
+    }
+
+    /// Prestige headline — Egg, Inc. Soul Egg gain number, adapted to Blueprints.
+    static func renovationGainEffect(_ preview: BlueprintRenovationPreview) -> String {
+        "+\(preview.blueprintsToEarn) Blueprints · \(formatMultiplier(preview.currentMultiplier)) → \(formatMultiplier(preview.resultingMultiplier)) production"
     }
 
     static func helperTitle(name: String, owned: Int) -> String {
@@ -202,40 +267,137 @@ enum YardRowCopy {
         return "+\(ConstructionTheme.formatNailsPerSecond(each))/s each (\(ConstructionTheme.formatNailsPerSecond(total))/s total)\(milestoneNote) — \(blurb)"
     }
 
-    static func helperBuyButtonTitle(quantity: Int, totalCost: Int, buyQuantity: HelperBuyQuantity) -> String {
+    static func helperBuyButtonTitle(
+        quantity: Int,
+        totalCost: Int,
+        buyQuantity: HelperBuyQuantity,
+        wallet: Int? = nil
+    ) -> String {
+        if let wallet, wallet < totalCost {
+            return cantAffordButtonTitle(cost: totalCost, wallet: wallet)
+        }
         switch buyQuantity {
         case .one:
             return buyButtonTitle(cost: totalCost)
         case .ten:
-            return "10× \(ConstructionTheme.formatBucks(totalCost)) BB"
+            return "Hire 10 · \(ConstructionTheme.formatBucks(totalCost))"
         case .max:
             // With nothing affordable the quote is the price of the next one.
-            return "\(max(quantity, 1))× \(ConstructionTheme.formatBucks(totalCost)) BB"
+            return "Hire \(max(quantity, 1)) · \(ConstructionTheme.formatBucks(totalCost))"
+        }
+    }
+
+    static func helperBuySpokenTitle(
+        name: String,
+        quantity: Int,
+        totalCost: Int,
+        buyQuantity: HelperBuyQuantity,
+        wallet: Int
+    ) -> String {
+        if wallet < totalCost {
+            let shortfall = totalCost - wallet
+            return "Can't afford \(name). Need \(ShopProductCopy.formatExactCount(shortfall)) more Builder Bucks"
+        }
+        switch buyQuantity {
+        case .one:
+            return "Hire \(name) for \(ShopProductCopy.formatExactCount(totalCost)) Builder Bucks"
+        case .ten, .max:
+            return "Hire \(quantity) \(name) for \(ShopProductCopy.formatExactCount(totalCost)) Builder Bucks"
         }
     }
 
     static func jobCurrentDetail(progress: Int, required: Int, reward: Int) -> String {
-        "\(progress)/\(required) nails · Pays \(reward) Builder Bucks"
+        "In progress · \(progress)/\(required) nails · Pays \(ShopProductCopy.formatExactCount(reward)) Builder Bucks"
     }
 
     static func jobCompletedDetail(reward: Int) -> String {
-        "Completed · +\(reward) Builder Bucks"
+        "Completed · +\(ShopProductCopy.formatExactCount(reward)) Builder Bucks"
     }
 
     static func jobUnlockedDetail(required: Int, reward: Int) -> String {
-        "\(required) nails · \(reward) Builder Bucks"
+        "Ready · \(ShopProductCopy.formatExactCount(required)) nails · \(ShopProductCopy.formatExactCount(reward)) Builder Bucks"
     }
 
-    static func buyButtonTitle(cost: Int) -> String {
-        "\(ConstructionTheme.formatBucks(cost)) BB"
+    static func jobLockedDetail() -> String {
+        "Locked — finish earlier jobs to unlock"
     }
 
+    /// Compact cost on the buy pill; full “Builder Bucks” lives in spokenTitle / detail.
+    static func buyButtonTitle(cost: Int, wallet: Int? = nil) -> String {
+        if let wallet, wallet < cost {
+            return cantAffordButtonTitle(cost: cost, wallet: wallet)
+        }
+        return "Buy · \(ConstructionTheme.formatBucks(cost))"
+    }
+
+    static func cantAffordButtonTitle(cost: Int, wallet: Int) -> String {
+        let shortfall = max(cost - wallet, 0)
+        return "Need \(ConstructionTheme.formatBucks(shortfall)) more"
+    }
+
+    static func buySpokenTitle(itemName: String, cost: Int, wallet: Int) -> String {
+        if wallet < cost {
+            let shortfall = cost - wallet
+            return "Can't afford \(itemName). Need \(ShopProductCopy.formatExactCount(shortfall)) more Builder Bucks"
+        }
+        return "Buy \(itemName) for \(ShopProductCopy.formatExactCount(cost)) Builder Bucks"
+    }
+
+    static func blueprintPerkButtonTitle(cost: Int, unspentBlueprints: Int) -> String {
+        if unspentBlueprints < cost {
+            let shortfall = cost - unspentBlueprints
+            return "Need \(shortfall) more BP"
+        }
+        return "Draft · \(cost) BP"
+    }
+
+    static func blueprintPerkSpokenTitle(name: String, cost: Int, unspentBlueprints: Int) -> String {
+        if unspentBlueprints < cost {
+            let shortfall = cost - unspentBlueprints
+            return "Can't draft \(name). Need \(shortfall) more unspent Blueprints"
+        }
+        return "Draft \(name) for \(cost) Blueprints"
+    }
+
+    /// Scannable Resets / Keeps / You gain block for the Yard row and confirm alert.
     static func renovationPreviewDetail(_ preview: BlueprintRenovationPreview, purchasedBuilderBucks: Int) -> String {
         let pct = Int((GameCatalog.blueprintBonusPerBlueprint * 100).rounded())
-        let keeps = purchasedBuilderBucks > 0
-            ? "handles, Pro Hammer, colors, Blueprint Perks, Crew Synergies, and \(purchasedBuilderBucks) unspent purchased Builder Bucks"
-            : "handles, Pro Hammer, colors, Blueprint Perks, and Crew Synergies"
-        return "Earn \(preview.blueprintsToEarn) Blueprints (\(preview.currentBlueprints) → \(preview.resultingBlueprints) unspent). Lifetime prestige still grows. Production \(formatMultiplier(preview.currentMultiplier)) → \(formatMultiplier(preview.resultingMultiplier)) (+\(pct)% each lifetime Blueprint). Resets jobs, Work Orders, helpers, and earned Builder Bucks. Keeps \(keeps)."
+        var keeps = [
+            "handles",
+            "Pro Hammer",
+            "hammer colors",
+            "Nail Finishes & Board Stains",
+            "Blueprint Perks",
+            "Crew Synergies",
+            "Workshop trophies & Craftsmanship Marks",
+            "lifetime nails"
+        ]
+        if purchasedBuilderBucks > 0 {
+            keeps.append(
+                "\(ShopProductCopy.formatExactCount(purchasedBuilderBucks)) unspent purchased Builder Bucks"
+            )
+        }
+        let keepsList = Self.joinedList(keeps)
+        return [
+            "YOU GAIN: \(preview.blueprintsToEarn) Blueprints (\(preview.currentBlueprints) → \(preview.resultingBlueprints) unspent). Production \(formatMultiplier(preview.currentMultiplier)) → \(formatMultiplier(preview.resultingMultiplier)) (+\(pct)% each lifetime Blueprint).",
+            "RESETS: job progress, Work Orders, helpers, and earned Builder Bucks.",
+            "KEEPS: \(keepsList)."
+        ].joined(separator: "\n\n")
+    }
+
+    static func renovationLockedDetail() -> String {
+        "Locked — finish \(renovationUnlockJobName), then Work Orders unlock Renovation."
+    }
+
+    static func renovationConfirmTitle() -> String {
+        "Start Blueprint Renovation?"
+    }
+
+    static func joinedList(_ items: [String]) -> String {
+        guard let last = items.last else { return "" }
+        if items.count == 1 { return last }
+        if items.count == 2 { return "\(items[0]) and \(items[1])" }
+        return items.dropLast().joined(separator: ", ") + ", and \(last)"
     }
 
     static func blueprintPerkDetail(
@@ -264,9 +426,15 @@ enum YardRowCopy {
             return "Maxed · \(effect)"
         }
         let cost = Phase3Catalog.perkRankCost(id: perk.id, nextRank: rank + 1) ?? 0
-        // Cost lives on the brass BP pill — detail only notes readiness.
-        let afford = unspentBlueprints >= cost ? "Ready to draft" : "Need \(cost) unspent"
-        return "\(effect) · \(afford)"
+        let nextRank = rank + 1
+        let afford: String
+        if unspentBlueprints >= cost {
+            afford = "Ready to draft rank \(nextRank) · costs \(cost) unspent Blueprints"
+        } else {
+            let shortfall = cost - unspentBlueprints
+            afford = "Can't afford yet · need \(shortfall) more unspent Blueprints (costs \(cost))"
+        }
+        return "Next: \(effect). \(afford)"
     }
 
     static func crewSynergyDetail(
@@ -280,18 +448,39 @@ enum YardRowCopy {
             return "\(prereq.ownedRequired)× \(name)"
         }.joined(separator: ", ")
         if unlocked {
-            return "\(synergy.blurb)\n\(liveContribution)"
+            return "Owned · \(synergy.blurb)\n\(liveContribution)"
         }
         if prerequisitesMet {
-            return "\(synergy.blurb) Requires \(prereqText). Cost \(ConstructionTheme.formatBucks(synergy.cost)) Builder Bucks."
+            return "\(synergy.blurb) Unlocks with \(prereqText). Cost \(ConstructionTheme.formatBucks(synergy.cost)) Builder Bucks."
         }
-        return "\(synergy.blurb) Locked — need \(prereqText)."
+        return "Locked — need \(prereqText). \(synergy.blurb)"
     }
 
     private static func formatMultiplier(_ value: Double) -> String {
         let pct = Int((value * 100).rounded())
         return "\(pct)%"
     }
+}
+
+/// Burger menu titles, subtitles, and VoiceOver hints — destination names match screen chrome.
+enum MenuClarityCopy {
+    struct Option: Equatable {
+        let title: String
+        let accessibilityHint: String
+    }
+
+    static let panelTitle = "Hammer!"
+    static let panelSubtitle = "Jobsite menu"
+
+    static let options: [Option] = [
+        Option(title: "Leaderboard", accessibilityHint: "Opens Game Center leaderboard for Hammer!"),
+        Option(title: "Workshop Trophy Shelf", accessibilityHint: "Opens trophies and Craftsmanship Marks"),
+        Option(title: "Customize Workshop", accessibilityHint: "Paint hammer colors, nail finishes, and board stains"),
+        Option(title: "Jobsite Shop", accessibilityHint: "Buy Builder Bucks crates, Pro Hammer, and color packs"),
+        Option(title: "Contractor Yard", accessibilityHint: "Spend Builder Bucks on handles, helpers, perks, and jobs"),
+        Option(title: "Jobsite Settings", accessibilityHint: "Sound, haptics, Hammer Side, Game Center, and Restore Purchases"),
+        Option(title: "Share Build Card", accessibilityHint: "Share your Workshop Build Card image")
+    ]
 }
 
 /// Pure Shop row / section copy — unit-tested without StoreKit Product cells.
@@ -306,10 +495,24 @@ enum ShopRowCopy {
         guard hasProducts else { return nil }
         switch section {
         case 0: return "PRO TOOLS"
-        case 1: return "SUPPLY CRATES (BUILDER BUCKS)"
+        case 1: return "SUPPLY CRATES — BUILDER BUCKS"
         case 2: return "HAMMER COLOR PACKS"
         default: return nil
         }
+    }
+
+    static func sectionSubtitle(for section: Int, hasProducts: Bool) -> String? {
+        guard hasProducts else { return nil }
+        switch section {
+        case 0: return "Permanent boosts for the whole jobsite"
+        case 1: return "One-time Builder Bucks added to your wallet"
+        case 2: return "Unlocks colors in Customize Workshop"
+        default: return nil
+        }
+    }
+
+    static func restoreCompleteMessage() -> String {
+        "Non-consumable purchases such as color packs and Pro Hammer have been refreshed. Supply crates are consumable and are not re-granted."
     }
 
     static func purchaseControlStyle(isPurchased: Bool, isConsumable: Bool, processing: Bool) -> PurchaseControlStyle {
@@ -320,7 +523,7 @@ enum ShopRowCopy {
 
     static func buyButtonTitle(isPurchased: Bool, isConsumable: Bool, processing: Bool) -> String {
         switch purchaseControlStyle(isPurchased: isPurchased, isConsumable: isConsumable, processing: processing) {
-        case .processing: return "…"
+        case .processing: return "Buying…"
         case .owned: return ownedBadgeTitle()
         case .buy: return "Buy"
         }
@@ -424,12 +627,31 @@ enum ShopProductCopy {
     /// which may still carry vague App Store Connect / StoreKit Configuration copy.
     static func shopDescription(forProductID id: String, storeKitFallback: String) -> String {
         if let amount = builderBucksGrant(forProductID: id) {
-            return "+\(formatExactCount(amount)) Builder Bucks"
+            return "+\(formatExactCount(amount)) Builder Bucks added to your wallet"
         }
         if id == ProductIDs.proHammer {
             return proHammerShopDescription()
         }
+        if let colorCopy = colorPackShopDescription(forProductID: id) {
+            return colorCopy
+        }
         return storeKitFallback
+    }
+
+    /// Plain-language color pack benefit — never invents numbers.
+    static func colorPackShopDescription(forProductID id: String) -> String? {
+        let names: [String: String] = [
+            ProductIDs.teal: "Teal",
+            ProductIDs.orange: "Orange",
+            ProductIDs.purple: "Purple",
+            ProductIDs.yellow: "Yellow",
+            ProductIDs.darkBlue: "Dark Blue",
+            ProductIDs.watermelon: "Watermelon",
+            ProductIDs.brightSky: "Bright Sky",
+            ProductIDs.softGray: "Soft Gray"
+        ]
+        guard let name = names[id] else { return nil }
+        return "Unlocks \(name) head & handle colors in Customize Workshop. Permanent unlock."
     }
 
     static func proHammerShopDescription() -> String {
@@ -446,7 +668,7 @@ enum ShopProductCopy {
     }
 
     static func crateCreditedAlertMessage(bucks: Int) -> String {
-        "+\(formatExactCount(bucks)) Builder Bucks added to your wallet."
+        "+\(formatExactCount(bucks)) Builder Bucks added to your wallet. Supply crates are consumable — Restore Purchases will not re-grant this crate."
     }
 
     /// StoreKit Configuration / App Store Connect localization (keep ≤ 55 chars for Apple).
