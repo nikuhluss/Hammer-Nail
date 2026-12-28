@@ -188,6 +188,7 @@ struct PersistenceTests {
             state.handleTier = 3
             state.hasProHammer = true
             state.builderBucks = 9_000
+            state.lifetimeCompletedJobIDs = GameCatalog.jobs.map(\.id)
             let model = GameModel(state: state)
             #expect(model.creditBuilderBucks(500, transactionID: "crate"))
             #expect(model.performBlueprintRenovation().success)
@@ -201,14 +202,16 @@ struct PersistenceTests {
             #expect(loaded.handleTier == 3)
             #expect(loaded.hasProHammer)
             #expect(loaded.currentJobIndex == 0)
-            #expect(loaded.schemaVersion == 3)
+            #expect(loaded.schemaVersion == GameState.currentSchemaVersion)
             #expect(loaded.totalBlueprintsEarned == model.state.totalBlueprintsEarned)
             #expect(loaded.blueprintPerkRanks.values.allSatisfy { $0 == 0 })
             #expect(loaded.unlockedSynergies.isEmpty)
+            #expect(loaded.lifetimeCompletedJobIDs.contains("cabin"))
+            #expect(loaded.lifetimeCompletedJobIDs.count == GameCatalog.jobs.count)
         }
     }
 
-    @Test func v1SaveMigratesToV3WithoutLosingProgress() throws {
+    @Test func v1SaveMigratesToV4WithoutLosingProgress() throws {
         try withIsolatedStore {
             let v1JSON = """
             {
@@ -227,7 +230,7 @@ struct PersistenceTests {
             try Data(v1JSON.utf8).write(to: GamePersistence.saveURL, options: [.atomic])
 
             let loaded = try #require(GamePersistence.load())
-            #expect(loaded.schemaVersion == 3)
+            #expect(loaded.schemaVersion == 4)
             #expect(loaded.totalNailsHammered == 55000)
             #expect(loaded.runNailsHammered == 55000)
             #expect(loaded.builderBucks == 12345)
@@ -246,13 +249,16 @@ struct PersistenceTests {
             #expect((loaded.blueprintPerkRanks[BlueprintPerkID.perfectStrike.rawValue] ?? 0) == 0)
             #expect(loaded.unlockedSynergies.isEmpty)
             #expect(loaded.dailyCheckInStreak == 0)
+            #expect(loaded.lifetimeCompletedJobIDs.contains("picture"))
+            #expect(loaded.lifetimeCompletedJobIDs.contains("shed"))
+            #expect(loaded.equippedNailFinishID == EarnableCosmeticCatalog.defaultNailFinishID)
             for helper in GameCatalog.helpers {
                 #expect(loaded.helperCounts[helper.id] != nil)
             }
         }
     }
 
-    @Test func v2SaveMigratesToV3PreservingBlueprintsAndPurchasedBucks() throws {
+    @Test func v2SaveMigratesToV4PreservingBlueprintsAndPurchasedBucks() throws {
         try withIsolatedStore {
             let v2JSON = """
             {
@@ -275,7 +281,7 @@ struct PersistenceTests {
             try Data(v2JSON.utf8).write(to: GamePersistence.saveURL, options: [.atomic])
 
             let loaded = try #require(GamePersistence.load())
-            #expect(loaded.schemaVersion == 3)
+            #expect(loaded.schemaVersion == 4)
             #expect(loaded.blueprints == 7)
             #expect(loaded.totalBlueprintsEarned == 7)
             #expect(loaded.purchasedBuilderBucks == 350)
@@ -286,6 +292,47 @@ struct PersistenceTests {
             #expect(loaded.helperCounts["apprentice"] == 12)
             #expect(loaded.unlockedSynergies.isEmpty)
             #expect(loaded.dailyCheckInDayKey == nil)
+            // Renovation history implies all main chapters on the Trophy Shelf.
+            #expect(loaded.lifetimeCompletedJobIDs.count == GameCatalog.jobs.count)
+            #expect(loaded.unlockedCosmeticIDs.contains("stain.ebonyChar"))
+        }
+    }
+
+    @Test func v3SaveMigratesToV4PreservingPhase3Fields() throws {
+        try withIsolatedStore {
+            let v3JSON = """
+            {
+              "schemaVersion": 3,
+              "totalNailsHammered": 120000,
+              "runNailsHammered": 120000,
+              "builderBucks": 900,
+              "purchasedBuilderBucks": 100,
+              "currentJobIndex": 4,
+              "currentJobProgress": 20,
+              "handleTier": 2,
+              "helperCounts": {"apprentice": 3},
+              "lastSaveDate": 300,
+              "hasProHammer": false,
+              "creditedTransactionIDs": [],
+              "blueprints": 2,
+              "totalBlueprintsEarned": 2,
+              "renovationCount": 0,
+              "blueprintPerkRanks": {"perfectStrike": 1},
+              "unlockedSynergies": [],
+              "dailyCheckInStreak": 2
+            }
+            """
+            try Data(v3JSON.utf8).write(to: GamePersistence.saveURL, options: [.atomic])
+
+            let loaded = try #require(GamePersistence.load())
+            #expect(loaded.schemaVersion == 4)
+            #expect(loaded.blueprints == 2)
+            #expect(loaded.totalBlueprintsEarned == 2)
+            #expect((loaded.blueprintPerkRanks[BlueprintPerkID.perfectStrike.rawValue] ?? 0) == 1)
+            #expect(loaded.dailyCheckInStreak == 2)
+            #expect(loaded.lifetimeCompletedJobIDs.contains("picture"))
+            #expect(loaded.lifetimeCompletedJobIDs.contains("closet") == false)
+            #expect(loaded.lifetimeGoldenNailsCaught == 0)
         }
     }
 }

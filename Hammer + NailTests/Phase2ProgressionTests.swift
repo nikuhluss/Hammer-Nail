@@ -284,7 +284,7 @@ struct Phase2ProgressionTests {
         #expect(model.state.totalNailsHammered == 9_000_000)
         #expect(model.state.blueprints == 1 + preview.blueprintsToEarn)
         #expect(model.state.renovationCount == 1)
-        #expect(model.state.schemaVersion == 3)
+        #expect(model.state.schemaVersion == GameState.currentSchemaVersion)
         #expect(model.blueprintMultiplier == GameCatalog.blueprintMultiplier(blueprints: model.state.totalBlueprintsEarned))
     }
 
