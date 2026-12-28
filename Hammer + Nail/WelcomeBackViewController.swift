@@ -54,15 +54,16 @@ final class WelcomeBackViewController: UIViewController {
         clipBar.layer.cornerRadius = 5
         clipBar.translatesAutoresizingMaskIntoConstraints = false
 
-        titleLabel.text = "Foreman's Shift Report"
+        titleLabel.text = "While You Were Away"
         titleLabel.font = ConstructionTheme.yardHeaderFont()
         titleLabel.textColor = ConstructionTheme.ink
         titleLabel.textAlignment = .center
         titleLabel.adjustsFontForContentSizeCategory = true
         titleLabel.numberOfLines = 0
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        titleLabel.accessibilityTraits = .header
 
-        subtitleLabel.text = "Welcome back, contractor — here's what the crew finished."
+        subtitleLabel.text = "Foreman’s Shift Report — offline earnings from your helpers and jobs."
         subtitleLabel.font = ConstructionTheme.yardBodyFont()
         subtitleLabel.textColor = ConstructionTheme.inkSecondary
         subtitleLabel.textAlignment = .center
@@ -121,11 +122,13 @@ final class WelcomeBackViewController: UIViewController {
             return outgoing
         }
         continueButton.configuration = continueConfig
+        continueButton.accessibilityLabel = "Back to the Board"
+        continueButton.accessibilityHint = "Dismiss the offline report and return to hammering"
         continueButton.addTarget(self, action: #selector(continueTapped), for: .touchUpInside)
         continueButton.translatesAutoresizingMaskIntoConstraints = false
 
         var yardConfig = UIButton.Configuration.bordered()
-        yardConfig.title = "Open Yard"
+        yardConfig.title = "Open Contractor Yard"
         yardConfig.baseForegroundColor = ConstructionTheme.darkWood
         yardConfig.background.backgroundColor = ConstructionTheme.hardHat.withAlphaComponent(0.35)
         yardConfig.background.strokeColor = Phase3Chrome.clipboardEdge
@@ -138,6 +141,8 @@ final class WelcomeBackViewController: UIViewController {
             return outgoing
         }
         yardButton.configuration = yardConfig
+        yardButton.accessibilityLabel = "Open Contractor Yard"
+        yardButton.accessibilityHint = "Spend Builder Bucks on handles, helpers, and upgrades"
         yardButton.addTarget(self, action: #selector(yardTapped), for: .touchUpInside)
         yardButton.translatesAutoresizingMaskIntoConstraints = false
 
@@ -188,6 +193,14 @@ final class WelcomeBackViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        let announcement = [
+            "While you were away.",
+            "Shift time \(ConstructionTheme.formatDuration(summary.secondsAway)).",
+            "Plus \(ConstructionTheme.formatBucks(summary.nailsEarned)) nails.",
+            "Plus \(ConstructionTheme.formatBucks(summary.builderBucksEarned)) Builder Bucks.",
+            "\(summary.jobsCompleted) jobs finished."
+        ].joined(separator: " ")
+        UIAccessibility.post(notification: .announcement, argument: announcement)
         guard !UIAccessibility.isReduceMotionEnabled else { return }
         clipboard.transform = CGAffineTransform(translationX: 0, y: 18).scaledBy(x: 0.97, y: 0.97)
         clipboard.alpha = 0.88
@@ -213,7 +226,11 @@ final class WelcomeBackViewController: UIViewController {
     static func notes(for summary: OfflineProgressSummary) -> [String] {
         var notes: [String] = []
         if summary.cappedSeconds < summary.secondsAway {
-            notes.append("Crew worked \(ConstructionTheme.formatDuration(summary.cappedSeconds)), their offline limit.")
+            notes.append(
+                "Offline cap applied: crew worked \(ConstructionTheme.formatDuration(summary.cappedSeconds)) of \(ConstructionTheme.formatDuration(summary.secondsAway)) away. Raise the cap with Pro Hammer or Offline Crew perks."
+            )
+        } else {
+            notes.append("Full offline shift counted — no cap truncated this report.")
         }
         if summary.jobsCompleted > 0 {
             let listed = summary.completedJobNames.prefix(3)

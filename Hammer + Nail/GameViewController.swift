@@ -39,13 +39,29 @@ class ColorCell: UICollectionViewCell {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func configure(color: UIColor, isSelected: Bool, isLocked: Bool = false) {
+    func configure(
+        color: UIColor,
+        isSelected: Bool,
+        isLocked: Bool = false,
+        accessibilityName: String? = nil
+    ) {
         colorView.backgroundColor = color
         colorView.layer.borderColor = isSelected ? ConstructionTheme.ink.cgColor : ConstructionTheme.steel.withAlphaComponent(0.35).cgColor
         colorView.layer.borderWidth = isSelected ? 3 : 1.5
         colorView.alpha = isLocked ? 0.72 : 1
         lockBadge.isHidden = !isLocked
         accessibilityTraits = isSelected ? [.button, .selected] : .button
+        if let accessibilityName {
+            let state: String
+            if isLocked {
+                state = "Locked — unlock in Jobsite Shop"
+            } else if isSelected {
+                state = "Selected"
+            } else {
+                state = "Owned"
+            }
+            accessibilityLabel = "\(accessibilityName), \(state)"
+        }
     }
 }
 
@@ -121,25 +137,38 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         menuView.addSubview(menuStackView)
 
         menuTitleLabel = UILabel()
-        menuTitleLabel.text = "Menu"
+        menuTitleLabel.text = MenuClarityCopy.panelTitle
         menuTitleLabel.font = ConstructionTheme.menuTitleFont()
         menuTitleLabel.textColor = ConstructionTheme.ink
         menuTitleLabel.textAlignment = .center
         menuTitleLabel.adjustsFontForContentSizeCategory = true
         menuTitleLabel.accessibilityTraits = .header
         menuStackView.addArrangedSubview(menuTitleLabel)
-        menuStackView.setCustomSpacing(18, after: menuTitleLabel)
 
-        let options = ["Leaderboard", "Workshop", "Customize", "Shop", "Contractor Yard", "Settings", "Share"]
+        let menuSubtitle = UILabel()
+        menuSubtitle.text = MenuClarityCopy.panelSubtitle
+        menuSubtitle.font = ConstructionTheme.yardMetaFont()
+        menuSubtitle.textColor = ConstructionTheme.inkSecondary
+        menuSubtitle.textAlignment = .center
+        menuSubtitle.adjustsFontForContentSizeCategory = true
+        menuSubtitle.numberOfLines = 0
+        menuStackView.addArrangedSubview(menuSubtitle)
+        menuStackView.setCustomSpacing(16, after: menuSubtitle)
+
+        let options = MenuClarityCopy.options
 
         for (index, option) in options.enumerated() {
             let button = UIButton(type: .system)
-            button.setTitle(option, for: .normal)
+            button.setTitle(option.title, for: .normal)
             button.setTitleColor(ConstructionTheme.ink, for: .normal)
             button.titleLabel?.font = ConstructionTheme.menuOptionFont()
             button.titleLabel?.adjustsFontForContentSizeCategory = true
+            button.titleLabel?.numberOfLines = 2
+            button.titleLabel?.textAlignment = .center
             button.contentHorizontalAlignment = .center
             button.tag = index
+            button.accessibilityLabel = option.title
+            button.accessibilityHint = option.accessibilityHint
             button.addTarget(self, action: #selector(menuOptionSelected(_:)), for: .touchUpInside)
 
             menuStackView.addArrangedSubview(button)
@@ -179,7 +208,9 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             menuButton.heightAnchor.constraint(equalToConstant: 44),
             menuView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             menuView.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            menuView.widthAnchor.constraint(equalToConstant: 300),
+            menuView.widthAnchor.constraint(equalToConstant: 320),
+            menuView.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 20),
+            menuView.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -20),
 
             // Stack View inside Menu View
             menuStackView.topAnchor.constraint(equalTo: menuView.topAnchor, constant: 20),
@@ -730,6 +761,16 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         customizationContainerView.addSubview(titleLabel)
 
+        let customizeHint = UILabel()
+        customizeHint.text = "Paint the hammer, then open Nail Finishes & Board Stains for play-earned looks."
+        customizeHint.font = ConstructionTheme.yardMetaFont()
+        customizeHint.textColor = ConstructionTheme.inkSecondary
+        customizeHint.textAlignment = .center
+        customizeHint.numberOfLines = 0
+        customizeHint.adjustsFontForContentSizeCategory = true
+        customizeHint.translatesAutoresizingMaskIntoConstraints = false
+        customizationContainerView.addSubview(customizeHint)
+
         // Preview chrome: label header is OUTSIDE the SceneKit viewport (never overlays the hammer).
         let previewChrome = UIView()
         previewChrome.backgroundColor = ConstructionTheme.cardFill
@@ -849,7 +890,11 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             titleLabel.leadingAnchor.constraint(greaterThanOrEqualTo: closeButton.trailingAnchor, constant: 4),
             titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: customizationContainerView.trailingAnchor, constant: -padding),
 
-            previewChrome.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 12),
+            customizeHint.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 6),
+            customizeHint.leadingAnchor.constraint(equalTo: customizationContainerView.leadingAnchor, constant: padding),
+            customizeHint.trailingAnchor.constraint(equalTo: customizationContainerView.trailingAnchor, constant: -padding),
+
+            previewChrome.topAnchor.constraint(equalTo: customizeHint.bottomAnchor, constant: 10),
             previewChrome.leadingAnchor.constraint(equalTo: customizationContainerView.leadingAnchor, constant: padding),
             previewChrome.trailingAnchor.constraint(equalTo: customizationContainerView.trailingAnchor, constant: -padding),
 
@@ -1569,10 +1614,13 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             isSelected = false
         }
 
-        cell.configure(color: swatch.color, isSelected: isSelected, isLocked: locked)
+        cell.configure(
+            color: swatch.color,
+            isSelected: isSelected,
+            isLocked: locked,
+            accessibilityName: swatch.name
+        )
         cell.isAccessibilityElement = true
-        cell.accessibilityLabel = locked ? "\(swatch.name), locked, available in Shop" : swatch.name
-        cell.accessibilityTraits = isSelected ? [.button, .selected] : .button
         return cell
     }
 

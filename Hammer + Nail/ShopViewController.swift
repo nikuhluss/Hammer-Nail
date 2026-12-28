@@ -398,11 +398,12 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
             action: #selector(closeButtonTapped)
         )
         navigationItem.leftBarButtonItem = UIBarButtonItem(
-            title: "Restore",
+            title: "Restore Purchases",
             style: .plain,
             target: self,
             action: #selector(restoreTapped)
         )
+        navigationItem.leftBarButtonItem?.accessibilityHint = "Restores color packs and Pro Hammer. Does not re-grant supply crates."
         if let nav = navigationController {
             // The Shop palette is fixed and light; in Dark Mode system bar buttons turn white on cream.
             nav.overrideUserInterfaceStyle = .light
@@ -577,7 +578,7 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
                 self.activityIndicator.stopAnimating()
                 self.showErrorAlert(
                     title: "Restore Complete",
-                    message: "Your non-consumable purchases have been refreshed."
+                    message: ShopRowCopy.restoreCompleteMessage()
                 )
                 self.applyCatalogState(self.storeManager.catalogLoadState)
             }
@@ -617,6 +618,15 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
         label.textColor = ConstructionTheme.ink
         label.adjustsFontForContentSizeCategory = true
         label.numberOfLines = 0
+        label.accessibilityTraits = .header
+
+        let subtitle = UILabel()
+        subtitle.text = ShopRowCopy.sectionSubtitle(for: section, hasProducts: hasProducts)
+        subtitle.font = ConstructionTheme.yardMetaFont()
+        subtitle.textColor = ConstructionTheme.inkSecondary
+        subtitle.adjustsFontForContentSizeCategory = true
+        subtitle.numberOfLines = 0
+        subtitle.isHidden = (subtitle.text ?? "").isEmpty
 
         let rule = UIView()
         rule.backgroundColor = ConstructionTheme.wood.withAlphaComponent(0.35)
@@ -630,9 +640,10 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
         footnote.numberOfLines = 0
         footnote.isHidden = (footnote.text ?? "").isEmpty
 
-        let stack = UIStackView(arrangedSubviews: [label, rule, footnote])
+        let stack = UIStackView(arrangedSubviews: [label, subtitle, rule, footnote])
         stack.axis = .vertical
-        stack.spacing = 8
+        stack.spacing = 6
+        stack.setCustomSpacing(8, after: subtitle)
         stack.setCustomSpacing(6, after: rule)
         stack.translatesAutoresizingMaskIntoConstraints = false
 

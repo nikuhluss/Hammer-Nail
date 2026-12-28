@@ -319,7 +319,12 @@ struct Phase3ProgressionTests {
         let second = OfflineProgressSummary(secondsAway: 50, cappedSeconds: 50, nailsEarned: 3, builderBucksEarned: 20, jobsCompleted: 1, completedJobNames: ["B"])
         let merged = first.merged(with: second)
         #expect(merged == OfflineProgressSummary(secondsAway: 150, cappedSeconds: 130, nailsEarned: 8, builderBucksEarned: 30, jobsCompleted: 2, completedJobNames: ["A", "B"]))
-        #expect(WelcomeBackViewController.notes(for: merged) == ["Crew worked \(ConstructionTheme.formatDuration(130)), their offline limit.", "Finished: A, B"])
+        let notes = WelcomeBackViewController.notes(for: merged)
+        #expect(notes.count == 2)
+        #expect(notes[0].contains("Offline cap applied"))
+        #expect(notes[0].contains(ConstructionTheme.formatDuration(130)))
+        #expect(notes[0].contains(ConstructionTheme.formatDuration(150)))
+        #expect(notes[1] == "Finished: A, B")
     }
 
     @Test func offlineSummaryIncludesCompletedJobNames() throws {
