@@ -326,13 +326,26 @@ final class SettingsViewController: UIViewController {
     private func refreshiCloudUI() {
         let status = GamePersistence.iCloudSyncStatus()
         iCloudStatusLabel.text = "\(status.title)\n\(status.detail)"
+        iCloudStatusLabel.textColor = ConstructionTheme.inkSecondary
         let canSync: Bool
         switch status {
         case .synced: canSync = true
         case .localOnly, .unavailable: canSync = false
         }
         iCloudSyncButton.isEnabled = canSync
-        iCloudSyncButton.alpha = canSync ? 1 : 0.45
+        if canSync {
+            iCloudSyncButton.backgroundColor = ConstructionTheme.blueprint
+            iCloudSyncButton.setTitleColor(.white, for: .normal)
+            iCloudSyncButton.layer.borderWidth = 0
+            iCloudSyncButton.alpha = 1
+        } else {
+            // Readable disabled state (not white-on-faded-blue).
+            iCloudSyncButton.backgroundColor = ConstructionTheme.sawdust
+            iCloudSyncButton.setTitleColor(ConstructionTheme.inkSecondary, for: .normal)
+            iCloudSyncButton.layer.borderWidth = 1
+            iCloudSyncButton.layer.borderColor = ConstructionTheme.steel.withAlphaComponent(0.4).cgColor
+            iCloudSyncButton.alpha = 1
+        }
     }
 
     @objc private func iCloudSyncTapped() {
@@ -408,6 +421,9 @@ final class SettingsViewController: UIViewController {
     }
 
     @objc private func closeTapped() {
-        dismiss(animated: true)
+        let host = navigationController?.presentingViewController as? GameViewController
+        dismiss(animated: true) {
+            host?.restoreJobsiteChrome()
+        }
     }
 }

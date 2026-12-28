@@ -6,6 +6,7 @@
 //
 
 import UIKit
+import LinkPresentation
 
 enum BuildCardRenderer {
     static let cardSize = CGSize(width: 1080, height: 1350)
@@ -212,5 +213,63 @@ enum BuildCardRenderer {
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
         return formatter.string(from: NSNumber(value: value)) ?? "\(value)"
+    }
+}
+
+/// Primary share payload so the system sheet previews the Build Card image (not just caption text).
+final class BuildCardShareItem: NSObject, UIActivityItemSource {
+    let image: UIImage
+    let caption: String
+    let fileURL: URL?
+
+    init(image: UIImage, caption: String, fileURL: URL? = nil) {
+        self.image = image
+        self.caption = caption
+        self.fileURL = fileURL
+        super.init()
+    }
+
+    func activityViewControllerPlaceholderItem(_ activityViewController: UIActivityViewController) -> Any {
+        image
+    }
+
+    func activityViewController(
+        _ activityViewController: UIActivityViewController,
+        itemForActivityType activityType: UIActivity.ActivityType?
+    ) -> Any? {
+        switch activityType {
+        case .message, .mail, .postToTwitter, .postToFacebook:
+            // Messaging destinations get the PNG URL when available, plus rely on subject/caption.
+            return fileURL ?? image
+        default:
+            return fileURL ?? image
+        }
+    }
+
+    func activityViewController(
+        _ activityViewController: UIActivityViewController,
+        subjectForActivityType activityType: UIActivity.ActivityType?
+    ) -> String {
+        caption
+    }
+
+    func activityViewController(
+        _ activityViewController: UIActivityViewController,
+        dataTypeIdentifierForActivityType activityType: UIActivity.ActivityType?
+    ) -> String {
+        "public.png"
+    }
+
+    @available(iOS 13.0, *)
+    func activityViewControllerLinkMetadata(
+        _ activityViewController: UIActivityViewController
+    ) -> LPLinkMetadata? {
+        let metadata = LPLinkMetadata()
+        metadata.title = "Hammer + Nail Build Card"
+        metadata.imageProvider = NSItemProvider(object: image)
+        if let fileURL {
+            metadata.url = fileURL
+        }
+        return metadata
     }
 }

@@ -331,7 +331,10 @@ final class YardViewController: UIViewController {
     }
 
     @objc private func closeTapped() {
-        dismiss(animated: true)
+        let host = navigationController?.presentingViewController as? GameViewController
+        dismiss(animated: true) {
+            host?.restoreJobsiteChrome()
+        }
     }
 
     private func updateQuantityControlVisibility() {

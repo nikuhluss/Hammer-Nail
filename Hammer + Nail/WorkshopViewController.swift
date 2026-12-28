@@ -279,8 +279,14 @@ final class WorkshopViewController: UIViewController {
 
         let bar = UIProgressView(progressViewStyle: .default)
         bar.progressTintColor = progress.isComplete ? ConstructionTheme.ownedBadgeFill : ConstructionTheme.safetyOrange
-        bar.trackTintColor = ConstructionTheme.steel.withAlphaComponent(0.2)
+        // Darker empty track so 0% progress is still visible on parchment cards.
+        bar.trackTintColor = ConstructionTheme.steel.withAlphaComponent(0.38)
         bar.progress = Float(progress.percentComplete / 100)
+        // Ensure a hairline fill at 0 so the track reads as a bar, not a blank line.
+        if !progress.isComplete, progress.percentComplete <= 0 {
+            bar.progress = 0.02
+            bar.progressTintColor = ConstructionTheme.steel.withAlphaComponent(0.45)
+        }
         bar.translatesAutoresizingMaskIntoConstraints = false
 
         let percent = UILabel()
@@ -340,6 +346,9 @@ final class WorkshopViewController: UIViewController {
 
     @objc private func closeTapped() {
         delegate?.workshopDidRequestClose(self)
-        dismiss(animated: true)
+        let host = navigationController?.presentingViewController as? GameViewController
+        dismiss(animated: true) {
+            host?.restoreJobsiteChrome()
+        }
     }
 }

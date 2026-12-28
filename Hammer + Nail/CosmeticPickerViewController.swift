@@ -144,38 +144,39 @@ final class CosmeticPickerViewController: UIViewController {
         detail.text = unlocked
             ? (equipped ? "Equipped · \(cosmetic.blurb)" : "Owned · \(cosmetic.blurb)")
             : EarnableCosmeticCatalog.unlockProgressText(for: cosmetic, state: gameModel.state)
-        detail.font = ConstructionTheme.yardBodyFont()
-        detail.textColor = unlocked ? ConstructionTheme.inkSecondary : ConstructionTheme.safetyOrange
+        detail.font = unlocked
+            ? ConstructionTheme.yardBodyFont()
+            : ConstructionTheme.yardMetaFont()
+        // Locked unlock copy uses deep walnut ink (not bright orange-on-cream).
+        detail.textColor = unlocked ? ConstructionTheme.inkSecondary : ConstructionTheme.darkWood
         detail.numberOfLines = 0
         detail.adjustsFontForContentSizeCategory = true
         detail.translatesAutoresizingMaskIntoConstraints = false
         detail.isUserInteractionEnabled = false
+        detail.lineBreakMode = .byWordWrapping
 
         card.addSubview(swatch)
         card.addSubview(title)
         card.addSubview(detail)
 
         NSLayoutConstraint.activate([
-            card.heightAnchor.constraint(greaterThanOrEqualToConstant: 72),
+            card.heightAnchor.constraint(greaterThanOrEqualToConstant: 76),
 
-            swatch.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 12),
+            swatch.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 14),
             swatch.centerYAnchor.constraint(equalTo: card.centerYAnchor),
             swatch.widthAnchor.constraint(equalToConstant: 36),
             swatch.heightAnchor.constraint(equalToConstant: 36),
 
             title.topAnchor.constraint(equalTo: card.topAnchor, constant: 12),
             title.leadingAnchor.constraint(equalTo: swatch.trailingAnchor, constant: 12),
-            title.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -12),
+            title.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16),
 
             detail.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 4),
             detail.leadingAnchor.constraint(equalTo: title.leadingAnchor),
-            detail.trailingAnchor.constraint(equalTo: title.trailingAnchor),
-            detail.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -12)
+            detail.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16),
+            detail.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -14)
         ])
 
-        if !unlocked {
-            card.alpha = 0.85
-        }
         return card
     }
 
@@ -268,6 +269,9 @@ final class CosmeticPickerViewController: UIViewController {
     }
 
     @objc private func closeTapped() {
-        dismiss(animated: true)
+        let host = navigationController?.presentingViewController as? GameViewController
+        dismiss(animated: true) {
+            host?.restoreJobsiteChrome()
+        }
     }
 }

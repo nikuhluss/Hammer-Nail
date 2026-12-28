@@ -910,9 +910,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         let picker = CosmeticPickerViewController(gameModel: gameModel)
         picker.delegate = self
         let nav = UINavigationController(rootViewController: picker)
-        ConstructionTheme.applyReadableNavigationBar(to: nav)
-        nav.modalPresentationStyle = .pageSheet
-        present(nav, animated: true)
+        presentJobsiteSheet(nav)
     }
 
     // --- NEW: Helper to create Collection Views ---
@@ -921,8 +919,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         layout.scrollDirection = .horizontal
         layout.itemSize = CGSize(width: 50, height: 50) // Square items for colors
         layout.minimumLineSpacing = 10
-        // Add horizontal padding within the collection view itself
-        layout.sectionInset = UIEdgeInsets(top: 5, left: 15, bottom: 5, right: 15)
+        // Extra trailing inset so the last swatch never clips the card edge.
+        layout.sectionInset = UIEdgeInsets(top: 5, left: 16, bottom: 5, right: 28)
 
         let collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
         collectionView.dataSource = self
@@ -2043,26 +2041,20 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             self?.performiCloudSync(showToast: true)
         }
         let nav = UINavigationController(rootViewController: settings)
-        ConstructionTheme.applyReadableNavigationBar(to: nav)
-        nav.modalPresentationStyle = .pageSheet
-        present(nav, animated: true)
+        presentJobsiteSheet(nav)
     }
 
     @objc func openWorkshop() {
         let workshop = WorkshopViewController(gameModel: gameModel)
         let nav = UINavigationController(rootViewController: workshop)
-        ConstructionTheme.applyReadableNavigationBar(to: nav)
-        nav.modalPresentationStyle = .pageSheet
-        present(nav, animated: true)
+        presentJobsiteSheet(nav)
     }
 
     @objc func openYard() {
         let yard = YardViewController(gameModel: gameModel)
         yard.delegate = self
         let nav = UINavigationController(rootViewController: yard)
-        ConstructionTheme.applyReadableNavigationBar(to: nav)
-        nav.modalPresentationStyle = .pageSheet
-        present(nav, animated: true)
+        presentJobsiteSheet(nav)
     }
 
     func performiCloudSync(showToast: Bool) {
@@ -2108,25 +2100,48 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         )
         let image = BuildCardRenderer.render(snapshot)
         let caption = "I've driven \(gameModel.state.totalNailsHammered) nails in Hammer + Nail — here's my Workshop Build Card!"
-        // Prefer a PNG file URL so the share sheet previews the Build Card image clearly.
-        var items: [Any] = [image, caption]
+        var fileURL: URL?
         if let data = image.pngData() {
             let url = FileManager.default.temporaryDirectory
                 .appendingPathComponent("HammerNail-BuildCard.png")
             do {
                 try data.write(to: url, options: [.atomic])
-                items = [url, caption]
+                fileURL = url
             } catch {
                 print("Build Card temp write failed: \(error)")
             }
         }
-        let activity = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        // Image-first share item so the sheet previews the Build Card (not caption-only text).
+        let shareItem = BuildCardShareItem(image: image, caption: caption, fileURL: fileURL)
+        let activity = UIActivityViewController(
+            activityItems: [shareItem, caption],
+            applicationActivities: nil
+        )
         if let pop = activity.popoverPresentationController {
             pop.sourceView = menuButton
             pop.sourceRect = menuButton.bounds
             pop.permittedArrowDirections = [.up, .down]
         }
         present(activity, animated: true)
+    }
+
+    /// Page-sheet presentation that covers the jobsite chrome (avoids hamburger peek-through on iPad).
+    func presentJobsiteSheet(_ nav: UINavigationController) {
+        ConstructionTheme.applyReadableNavigationBar(to: nav)
+        nav.modalPresentationStyle = .pageSheet
+        if let sheet = nav.sheetPresentationController {
+            sheet.detents = [.large()]
+            sheet.selectedDetentIdentifier = .large
+            sheet.prefersGrabberVisible = true
+            sheet.prefersScrollingExpandsWhenScrolledToEdge = true
+        }
+        nav.presentationController?.delegate = self
+        menuButton?.isHidden = true
+        present(nav, animated: true)
+    }
+
+    func restoreJobsiteChrome() {
+        menuButton?.isHidden = false
     }
 
     func announceJobCompletions(_ jobs: [JobDefinition], bucks: Int) {
@@ -2541,6 +2556,13 @@ extension GameViewController: CosmeticPickerDelegate {
         syncBoardWoodSpeciesIfNeeded()
         syncNailFinishIfNeeded()
         refreshHUD()
+    }
+}
+
+extension GameViewController: UIAdaptivePresentationControllerDelegate {
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        restoreJobsiteChrome()
+        flushJobCompletionBannersIfNeeded()
     }
 }
 

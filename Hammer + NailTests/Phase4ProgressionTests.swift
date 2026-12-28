@@ -234,5 +234,13 @@ struct Phase4ProgressionTests {
         #expect(image.size.height == BuildCardRenderer.cardSize.height)
         #expect(image.cgImage != nil)
         #expect((image.cgImage?.width ?? 0) > 0)
+
+        let item = BuildCardShareItem(image: image, caption: "Build Card test")
+        let placeholder = item.activityViewControllerPlaceholderItem(UIActivityViewController(activityItems: [], applicationActivities: nil))
+        #expect(placeholder is UIImage)
+        #expect(item.activityViewController(
+            UIActivityViewController(activityItems: [], applicationActivities: nil),
+            subjectForActivityType: nil
+        ) == "Build Card test")
     }
 }
