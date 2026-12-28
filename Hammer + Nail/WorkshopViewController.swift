@@ -198,9 +198,10 @@ final class WorkshopViewController: UIViewController {
             button.layer.borderWidth = 1.5
             button.layer.borderColor = Phase3Chrome.brassDark.cgColor
         } else {
-            button.backgroundColor = ConstructionTheme.blueprint.withAlphaComponent(0.22)
-            button.layer.borderWidth = 1
-            button.layer.borderColor = UIColor.white.withAlphaComponent(0.25).cgColor
+            // Navy silhouette on the dark shelf — high contrast blueprint outline.
+            button.backgroundColor = ConstructionTheme.blueprint.withAlphaComponent(0.55)
+            button.layer.borderWidth = 1.5
+            button.layer.borderColor = UIColor(red: 0.70, green: 0.82, blue: 0.94, alpha: 0.85).cgColor
         }
 
         let icon = UIImageView()
@@ -211,7 +212,7 @@ final class WorkshopViewController: UIViewController {
             icon.tintColor = Phase3Chrome.brassDark
         } else {
             icon.image = UIImage(systemName: "square.dashed")
-            icon.tintColor = UIColor.white.withAlphaComponent(0.55)
+            icon.tintColor = UIColor(red: 0.86, green: 0.92, blue: 0.98, alpha: 0.95)
         }
 
         let label = UILabel()
@@ -221,7 +222,7 @@ final class WorkshopViewController: UIViewController {
         label.textAlignment = .center
         label.numberOfLines = 2
         label.adjustsFontForContentSizeCategory = true
-        label.textColor = unlocked ? ConstructionTheme.ink : UIColor.white.withAlphaComponent(0.8)
+        label.textColor = unlocked ? ConstructionTheme.ink : UIColor(red: 0.94, green: 0.96, blue: 0.99, alpha: 1)
 
         button.addSubview(icon)
         button.addSubview(label)

@@ -2108,10 +2108,23 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         )
         let image = BuildCardRenderer.render(snapshot)
         let caption = "I've driven \(gameModel.state.totalNailsHammered) nails in Hammer + Nail — here's my Workshop Build Card!"
-        let activity = UIActivityViewController(activityItems: [image, caption], applicationActivities: nil)
+        // Prefer a PNG file URL so the share sheet previews the Build Card image clearly.
+        var items: [Any] = [image, caption]
+        if let data = image.pngData() {
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("HammerNail-BuildCard.png")
+            do {
+                try data.write(to: url, options: [.atomic])
+                items = [url, caption]
+            } catch {
+                print("Build Card temp write failed: \(error)")
+            }
+        }
+        let activity = UIActivityViewController(activityItems: items, applicationActivities: nil)
         if let pop = activity.popoverPresentationController {
             pop.sourceView = menuButton
             pop.sourceRect = menuButton.bounds
+            pop.permittedArrowDirections = [.up, .down]
         }
         present(activity, animated: true)
     }
