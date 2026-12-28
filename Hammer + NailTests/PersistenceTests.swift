@@ -10,13 +10,20 @@ struct PersistenceTests {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("HammerNailTests-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let previous = GamePersistence.directoryOverride
-        GamePersistence.directoryOverride = dir
-        defer {
-            GamePersistence.directoryOverride = previous
-            try? FileManager.default.removeItem(at: dir)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try GamePersistence.withIsolatedTestStores(directory: dir, body)
+    }
+
+    @Test func mockiCloudStoreSurvivesConcurrentWrites() {
+        let mock = MockiCloudKeyValueStore()
+        DispatchQueue.concurrentPerform(iterations: 200) { i in
+            mock.set(Data([UInt8(i % 255)]), forKey: "k\(i % 8)")
+            _ = mock.data(forKey: "k\(i % 8)")
+            mock.set("v\(i)", forKey: "s\(i % 4)")
+            _ = mock.object(forKey: "s\(i % 4)")
+            mock.removeObject(forKey: "gone-\(i % 3)")
         }
-        try body()
+        #expect(mock.data(forKey: "k0") != nil || mock.data(forKey: "k1") != nil)
     }
 
     @Test func gameStateRoundTripsThroughPersistence() throws {

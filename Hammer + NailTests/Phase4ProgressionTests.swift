@@ -178,43 +178,37 @@ struct Phase4ProgressionTests {
 
     @Test func iCloudSyncRoundTripsThroughMockStore() throws {
         let mock = MockiCloudKeyValueStore()
-        GamePersistence.iCloudStoreOverride = mock
-        defer { GamePersistence.iCloudStoreOverride = nil }
-
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("HammerNailiCloud-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let previous = GamePersistence.directoryOverride
-        GamePersistence.directoryOverride = dir
-        defer {
-            GamePersistence.directoryOverride = previous
-            try? FileManager.default.removeItem(at: dir)
-        }
+        defer { try? FileManager.default.removeItem(at: dir) }
 
-        var state = GameState.fresh()
-        state.totalNailsHammered = 1234
-        state.lifetimeCompletedJobIDs = ["picture"]
-        GamePersistence.save(state)
+        try GamePersistence.withIsolatedTestStores(directory: dir, iCloudStore: mock) {
+            var state = GameState.fresh()
+            state.totalNailsHammered = 1234
+            state.lifetimeCompletedJobIDs = ["picture"]
+            GamePersistence.save(state)
 
-        #expect(mock.data(forKey: "hammer_nail_save_v1") != nil)
+            #expect(mock.data(forKey: "hammer_nail_save_v1") != nil)
 
-        var other = GameState.fresh()
-        other.totalNailsHammered = 9999
-        other.purchasedBuilderBucks = 500
-        other.builderBucks = 500
-        let outcome = GamePersistence.syncWithiCloud(local: other)
-        guard case .merged(let merged) = outcome else {
-            // If mock already held the weaker save and other is stronger, may download/merge.
-            if case .downloaded(let downloaded) = outcome {
-                #expect(downloaded.totalNailsHammered >= 1234)
+            var other = GameState.fresh()
+            other.totalNailsHammered = 9999
+            other.purchasedBuilderBucks = 500
+            other.builderBucks = 500
+            let outcome = GamePersistence.syncWithiCloud(local: other)
+            guard case .merged(let merged) = outcome else {
+                // If mock already held the weaker save and other is stronger, may download/merge.
+                if case .downloaded(let downloaded) = outcome {
+                    #expect(downloaded.totalNailsHammered >= 1234)
+                    return
+                }
+                Issue.record("Expected merge, got \(outcome)")
                 return
             }
-            Issue.record("Expected merge, got \(outcome)")
-            return
+            #expect(merged.totalNailsHammered == 9999)
+            #expect(merged.lifetimeCompletedJobIDs.contains("picture"))
+            #expect(merged.purchasedBuilderBucks == 500)
         }
-        #expect(merged.totalNailsHammered == 9999)
-        #expect(merged.lifetimeCompletedJobIDs.contains("picture"))
-        #expect(merged.purchasedBuilderBucks == 500)
     }
 
     // MARK: - Build Card

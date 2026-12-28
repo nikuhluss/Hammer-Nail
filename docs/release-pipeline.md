@@ -12,6 +12,27 @@ On every pull request and push to `main`, CI runs on a free Apple Silicon macOS 
 2. Runs the full `Hammer + NailTests` suite on an iOS Simulator (`xcodebuild test`).
 3. Builds an unsigned **Release** binary for `generic/platform=iOS` (catches Release-only compile/link issues).
 
+### Auto re-run when no macOS runner is assigned
+
+GitHub-hosted `macos-latest` jobs are sometimes never assigned a runner. GitHub then cancels the job after about **15 minutes** with `runner_id: 0` and empty `steps`. This repo stays on GitHub-hosted runners only (no self-hosted).
+
+| Helper | Workflow |
+|--------|----------|
+| [`.github/workflows/auto-rerun-ci.yml`](../.github/workflows/auto-rerun-ci.yml) | Re-runs **CI** (push to `main` and same-repo PRs; skips fork PRs) |
+| [`.github/workflows/auto-rerun-release.yml`](../.github/workflows/auto-rerun-release.yml) | Re-runs **Release** on `main` |
+
+Shared policy lives in [`ci_scripts/gha_auto_rerun.py`](../ci_scripts/gha_auto_rerun.py) (unit tests: `python3 ci_scripts/test_gha_auto_rerun.py`):
+
+- **Never-assigned / queue cancels** (`runner_id` 0, empty steps): up to **8** total attempts.
+- **Genuine CI test/build failures**: never auto-re-run.
+- **Genuine Release failures**: at most **2** total attempts (one `rerun-failed-jobs`).
+- **Backoff** before each re-run request: `2 × run_attempt` minutes (cap 14), on cheap `ubuntu-latest`.
+- **CI**: skip if a newer CI run exists for the same branch + event (`cancel-in-progress` supersession).
+- **Release**: skip if `main` has moved (protects the `release-main` concurrency group).
+- Permissions: `actions: write`, `contents: read` on `GITHUB_TOKEN` only.
+
+Worst case if every Release attempt is a ~15 minute never-assigned cancel: about **8 × 15 min** queue waits + **2+4+6+8+10+12+14 = 56 min** backoff ≈ **3 hours** before the budget is exhausted. GitHub’s hard cap is **50 re-runs** per run; this repo stops at 8.
+
 ### Require CI before merging
 
 In GitHub: **Settings → Branches → Add branch protection rule** for `main`:
@@ -32,6 +53,8 @@ Triggers: push to `main`, or **Actions → Release → Run workflow**.
 1. Re-runs validation (tests + Release build + sanity).
 2. If the four secrets below are present, archives with Apple cloud signing and uploads via `xcodebuild -exportArchive`.
 3. If any secret is missing, prints a clear summary and **skips upload** (validation still must pass; `main` stays green).
+
+Concurrency group `release-main` (`cancel-in-progress: false`) serializes uploads. If a macOS job never gets a runner, [`.github/workflows/auto-rerun-release.yml`](../.github/workflows/auto-rerun-release.yml) re-requests the same run (see **Auto re-run when no macOS runner is assigned** above) and refuses to re-run once `main` has moved.
 
 Build numbers use `CURRENT_PROJECT_VERSION=${{ github.run_number }}` so App Store Connect never rejects a duplicate build number.
 

@@ -163,13 +163,24 @@ fi
 # Release pipeline artifacts
 [[ -f "ci_scripts/ExportOptions.plist" ]] || fail "Missing ci_scripts/ExportOptions.plist"
 [[ -f "ci_scripts/cleanup_ci_certs.py" ]] || fail "Missing ci_scripts/cleanup_ci_certs.py"
+[[ -f "ci_scripts/gha_auto_rerun.py" ]] || fail "Missing ci_scripts/gha_auto_rerun.py"
 [[ -f "docs/release-pipeline.md" ]] || fail "Missing docs/release-pipeline.md"
 [[ -f ".github/workflows/ci.yml" ]] || fail "Missing .github/workflows/ci.yml"
 [[ -f ".github/workflows/release.yml" ]] || fail "Missing .github/workflows/release.yml"
+[[ -f ".github/workflows/auto-rerun-release.yml" ]] || fail "Missing auto-rerun-release.yml"
+[[ -f ".github/workflows/auto-rerun-ci.yml" ]] || fail "Missing auto-rerun-ci.yml"
 grep -q 'cleanup_ci_certs.py preflight' ".github/workflows/release.yml" \
   || fail "release.yml must run certificate preflight before Archive"
 grep -q 'cleanup_ci_certs.py cleanup' ".github/workflows/release.yml" \
   || fail "release.yml must run certificate cleanup before API key removal"
+grep -q 'gha_auto_rerun.py' ".github/workflows/auto-rerun-release.yml" \
+  || fail "auto-rerun-release.yml must call gha_auto_rerun.py"
+grep -q 'gha_auto_rerun.py' ".github/workflows/auto-rerun-ci.yml" \
+  || fail "auto-rerun-ci.yml must call gha_auto_rerun.py"
+grep -q 'run_attempt < 8' ".github/workflows/auto-rerun-release.yml" \
+  || fail "auto-rerun-release.yml must allow up to 8 attempts"
+grep -q 'run_attempt < 8' ".github/workflows/auto-rerun-ci.yml" \
+  || fail "auto-rerun-ci.yml must allow up to 8 attempts"
 ok "CI/CD pipeline files present"
 
 echo "==> All sanity checks passed"

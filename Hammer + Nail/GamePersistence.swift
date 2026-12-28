@@ -15,10 +15,50 @@ enum GamePersistence {
     private static let lastiCloudPushKey = "hammer_nail_icloud_last_push"
 
     /// When set (unit tests), all reads/writes go here instead of Application Support.
-    static var directoryOverride: URL?
+    static var directoryOverride: URL? {
+        get { locked { _directoryOverride } }
+        set { locked { _directoryOverride = newValue } }
+    }
 
     /// Test seam — inject a fake KVS dictionary instead of NSUbiquitousKeyValueStore.
-    static var iCloudStoreOverride: iCloudKeyValueStoreing?
+    static var iCloudStoreOverride: iCloudKeyValueStoreing? {
+        get { locked { _iCloudStoreOverride } }
+        set { locked { _iCloudStoreOverride = newValue } }
+    }
+
+    /// Serializes persistence and test-seam mutations so parallel suites cannot
+    /// clobber `directoryOverride` / `iCloudStoreOverride` (that race crashed CI
+    /// with `-[NSTaggedPointerString count]` inside MockiCloudKeyValueStore).
+    private static let lock = NSRecursiveLock()
+    private static var _directoryOverride: URL?
+    private static var _iCloudStoreOverride: iCloudKeyValueStoreing?
+
+    private static func locked<T>(_ body: () throws -> T) rethrows -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return try body()
+    }
+
+    /// Runs `body` while persistence is isolated to a temp directory (and optional mock KVS).
+    static func withIsolatedTestStores<T>(
+        directory: URL,
+        iCloudStore: iCloudKeyValueStoreing? = nil,
+        _ body: () throws -> T
+    ) rethrows -> T {
+        try locked {
+            let previousDir = _directoryOverride
+            let previousCloud = _iCloudStoreOverride
+            _directoryOverride = directory
+            if let iCloudStore {
+                _iCloudStoreOverride = iCloudStore
+            }
+            defer {
+                _directoryOverride = previousDir
+                _iCloudStoreOverride = previousCloud
+            }
+            return try body()
+        }
+    }
 
     /// Outcome of a detailed load — used by tests and future diagnostics UI.
     enum LoadOutcome: Equatable {
@@ -38,7 +78,33 @@ enum GamePersistence {
     }
 
     static var saveDirectory: URL {
-        if let directoryOverride {
+        locked {
+            if let directoryOverride = _directoryOverride {
+                if !FileManager.default.fileExists(atPath: directoryOverride.path) {
+                    try? FileManager.default.createDirectory(at: directoryOverride, withIntermediateDirectories: true)
+                }
+                return directoryOverride
+            }
+            let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+                ?? FileManager.default.temporaryDirectory
+            let dir = folder.appendingPathComponent("HammerNail", isDirectory: true)
+            if !FileManager.default.fileExists(atPath: dir.path) {
+                try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            }
+            return dir
+        }
+    }
+
+    static var saveURL: URL {
+        saveDirectory.appendingPathComponent(fileName)
+    }
+
+    static var backupURL: URL {
+        saveDirectory.appendingPathComponent(backupFileName)
+    }
+
+    private static var saveDirectoryUnlocked: URL {
+        if let directoryOverride = _directoryOverride {
             if !FileManager.default.fileExists(atPath: directoryOverride.path) {
                 try? FileManager.default.createDirectory(at: directoryOverride, withIntermediateDirectories: true)
             }
@@ -53,27 +119,34 @@ enum GamePersistence {
         return dir
     }
 
-    static var saveURL: URL {
-        saveDirectory.appendingPathComponent(fileName)
+    private static var saveURLUnlocked: URL {
+        saveDirectoryUnlocked.appendingPathComponent(fileName)
     }
 
-    static var backupURL: URL {
-        saveDirectory.appendingPathComponent(backupFileName)
+    private static var backupURLUnlocked: URL {
+        saveDirectoryUnlocked.appendingPathComponent(backupFileName)
     }
 
     /// Convenience used by the app: returns a playable state or `nil` (caller starts fresh).
     static func load() -> GameState? {
-        switch loadDetailed() {
-        case .loaded(let state), .recoveredFromBackup(let state):
-            return state
-        case .missing, .failedCorrupt:
-            return nil
+        locked {
+            switch loadDetailedUnlocked() {
+            case .loaded(let state), .recoveredFromBackup(let state):
+                return state
+            case .missing, .failedCorrupt:
+                return nil
+            }
         }
     }
 
     /// Loads with backup recovery and corrupt-file quarantine.
     static func loadDetailed() -> LoadOutcome {
-        let primary = saveURL
+        locked { loadDetailedUnlocked() }
+    }
+
+    private static func loadDetailedUnlocked() -> LoadOutcome {
+        let primary = saveURLUnlocked
+        let backup = backupURLUnlocked
         let fm = FileManager.default
 
         if fm.fileExists(atPath: primary.path) {
@@ -85,17 +158,17 @@ enum GamePersistence {
                 print("GamePersistence primary load failed: \(error)")
                 quarantineCorruptFile(at: primary)
             }
-        } else if !fm.fileExists(atPath: backupURL.path) {
+        } else if !fm.fileExists(atPath: backup.path) {
             return .missing
         }
 
         // Primary missing or corrupt — try last-good backup.
-        guard fm.fileExists(atPath: backupURL.path) else {
+        guard fm.fileExists(atPath: backup.path) else {
             return fm.fileExists(atPath: primary.path) ? .failedCorrupt : .missing
         }
 
         do {
-            let data = try Data(contentsOf: backupURL)
+            let data = try Data(contentsOf: backup)
             let state = try decodeState(from: data)
             // Restore primary from backup so the next launch is clean.
             try? data.write(to: primary, options: [.atomic])
@@ -103,72 +176,89 @@ enum GamePersistence {
             return .recoveredFromBackup(state)
         } catch {
             print("GamePersistence backup load failed: \(error)")
-            quarantineCorruptFile(at: backupURL)
+            quarantineCorruptFile(at: backup)
             return .failedCorrupt
         }
     }
 
     static func save(_ state: GameState) {
-        do {
-            var toSave = state
-            toSave.schemaVersion = GameState.currentSchemaVersion
-            let data = try encodeState(toSave)
+        locked {
+            do {
+                var toSave = state
+                toSave.schemaVersion = GameState.currentSchemaVersion
+                let data = try encodeState(toSave)
 
-            // Atomic write to primary, then refresh last-good backup.
-            try data.write(to: saveURL, options: [.atomic])
-            try? data.write(to: backupURL, options: [.atomic])
+                // Atomic write to primary, then refresh last-good backup.
+                try data.write(to: saveURLUnlocked, options: [.atomic])
+                try? data.write(to: backupURLUnlocked, options: [.atomic])
 
-            // Quiet background push — never blocks, never throws to caller.
-            // Skip hermetic disk-only fixtures unless a mock iCloud store is injected.
-            if directoryOverride == nil || iCloudStoreOverride != nil {
-                _ = pushToiCloud(toSave)
+                // Quiet background push — never blocks, never throws to caller.
+                // Skip hermetic disk-only fixtures unless a mock iCloud store is injected.
+                if _directoryOverride == nil || _iCloudStoreOverride != nil {
+                    _ = pushToiCloudUnlocked(toSave)
+                }
+            } catch {
+                print("GamePersistence save failed: \(error)")
             }
-        } catch {
-            print("GamePersistence save failed: \(error)")
         }
     }
 
     static func deleteSave() {
-        try? FileManager.default.removeItem(at: saveURL)
-        try? FileManager.default.removeItem(at: backupURL)
-        iCloudStore()?.removeObject(forKey: iCloudKey)
+        locked {
+            try? FileManager.default.removeItem(at: saveURLUnlocked)
+            try? FileManager.default.removeItem(at: backupURLUnlocked)
+            iCloudStoreUnlocked()?.removeObject(forKey: iCloudKey)
+        }
     }
 
     // MARK: - iCloud Key-Value Sync
 
     static func iCloudSyncStatus(now: Date = Date()) -> iCloudSyncStatus {
-        guard let store = iCloudStore(), store.isCloudAvailable else {
-            // Token absence usually means signed out of iCloud.
-            if FileManager.default.ubiquityIdentityToken == nil, iCloudStoreOverride == nil {
+        locked {
+            guard let store = iCloudStoreUnlocked(), store.isCloudAvailable else {
+                // Token absence usually means signed out of iCloud.
+                if FileManager.default.ubiquityIdentityToken == nil, _iCloudStoreOverride == nil {
+                    return .localOnly
+                }
+                return .unavailable
+            }
+            if FileManager.default.ubiquityIdentityToken == nil, _iCloudStoreOverride == nil {
                 return .localOnly
             }
-            return .unavailable
+            let last = store.object(forKey: lastiCloudPushKey) as? Date
+            return .synced(date: last)
         }
-        if FileManager.default.ubiquityIdentityToken == nil, iCloudStoreOverride == nil {
-            return .localOnly
-        }
-        let last = store.object(forKey: lastiCloudPushKey) as? Date
-        return .synced(date: last)
     }
 
     /// Pull remote save (if any), merge with local, write the winner back both places.
     @discardableResult
     static func syncWithiCloud(local: GameState? = nil) -> SyncOutcome {
-        guard let store = iCloudStore(), store.isCloudAvailable else {
-            if FileManager.default.ubiquityIdentityToken == nil, iCloudStoreOverride == nil {
+        locked { syncWithiCloudUnlocked(local: local) }
+    }
+
+    private static func syncWithiCloudUnlocked(local: GameState?) -> SyncOutcome {
+        guard let store = iCloudStoreUnlocked(), store.isCloudAvailable else {
+            if FileManager.default.ubiquityIdentityToken == nil, _iCloudStoreOverride == nil {
                 return .localOnly
             }
             return .unavailable
         }
-        if FileManager.default.ubiquityIdentityToken == nil, iCloudStoreOverride == nil {
+        if FileManager.default.ubiquityIdentityToken == nil, _iCloudStoreOverride == nil {
             return .localOnly
         }
 
         store.synchronize()
 
-        let localState = local ?? load() ?? .fresh()
+        let localState = local ?? {
+            switch loadDetailedUnlocked() {
+            case .loaded(let state), .recoveredFromBackup(let state):
+                return state
+            case .missing, .failedCorrupt:
+                return .fresh()
+            }
+        }()
         guard let remoteData = store.data(forKey: iCloudKey) else {
-            _ = pushToiCloud(localState)
+            _ = pushToiCloudUnlocked(localState)
             return .uploaded
         }
 
@@ -177,7 +267,7 @@ enum GamePersistence {
             remoteState = try decodeState(from: remoteData)
         } catch {
             print("GamePersistence iCloud decode failed: \(error)")
-            _ = pushToiCloud(localState)
+            _ = pushToiCloudUnlocked(localState)
             return .uploaded
         }
 
@@ -187,7 +277,7 @@ enum GamePersistence {
 
         let merged = mergeSaves(local: localState, remote: remoteState)
         saveLocalOnly(merged)
-        _ = pushToiCloud(merged)
+        _ = pushToiCloudUnlocked(merged)
 
         if merged == localState {
             return .unchanged
@@ -200,8 +290,13 @@ enum GamePersistence {
 
     @discardableResult
     static func pushToiCloud(_ state: GameState) -> Bool {
-        guard let store = iCloudStore(), store.isCloudAvailable else { return false }
-        if FileManager.default.ubiquityIdentityToken == nil, iCloudStoreOverride == nil {
+        locked { pushToiCloudUnlocked(state) }
+    }
+
+    @discardableResult
+    private static func pushToiCloudUnlocked(_ state: GameState) -> Bool {
+        guard let store = iCloudStoreUnlocked(), store.isCloudAvailable else { return false }
+        if FileManager.default.ubiquityIdentityToken == nil, _iCloudStoreOverride == nil {
             return false
         }
         do {
@@ -308,8 +403,8 @@ enum GamePersistence {
             var toSave = state
             toSave.schemaVersion = GameState.currentSchemaVersion
             let data = try encodeState(toSave)
-            try data.write(to: saveURL, options: [.atomic])
-            try? data.write(to: backupURL, options: [.atomic])
+            try data.write(to: saveURLUnlocked, options: [.atomic])
+            try? data.write(to: backupURLUnlocked, options: [.atomic])
         } catch {
             print("GamePersistence local save failed: \(error)")
         }
@@ -359,8 +454,8 @@ enum GamePersistence {
         print("GamePersistence quarantined corrupt save at \(quarantine.lastPathComponent)")
     }
 
-    private static func iCloudStore() -> iCloudKeyValueStoreing? {
-        if let iCloudStoreOverride { return iCloudStoreOverride }
+    private static func iCloudStoreUnlocked() -> iCloudKeyValueStoreing? {
+        if let iCloudStoreOverride = _iCloudStoreOverride { return iCloudStoreOverride }
         return NSUbiquitousKeyValueStore.default
     }
 
@@ -385,16 +480,23 @@ extension NSUbiquitousKeyValueStore: iCloudKeyValueStoreing {
     var isCloudAvailable: Bool { true }
 }
 
-/// In-memory KVS for unit tests.
+/// In-memory KVS for unit tests. Dictionary mutations are locked — Swift
+/// dictionaries are not thread-safe, and parallel suites previously crashed
+/// here with `-[NSTaggedPointerString count]`.
 final class MockiCloudKeyValueStore: iCloudKeyValueStoreing {
     var isCloudAvailable: Bool = true
     private var storage: [String: Any] = [:]
+    private let lock = NSLock()
 
     func data(forKey aKey: String) -> Data? {
-        storage[aKey] as? Data
+        lock.lock()
+        defer { lock.unlock() }
+        return storage[aKey] as? Data
     }
 
     func set(_ aData: Data?, forKey aKey: String) {
+        lock.lock()
+        defer { lock.unlock() }
         if let aData {
             storage[aKey] = aData
         } else {
@@ -403,10 +505,14 @@ final class MockiCloudKeyValueStore: iCloudKeyValueStoreing {
     }
 
     func object(forKey aKey: String) -> Any? {
-        storage[aKey]
+        lock.lock()
+        defer { lock.unlock() }
+        return storage[aKey]
     }
 
     func set(_ anObject: Any?, forKey aKey: String) {
+        lock.lock()
+        defer { lock.unlock() }
         if let anObject {
             storage[aKey] = anObject
         } else {
@@ -415,6 +521,8 @@ final class MockiCloudKeyValueStore: iCloudKeyValueStoreing {
     }
 
     func removeObject(forKey aKey: String) {
+        lock.lock()
+        defer { lock.unlock() }
         storage.removeValue(forKey: aKey)
     }
 

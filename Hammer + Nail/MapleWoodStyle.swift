@@ -109,10 +109,15 @@ enum MapleWoodStyle {
         makeMaterial(contents: cachedEndGrainImage(for: species), species: species)
     }
 
+    // Parallel XCTest suites can call boxMaterials() concurrently; Swift
+    // dictionaries are not thread-safe (same class of crash as MockiCloud KVS).
+    private static let cacheLock = NSLock()
     private static var faceGrainCache: [WoodSpecies: UIImage] = [:]
     private static var endGrainCache: [WoodSpecies: UIImage] = [:]
 
     private static func cachedFaceGrainImage(for species: WoodSpecies) -> UIImage {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
         if let cached = faceGrainCache[species] { return cached }
         let image = faceGrainImage(for: species)
         faceGrainCache[species] = image
@@ -120,6 +125,8 @@ enum MapleWoodStyle {
     }
 
     private static func cachedEndGrainImage(for species: WoodSpecies) -> UIImage {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
         if let cached = endGrainCache[species] { return cached }
         let image = endGrainImage(for: species)
         endGrainCache[species] = image
