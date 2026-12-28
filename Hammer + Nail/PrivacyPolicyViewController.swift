@@ -87,6 +87,7 @@ final class SettingsViewController: UIViewController {
     private let iCloudSyncButton = UIButton(type: .system)
     private let soundSwitch = UISwitch()
     private let hapticsSwitch = UISwitch()
+    private let hammerSideControl = UISegmentedControl(items: HammerSide.allCases.map(\.displayName))
     private var authObserver: NSObjectProtocol?
 
     override func viewDidLoad() {
@@ -139,7 +140,10 @@ final class SettingsViewController: UIViewController {
         hapticsSwitch.isOn = PlayerFeedbackPreferences.isHapticsEnabled
         hapticsSwitch.addTarget(self, action: #selector(hapticsToggled(_:)), for: .valueChanged)
         stack.addArrangedSubview(hapticsRow)
-        stack.setCustomSpacing(28, after: hapticsRow)
+
+        let hammerSideRow = makeHammerSideRow()
+        stack.addArrangedSubview(hammerSideRow)
+        stack.setCustomSpacing(28, after: hammerSideRow)
 
         let gameCenterHeader = UILabel()
         gameCenterHeader.text = "Game Center"
@@ -296,12 +300,84 @@ final class SettingsViewController: UIViewController {
         return card
     }
 
+    private func makeHammerSideRow() -> UIView {
+        let card = UIView()
+        card.backgroundColor = ConstructionTheme.cardFill
+        card.layer.cornerRadius = 12
+        card.layer.borderWidth = 1
+        card.layer.borderColor = ConstructionTheme.steel.withAlphaComponent(0.28).cgColor
+        card.accessibilityIdentifier = "settings.hammerSideCard"
+
+        let titleLabel = UILabel()
+        titleLabel.text = "Hammer Side"
+        titleLabel.font = ConstructionTheme.yardTitleFont()
+        titleLabel.textColor = ConstructionTheme.ink
+        titleLabel.adjustsFontForContentSizeCategory = true
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        titleLabel.accessibilityTraits = .header
+
+        let detailLabel = UILabel()
+        detailLabel.text = "Place the hammer on the right or left of the nail. Updates the jobsite immediately."
+        detailLabel.font = UIFont.preferredFont(forTextStyle: .footnote)
+        detailLabel.textColor = ConstructionTheme.inkSecondary
+        detailLabel.numberOfLines = 0
+        detailLabel.adjustsFontForContentSizeCategory = true
+        detailLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        hammerSideControl.selectedSegmentIndex = HammerSide.allCases.firstIndex(
+            of: PlayerFeedbackPreferences.hammerSide
+        ) ?? 0
+        hammerSideControl.selectedSegmentTintColor = ConstructionTheme.safetyOrange
+        hammerSideControl.setTitleTextAttributes(
+            [.foregroundColor: UIColor.white, .font: UIFont.systemFont(ofSize: 15, weight: .semibold)],
+            for: .selected
+        )
+        hammerSideControl.setTitleTextAttributes(
+            [.foregroundColor: ConstructionTheme.ink, .font: UIFont.systemFont(ofSize: 15, weight: .medium)],
+            for: .normal
+        )
+        hammerSideControl.backgroundColor = ConstructionTheme.sawdust
+        hammerSideControl.translatesAutoresizingMaskIntoConstraints = false
+        hammerSideControl.accessibilityIdentifier = "settings.hammerSide"
+        hammerSideControl.accessibilityLabel = "Hammer Side"
+        hammerSideControl.accessibilityHint = "Choose Right-Handed or Left-Handed hammer placement"
+        hammerSideControl.addTarget(self, action: #selector(hammerSideChanged(_:)), for: .valueChanged)
+
+        card.addSubview(titleLabel)
+        card.addSubview(detailLabel)
+        card.addSubview(hammerSideControl)
+
+        NSLayoutConstraint.activate([
+            titleLabel.topAnchor.constraint(equalTo: card.topAnchor, constant: 14),
+            titleLabel.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 14),
+            titleLabel.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -14),
+
+            detailLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 6),
+            detailLabel.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 14),
+            detailLabel.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -14),
+
+            hammerSideControl.topAnchor.constraint(equalTo: detailLabel.bottomAnchor, constant: 12),
+            hammerSideControl.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 14),
+            hammerSideControl.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -14),
+            hammerSideControl.heightAnchor.constraint(equalToConstant: 36),
+            hammerSideControl.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -14)
+        ])
+
+        return card
+    }
+
     @objc private func soundToggled(_ sender: UISwitch) {
         PlayerFeedbackPreferences.isSoundEnabled = sender.isOn
     }
 
     @objc private func hapticsToggled(_ sender: UISwitch) {
         PlayerFeedbackPreferences.isHapticsEnabled = sender.isOn
+    }
+
+    @objc private func hammerSideChanged(_ sender: UISegmentedControl) {
+        let sides = HammerSide.allCases
+        guard sender.selectedSegmentIndex >= 0, sender.selectedSegmentIndex < sides.count else { return }
+        PlayerFeedbackPreferences.hammerSide = sides[sender.selectedSegmentIndex]
     }
 
     deinit {
