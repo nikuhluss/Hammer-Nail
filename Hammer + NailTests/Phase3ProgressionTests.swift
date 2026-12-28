@@ -283,7 +283,44 @@ struct Phase3ProgressionTests {
         #expect(model.claimDailyBonus(now: past, calendar: calendar) == nil)
     }
 
+    @Test func dailyBonusRejectsSecondClaimAfterTravellingWest() {
+        var tokyo = Calendar(identifier: .gregorian)
+        tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+        var losAngeles = Calendar(identifier: .gregorian)
+        losAngeles.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        let model = GameModel(state: .fresh())
+        let claimTime = tokyo.date(from: DateComponents(year: 2026, month: 5, day: 10, hour: 9))!
+        #expect(model.claimDailyBonus(now: claimTime, calendar: tokyo)?.streakDay == 1)
+
+        // Still May 9, then May 10, in Los Angeles.
+        #expect(!model.canClaimDailyBonus(now: claimTime.addingTimeInterval(3600), calendar: losAngeles))
+        let sameLocalDay = losAngeles.date(from: DateComponents(year: 2026, month: 5, day: 10, hour: 12))!
+        #expect(!model.canClaimDailyBonus(now: sameLocalDay, calendar: losAngeles))
+
+        let nextLocalDay = losAngeles.date(from: DateComponents(year: 2026, month: 5, day: 11, hour: 8))!
+        #expect(model.claimDailyBonus(now: nextLocalDay, calendar: losAngeles)?.streakDay == 2)
+    }
+
+    @Test func dailyDayKeyIgnoresDeviceCalendarSystem() {
+        let utc = TimeZone(secondsFromGMT: 0)!
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = utc
+        var buddhist = Calendar(identifier: .buddhist)
+        buddhist.timeZone = utc
+        let date = gregorian.date(from: DateComponents(year: 2026, month: 5, day: 10, hour: 12))!
+        #expect(Phase3Catalog.calendarDayKey(for: date, calendar: buddhist) == "2026-05-10")
+        #expect(Phase3Catalog.calendarDaysBetween(fromKey: "2026-05-10", toKey: "2026-05-11", calendar: buddhist) == 1)
+    }
+
     // MARK: - Offline Welcome Back
+
+    @Test func unseenOfflineSummariesMerge() {
+        let first = OfflineProgressSummary(secondsAway: 100, cappedSeconds: 80, nailsEarned: 5, builderBucksEarned: 10, jobsCompleted: 1, completedJobNames: ["A"])
+        let second = OfflineProgressSummary(secondsAway: 50, cappedSeconds: 50, nailsEarned: 3, builderBucksEarned: 20, jobsCompleted: 1, completedJobNames: ["B"])
+        let merged = first.merged(with: second)
+        #expect(merged == OfflineProgressSummary(secondsAway: 150, cappedSeconds: 130, nailsEarned: 8, builderBucksEarned: 30, jobsCompleted: 2, completedJobNames: ["A", "B"]))
+        #expect(WelcomeBackViewController.notes(for: merged) == ["Crew worked \(ConstructionTheme.formatDuration(130)), their offline limit.", "Finished: A, B"])
+    }
 
     @Test func offlineSummaryIncludesCompletedJobNames() throws {
         var state = GameState.fresh()
@@ -296,9 +333,7 @@ struct Phase3ProgressionTests {
         #expect(summary.nailsEarned > 0)
         #expect(summary.jobsCompleted >= 1)
         #expect(!summary.completedJobNames.isEmpty)
-        #expect(WelcomeBackViewController.bodyText(for: summary).contains("Builder Bucks")
-            || summary.builderBucksEarned == 0)
-        #expect(WelcomeBackViewController.bodyText(for: summary).contains("nails driven"))
+        #expect(WelcomeBackViewController.notes(for: summary).contains { $0.hasPrefix("Finished: ") })
     }
 
     @Test func offlineCrewPerkExtendsCapAndEfficiency() {
@@ -329,6 +364,17 @@ struct Phase3ProgressionTests {
         #expect(name == "Worn Grip")
         #expect(cost == 15)
         #expect(cue.detail.contains("Open Yard"))
+    }
+
+    @Test func nextGoalReportsProgressTowardUnaffordablePurchase() {
+        var state = GameState.fresh()
+        state.builderBucks = 12
+        let cue = NextGoalAdvisor.cue(for: GameModel(state: state))
+        guard case .handle = cue.kind else {
+            Issue.record("Expected handle goal, got \(cue.kind)")
+            return
+        }
+        #expect(cue.progress == 0.8)
     }
 
     @Test func earlyJobPacingStillIncreases() {

@@ -323,7 +323,7 @@ struct CrewSynergyDefinition: Equatable, Identifiable {
 
      /// Stable day key in the player's current calendar (yyyy-MM-dd).
      static func calendarDayKey(for date: Date, calendar: Calendar = .current) -> String {
-         let comps = calendar.dateComponents([.year, .month, .day], from: date)
+         let comps = gregorian(matching: calendar).dateComponents([.year, .month, .day], from: date)
          let y = comps.year ?? 0
          let m = comps.month ?? 0
          let d = comps.day ?? 0
@@ -340,7 +340,7 @@ struct CrewSynergyDefinition: Equatable, Identifiable {
                let to = dateFromDayKey(toKey, calendar: calendar) else {
              return nil
          }
-         return calendar.dateComponents([.day], from: from, to: to).day
+         return gregorian(matching: calendar).dateComponents([.day], from: from, to: to).day
      }
 
      static func dateFromDayKey(_ key: String, calendar: Calendar = .current) -> Date? {
@@ -350,6 +350,13 @@ struct CrewSynergyDefinition: Equatable, Identifiable {
          comps.year = parts[0]
          comps.month = parts[1]
          comps.day = parts[2]
-         return calendar.date(from: comps)
+         return gregorian(matching: calendar).date(from: comps)
+     }
+
+     /// Saved day keys must stay comparable if the player switches the device to another calendar system.
+     private static func gregorian(matching calendar: Calendar) -> Calendar {
+         var gregorian = Calendar(identifier: .gregorian)
+         gregorian.timeZone = calendar.timeZone
+         return gregorian
      }
  }

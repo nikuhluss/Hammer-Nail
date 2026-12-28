@@ -20,14 +20,14 @@ enum NextGoalAdvisor {
                 kind: .handle(name: next.name, cost: next.cost),
                 title: "Next: \(next.name)",
                 detail: canAfford
-                    ? "\(ConstructionTheme.formatBucks(next.cost)) BB · Open Yard"
-                    : "Need \(ConstructionTheme.formatBucks(next.cost)) BB",
-                progress: nil
+                    ? "\(ConstructionTheme.formatBucks(next.cost)) Builder Bucks · Open Yard"
+                    : "Need \(ConstructionTheme.formatBucks(next.cost)) Builder Bucks",
+                progress: canAfford ? nil : progressToward(cost: next.cost, have: model.state.builderBucks)
             )
             if canAfford {
                 affordable.append((0, next.cost, cue))
             } else {
-                upcoming.append((progressToward(cost: next.cost, bucks: model.state.builderBucks), next.cost, cue))
+                upcoming.append((progressToward(cost: next.cost, have: model.state.builderBucks), next.cost, cue))
             }
         }
 
@@ -45,14 +45,14 @@ enum NextGoalAdvisor {
                 kind: .helper(name: helper.name, cost: helper.cost),
                 title: "Hire \(helper.name)",
                 detail: canAfford
-                    ? "\(ConstructionTheme.formatBucks(helper.cost)) BB · Open Yard"
-                    : "Need \(ConstructionTheme.formatBucks(helper.cost)) BB",
-                progress: nil
+                    ? "\(ConstructionTheme.formatBucks(helper.cost)) Builder Bucks · Open Yard"
+                    : "Need \(ConstructionTheme.formatBucks(helper.cost)) Builder Bucks",
+                progress: canAfford ? nil : progressToward(cost: helper.cost, have: model.state.builderBucks)
             )
             if canAfford {
                 affordable.append((1, helper.cost, cue))
             } else {
-                upcoming.append((progressToward(cost: helper.cost, bucks: model.state.builderBucks), helper.cost, cue))
+                upcoming.append((progressToward(cost: helper.cost, have: model.state.builderBucks), helper.cost, cue))
             }
         }
 
@@ -68,16 +68,16 @@ enum NextGoalAdvisor {
                 kind: .synergy(name: synergy.displayName, cost: synergy.cost),
                 title: synergy.displayName,
                 detail: canAfford
-                    ? "\(ConstructionTheme.formatBucks(synergy.cost)) BB · Open Yard"
+                    ? "\(ConstructionTheme.formatBucks(synergy.cost)) Builder Bucks · Open Yard"
                     : prereqsMet
-                        ? "Need \(ConstructionTheme.formatBucks(synergy.cost)) BB"
+                        ? "Need \(ConstructionTheme.formatBucks(synergy.cost)) Builder Bucks"
                         : "Crew prerequisites",
-                progress: nil
+                progress: prereqsMet && !canAfford ? progressToward(cost: synergy.cost, have: model.state.builderBucks) : nil
             )
             if canAfford {
                 affordable.append((2, synergy.cost, cue))
             } else if prereqsMet {
-                upcoming.append((progressToward(cost: synergy.cost, bucks: model.state.builderBucks), synergy.cost, cue))
+                upcoming.append((progressToward(cost: synergy.cost, have: model.state.builderBucks), synergy.cost, cue))
             }
         }
 
@@ -94,14 +94,13 @@ enum NextGoalAdvisor {
                 detail: canAfford
                     ? "\(cost) Blueprint\(cost == 1 ? "" : "s") · Open Yard"
                     : "Need \(cost) Blueprint\(cost == 1 ? "" : "s")",
-                progress: nil
+                progress: canAfford ? nil : progressToward(cost: cost, have: model.state.blueprints)
             )
             if canAfford {
                 // Blueprint spends use a synthetic "cost" for sorting among BB spends.
                 affordable.append((3, cost * 100, cue))
             } else if model.state.blueprints > 0 || model.state.totalBlueprintsEarned > 0 {
-                let progress = min(1, Double(model.state.blueprints) / Double(max(cost, 1)))
-                upcoming.append((progress, cost, cue))
+                upcoming.append((progressToward(cost: cost, have: model.state.blueprints), cost, cue))
             }
         }
 
@@ -149,8 +148,8 @@ enum NextGoalAdvisor {
         )
     }
 
-    private static func progressToward(cost: Int, bucks: Int) -> Double {
+    private static func progressToward(cost: Int, have: Int) -> Double {
         guard cost > 0 else { return 1 }
-        return min(1, Double(max(0, bucks)) / Double(cost))
+        return min(1, Double(max(0, have)) / Double(cost))
     }
 }

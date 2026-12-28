@@ -70,26 +70,33 @@ final class WelcomeBackViewController: UIViewController {
         subtitleLabel.adjustsFontForContentSizeCategory = true
         subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        let away = ConstructionTheme.formatDuration(summary.secondsAway)
-        let worked = ConstructionTheme.formatDuration(summary.cappedSeconds)
+        func tileRow(_ tiles: [UIView]) -> UIStackView {
+            let row = UIStackView(arrangedSubviews: tiles)
+            row.spacing = 8
+            row.distribution = .fillEqually
+            return row
+        }
         let tiles = UIStackView(arrangedSubviews: [
-            Phase3Chrome.makeStatTile(title: "Away", value: away),
-            Phase3Chrome.makeStatTile(title: "Crew Worked", value: worked),
-            Phase3Chrome.makeStatTile(
-                title: "Nails",
-                value: "+\(ConstructionTheme.formatBucks(summary.nailsEarned))"
-            ),
-            Phase3Chrome.makeStatTile(
-                title: "Builder Bucks",
-                value: summary.builderBucksEarned > 0
-                    ? "+\(ConstructionTheme.formatBucks(summary.builderBucksEarned))"
-                    : "—"
-            ),
+            tileRow([
+                Phase3Chrome.makeStatTile(
+                    title: "Shift Time",
+                    value: ConstructionTheme.formatDuration(summary.secondsAway)
+                ),
+                Phase3Chrome.makeStatTile(
+                    title: "Nails Driven",
+                    value: "+\(ConstructionTheme.formatBucks(summary.nailsEarned))"
+                ),
+            ]),
+            tileRow([
+                Phase3Chrome.makeStatTile(title: "Jobs Finished", value: "\(summary.jobsCompleted)"),
+                Phase3Chrome.makeStatTile(
+                    title: "Builder Bucks",
+                    value: "+\(ConstructionTheme.formatBucks(summary.builderBucksEarned))"
+                ),
+            ]),
         ])
-        tiles.axis = .horizontal
+        tiles.axis = .vertical
         tiles.spacing = 8
-        tiles.distribution = .fillEqually
-        tiles.translatesAutoresizingMaskIntoConstraints = false
 
         let jobsLabel = UILabel()
         jobsLabel.font = ConstructionTheme.yardBodyFont()
@@ -98,18 +105,9 @@ final class WelcomeBackViewController: UIViewController {
         jobsLabel.numberOfLines = 0
         jobsLabel.adjustsFontForContentSizeCategory = true
         jobsLabel.translatesAutoresizingMaskIntoConstraints = false
-        if summary.jobsCompleted > 0 {
-            var text = "\(summary.jobsCompleted) job\(summary.jobsCompleted == 1 ? "" : "s") / Work Order\(summary.jobsCompleted == 1 ? "" : "s") finished"
-            if !summary.completedJobNames.isEmpty {
-                let listed = summary.completedJobNames.prefix(3).joined(separator: " · ")
-                let more = summary.completedJobNames.count > 3 ? " · …" : ""
-                text += "\n\(listed)\(more)"
-            }
-            jobsLabel.text = text
-        } else {
-            jobsLabel.text = "No jobs wrapped yet — nails still stacked up."
-            jobsLabel.textColor = ConstructionTheme.inkSecondary
-        }
+        let notes = Self.notes(for: summary)
+        jobsLabel.text = notes.joined(separator: "\n")
+        jobsLabel.isHidden = notes.isEmpty
 
         var continueConfig = UIButton.Configuration.filled()
         continueConfig.title = "Back to the Board"
@@ -149,13 +147,24 @@ final class WelcomeBackViewController: UIViewController {
         stack.axis = .vertical
         stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
+        let scroll = UIScrollView()
+        scroll.alwaysBounceVertical = false
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.addSubview(stack)
+        clipboard.addSubview(scroll)
         clipboard.addSubview(clipBar)
-        clipboard.addSubview(stack)
         view.addSubview(clipboard)
 
+        let fillWidth = clipboard.widthAnchor.constraint(equalTo: view.widthAnchor, constant: -48)
+        fillWidth.priority = .defaultHigh
+        // Hug the report, but scroll once large text makes it taller than the screen.
+        let hugHeight = scroll.heightAnchor.constraint(equalTo: stack.heightAnchor)
+        hugHeight.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            clipboard.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
-            clipboard.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
+            fillWidth,
+            clipboard.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 24),
+            clipboard.widthAnchor.constraint(lessThanOrEqualToConstant: 440),
+            clipboard.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             clipboard.centerYAnchor.constraint(equalTo: view.centerYAnchor),
 
             clipBar.topAnchor.constraint(equalTo: clipboard.topAnchor, constant: -6),
@@ -163,12 +172,17 @@ final class WelcomeBackViewController: UIViewController {
             clipBar.widthAnchor.constraint(equalToConstant: 54),
             clipBar.heightAnchor.constraint(equalToConstant: 14),
 
-            stack.topAnchor.constraint(equalTo: clipboard.topAnchor, constant: 22),
-            stack.leadingAnchor.constraint(equalTo: clipboard.leadingAnchor, constant: 16),
-            stack.trailingAnchor.constraint(equalTo: clipboard.trailingAnchor, constant: -16),
-            stack.bottomAnchor.constraint(equalTo: clipboard.bottomAnchor, constant: -18),
-
-            tiles.heightAnchor.constraint(greaterThanOrEqualToConstant: 64),
+            hugHeight,
+            clipboard.topAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
+            scroll.topAnchor.constraint(equalTo: clipboard.topAnchor, constant: 22),
+            scroll.leadingAnchor.constraint(equalTo: clipboard.leadingAnchor, constant: 16),
+            scroll.trailingAnchor.constraint(equalTo: clipboard.trailingAnchor, constant: -16),
+            scroll.bottomAnchor.constraint(equalTo: clipboard.bottomAnchor, constant: -18),
+            stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
+            stack.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
+            stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor),
         ])
     }
 
@@ -195,25 +209,17 @@ final class WelcomeBackViewController: UIViewController {
         }
     }
 
-    /// Kept for unit tests that assert scannable offline copy.
-    static func bodyText(for summary: OfflineProgressSummary) -> String {
-        let away = ConstructionTheme.formatDuration(summary.secondsAway)
-        let capped = ConstructionTheme.formatDuration(summary.cappedSeconds)
-        var lines = [
-            "Away \(away) · crew worked \(capped)",
-            "+\(ConstructionTheme.formatBucks(summary.nailsEarned)) nails driven",
-        ]
-        if summary.builderBucksEarned > 0 {
-            lines.append("+\(ConstructionTheme.formatBucks(summary.builderBucksEarned)) Builder Bucks")
+    /// Detail lines under the stat tiles: the offline limit, then what was finished.
+    static func notes(for summary: OfflineProgressSummary) -> [String] {
+        var notes: [String] = []
+        if summary.cappedSeconds < summary.secondsAway {
+            notes.append("Crew worked \(ConstructionTheme.formatDuration(summary.cappedSeconds)), their offline limit.")
         }
         if summary.jobsCompleted > 0 {
-            lines.append("\(summary.jobsCompleted) job\(summary.jobsCompleted == 1 ? "" : "s") / Work Order\(summary.jobsCompleted == 1 ? "" : "s") finished")
-            if !summary.completedJobNames.isEmpty {
-                let listed = summary.completedJobNames.prefix(4).joined(separator: " · ")
-                let more = summary.completedJobNames.count > 4 ? " · …" : ""
-                lines.append(listed + more)
-            }
+            let listed = summary.completedJobNames.prefix(3)
+            let more = summary.jobsCompleted - listed.count
+            notes.append("Finished: " + listed.joined(separator: ", ") + (more > 0 ? " and \(more) more" : ""))
         }
-        return lines.joined(separator: "\n")
+        return notes
     }
 }

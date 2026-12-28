@@ -252,7 +252,7 @@ enum YardRowCopy {
         case .offlineCrew:
             effect = "+\(Int(Phase3Catalog.offlineCapBonusSeconds(rank: focusRank) / 3600))h offline · \(Int((Phase3Catalog.offlineEfficiency(rank: focusRank) * 100).rounded()))% efficiency"
         case .starterToolbox:
-            effect = "+\(ConstructionTheme.formatBucks(Phase3Catalog.starterToolboxBuilderBucks(rank: focusRank))) BB after Renovation"
+            effect = "+\(ConstructionTheme.formatBucks(Phase3Catalog.starterToolboxBuilderBucks(rank: focusRank))) Builder Bucks after Renovation"
         case .luckyJobsite:
             let faster = Int(((1.0 - Phase3Catalog.goldenNailIntervalFactor(luckyRank: focusRank)) * 100).rounded())
             effect = "\(faster)% faster Golden Nails · \(Int(Phase3Catalog.foremanRushDuration(luckyRank: focusRank)))s Rush"
@@ -280,10 +280,10 @@ enum YardRowCopy {
             return "\(prereq.ownedRequired)× \(name)"
         }.joined(separator: ", ")
         if unlocked {
-            return "\(synergy.blurb) \(liveContribution) Cost was \(ConstructionTheme.formatBucks(synergy.cost)) BB."
+            return "\(synergy.blurb)\n\(liveContribution)"
         }
         if prerequisitesMet {
-            return "\(synergy.blurb) Requires \(prereqText). Cost \(ConstructionTheme.formatBucks(synergy.cost)) BB."
+            return "\(synergy.blurb) Requires \(prereqText). Cost \(ConstructionTheme.formatBucks(synergy.cost)) Builder Bucks."
         }
         return "\(synergy.blurb) Locked — need \(prereqText)."
     }

@@ -117,7 +117,7 @@ final class YardItemCell: UITableViewCell {
         leadingIcon.image = leadingImage
         leadingWidth?.constant = leadingImage == nil ? 0 : 40
 
-        var bg = UIBackgroundConfiguration.listGroupedCell()
+        var bg = UIBackgroundConfiguration.listCell()
         switch chrome {
         case .standard:
             bg.backgroundColor = ConstructionTheme.cardFill
@@ -133,6 +133,7 @@ final class YardItemCell: UITableViewCell {
             bg.strokeWidth = 1.5
             bg.cornerRadius = 10
             backgroundConfiguration = bg
+            detailLabel.attributedText = Self.boldingNumbers(in: detail, color: detailColor)
         }
 
         switch accessory {
@@ -156,6 +157,20 @@ final class YardItemCell: UITableViewCell {
             accessoryView = button
             buyButton = button
         }
+    }
+
+    private static func boldingNumbers(in text: String, color: UIColor) -> NSAttributedString {
+        let body = ConstructionTheme.yardBodyFont()
+        let result = NSMutableAttributedString(string: text, attributes: [.font: body, .foregroundColor: color])
+        guard let descriptor = body.fontDescriptor.withSymbolicTraits(.traitBold) else { return result }
+        // Size 0 keeps the already-scaled Dynamic Type size.
+        let bold = UIFont(descriptor: descriptor, size: 0)
+        var start = text.startIndex
+        while let range = text.range(of: "[+]?[0-9][0-9.,]*[KMB]?(%|×|/s)?", options: .regularExpression, range: start..<text.endIndex) {
+            result.addAttributes([.font: bold, .foregroundColor: ConstructionTheme.ink], range: NSRange(range, in: text))
+            start = range.upperBound
+        }
+        return result
     }
 
     private func makeBuyButton(
@@ -658,8 +673,8 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
             unspentBlueprints: gameModel.state.blueprints
         )
         let rankTitle = rank >= perk.maxRank
-            ? "\(perk.id.displayName) · \(perk.maxRank)/\(perk.maxRank)"
-            : "\(perk.id.displayName) · \(rank)/\(perk.maxRank)"
+            ? "\(perk.id.displayName) · Rank\u{00A0}\(perk.maxRank)/\(perk.maxRank)"
+            : "\(perk.id.displayName) · Rank\u{00A0}\(rank)/\(perk.maxRank)"
         if rank >= perk.maxRank {
             cell.configure(
                 title: rankTitle,
@@ -781,10 +796,8 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
     }
 
     private func showToast(_ message: String) {
-        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
-        present(alert, animated: true)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
-            alert.dismiss(animated: true)
+        Phase3Chrome.showToast(message: message, in: view) {
+            $0.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -16)
         }
     }
 }
