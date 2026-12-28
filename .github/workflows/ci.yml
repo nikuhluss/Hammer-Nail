@@ -13,7 +13,9 @@ jobs:
   validate:
     name: Build, Test & Sanity
     # macos-latest is Apple Silicon (same class as macos-15) and usually has more
-    # hosted-runner capacity than a pinned macos-15 label.
+    # hosted-runner capacity than a pinned macos-15 label. If GitHub never assigns
+    # a runner (~15 min cancel, runner_id 0), auto-rerun-ci.yml re-requests the
+    # run (up to 8 attempts, never-assigned only — see gha_auto_rerun.py).
     runs-on: macos-latest
     timeout-minutes: 45
 

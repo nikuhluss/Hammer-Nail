@@ -14,7 +14,8 @@ jobs:
     name: Pre-release validation
     runs-on: macos-latest
     # Limits execution only. GitHub drops jobs that get no hosted runner in ~15 min
-    # regardless of this value; auto-rerun-release.yml recovers those.
+    # regardless of this value; auto-rerun-release.yml recovers those (up to 8
+    # attempts for never-assigned cancels, with backoff — see gha_auto_rerun.py).
     timeout-minutes: 90
     steps:
       - name: Checkout
