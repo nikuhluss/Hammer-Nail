@@ -46,16 +46,17 @@ grep -q 'INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO' "Hammer + Nail.xcodep
 ok "Export compliance key set (ITSAppUsesNonExemptEncryption=NO)"
 
 # App Store Connect rejects CFBundleExecutable names containing + (and other reserved chars).
-# Keep the display name as "Hammer + Nail"; the built product must be HammerAndNail.
+# Home Screen label is "Hammer!"; the built product must stay HammerAndNail.
 APP_PRODUCT_NAMES="$(awk '
   /PRODUCT_BUNDLE_IDENTIFIER = "com.app.Hammer---Nail";/ { in_app=1 }
   in_app && /PRODUCT_NAME = / { print; in_app=0 }
 ' "Hammer + Nail.xcodeproj/project.pbxproj")"
 [[ "$(echo "$APP_PRODUCT_NAMES" | grep -c 'PRODUCT_NAME = HammerAndNail;')" -eq 2 ]] \
   || fail "App PRODUCT_NAME must be HammerAndNail in Debug and Release (got: $APP_PRODUCT_NAMES)"
-grep -q 'INFOPLIST_KEY_CFBundleDisplayName = "Hammer + Nail"' "Hammer + Nail.xcodeproj/project.pbxproj" \
-  || fail "CFBundleDisplayName must remain Hammer + Nail"
-ok "App executable name is HammerAndNail; display name remains Hammer + Nail"
+DISPLAY_NAME_HITS="$(grep -c 'INFOPLIST_KEY_CFBundleDisplayName = "Hammer!";' "Hammer + Nail.xcodeproj/project.pbxproj" || true)"
+[[ "$DISPLAY_NAME_HITS" -eq 2 ]] \
+  || fail "CFBundleDisplayName must be Hammer! in Debug and Release (hits=$DISPLAY_NAME_HITS)"
+ok "App executable name is HammerAndNail; Home Screen label is Hammer!"
 
 # Versioning keys present
 grep -q 'MARKETING_VERSION' "Hammer + Nail.xcodeproj/project.pbxproj" || fail "MARKETING_VERSION missing"

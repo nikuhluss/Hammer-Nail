@@ -7,11 +7,11 @@ import UIKit
 
 enum AppLegal {
     static let privacyPolicy = """
-    Hammer + Nail Privacy Policy
+    Hammer! Privacy Policy
 
-    Last updated: December 23, 2026
+    Last updated: December 28, 2026
 
-    Hammer + Nail is a single-player construction idle game. This policy describes what the app stores and what is shared with Apple services you already use.
+    Hammer! is a single-player construction idle game. This policy describes what the app stores and what is shared with Apple services you already use.
 
     What stays on your device
     Game progress (nails, Builder Bucks, jobs, upgrades, helpers, hammer colors, Workshop trophies, and earnable cosmetics) is saved locally on your iPhone or iPad. We do not run our own servers and we do not create player accounts.
@@ -34,7 +34,7 @@ enum AppLegal {
     You can delete local progress by deleting the app. Game Center data is managed in iOS Settings. Purchase history is managed with your Apple ID.
 
     Contact
-    Use the Support link on the Hammer + Nail App Store page to reach the developer.
+    Use the Support link on the Hammer! App Store page to reach the developer.
     """
 }
 
@@ -218,7 +218,7 @@ final class SettingsViewController: UIViewController {
         stack.addArrangedSubview(makeTertiaryButton(title: "Restore Purchases", action: #selector(restorePurchases)))
 
         let note = UILabel()
-        note.text = "Need help? Use the Support link on the App Store page for Hammer + Nail."
+        note.text = "Need help? Use the Support link on the App Store page for Hammer!"
         note.font = UIFont.systemFont(ofSize: 14)
         note.textColor = ConstructionTheme.steel
         note.numberOfLines = 0
