@@ -497,7 +497,7 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
         switch currentSegment {
         case .perks:
             let blueprint = Phase3Chrome.blueprintSectionContainer(
-                title: "BLUEPRINT PERK TREE\nSpend unspent Blueprints · prestige stays after Renovation"
+                title: "BLUEPRINT PERK TREE\nUnspent Blueprints · kept through Renovation"
             )
             let wrap = UIView()
             blueprint.translatesAutoresizingMaskIntoConstraints = false

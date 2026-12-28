@@ -38,6 +38,7 @@ struct YardTypographyTests {
         #expect(YardRowCopy.buyButtonTitle(cost: 12_500).hasPrefix("Buy ·"))
         #expect(!YardRowCopy.buyButtonTitle(cost: 15).contains("BB"))
         #expect(YardRowCopy.handleUpgradeEffect(from: 2, to: 4) == "2 → 4 nails per hit")
+        #expect(YardRowCopy.handleEffect(nailsPerHit: 1) == "1 nail per hit")
         #expect(YardRowCopy.handleEffect(nailsPerHit: 8) == "8 nails per hit")
     }
 

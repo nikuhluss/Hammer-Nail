@@ -179,7 +179,7 @@ enum YardRowCopy {
 
     /// Egg, Inc.–style one-line effect for handle rows (big readable number).
     static func handleEffect(nailsPerHit: Int) -> String {
-        "\(nailsPerHit) nails per hit"
+        "\(nailsPerHit) \(nailsPerHit == 1 ? "nail" : "nails") per hit"
     }
 
     /// Current → next nails/hit when buying the next grip.
@@ -187,7 +187,7 @@ enum YardRowCopy {
         if from > 0 {
             return "\(from) → \(to) nails per hit"
         }
-        return "\(to) nails per hit"
+        return handleEffect(nailsPerHit: to)
     }
 
     /// Owned handle row — explicit state so ownership isn't checkmark-only.
@@ -425,16 +425,8 @@ enum YardRowCopy {
         if rank >= perk.maxRank {
             return "Maxed · \(effect)"
         }
-        let cost = Phase3Catalog.perkRankCost(id: perk.id, nextRank: rank + 1) ?? 0
-        let nextRank = rank + 1
-        let afford: String
-        if unspentBlueprints >= cost {
-            afford = "Ready to draft rank \(nextRank) · costs \(cost) unspent Blueprints"
-        } else {
-            let shortfall = cost - unspentBlueprints
-            afford = "Can't afford yet · need \(shortfall) more unspent Blueprints (costs \(cost))"
-        }
-        return "Next: \(effect). \(afford)"
+        // Cost / shortfall lives on the Draft button — effect line stays the Egg, Inc.–style number preview.
+        return "Next: \(effect)"
     }
 
     static func crewSynergyDetail(
