@@ -77,6 +77,13 @@ let art = DesignArt.tile(.job(jobID: job.id))
 
 Use `styleLegacyButton` only where code changes a button's fill in place.
 
+HUD goal cues follow the same palette: honey wash for **Ready:**, sage wash
+with a star for **New:** nudges (helpers, synergies, perks), and cream for
+progress. Mid-job stage payments use a honey-wash floating chip
+(`+N Builder Bucks`) so they match Sweet Spot feedback without a job banner.
+Yard keeps Perks gated behind `ProgressionReveal` and styles the tab with the
+same segmented control and cards when it appears.
+
 ## Illustrations
 
 Doodles are 48-point SVGs drawn like the banner art: a `#4A2C17` outline about 2.6 wide,
