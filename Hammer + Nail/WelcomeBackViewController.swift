@@ -41,12 +41,13 @@ final class WelcomeBackViewController: UIViewController {
 
         clipboard.backgroundColor = Phase3Chrome.clipboard
         clipboard.layer.cornerRadius = 16
+        clipboard.layer.cornerCurve = .continuous
         clipboard.layer.borderWidth = 1.5
         clipboard.layer.borderColor = Phase3Chrome.clipboardEdge.cgColor
         clipboard.layer.shadowColor = UIColor.black.cgColor
         clipboard.layer.shadowOpacity = 0.18
         clipboard.layer.shadowRadius = 14
-        clipboard.layer.shadowOffset = CGSize(width: 0, height: 6)
+        clipboard.layer.shadowOffset = CGSize(width: 0, height: 5)
         clipboard.translatesAutoresizingMaskIntoConstraints = false
         clipboard.accessibilityIdentifier = "welcomeBackCard"
 
@@ -57,6 +58,7 @@ final class WelcomeBackViewController: UIViewController {
         let stampRibbon = UIView()
         stampRibbon.backgroundColor = ConstructionTheme.darkWood
         stampRibbon.layer.cornerRadius = 8
+        stampRibbon.layer.cornerCurve = .continuous
         stampRibbon.translatesAutoresizingMaskIntoConstraints = false
         let stampLabel = UILabel()
         stampLabel.attributedText = NSAttributedString(
@@ -70,6 +72,11 @@ final class WelcomeBackViewController: UIViewController {
         stampLabel.textAlignment = .center
         stampLabel.translatesAutoresizingMaskIntoConstraints = false
         stampRibbon.addSubview(stampLabel)
+
+        let shiftArt = CelebrationIllustrationView()
+        shiftArt.artKind = .welcomeBack
+        shiftArt.theme = .kraft
+        shiftArt.translatesAutoresizingMaskIntoConstraints = false
 
         titleLabel.text = "While You Were Away"
         titleLabel.font = ConstructionTheme.yardHeaderFont()
@@ -164,11 +171,13 @@ final class WelcomeBackViewController: UIViewController {
         yardButton.translatesAutoresizingMaskIntoConstraints = false
 
         let stack = UIStackView(arrangedSubviews: [
-            stampRibbon, titleLabel, subtitleLabel, tiles, jobsLabel, continueButton, yardButton
+            stampRibbon, shiftArt, titleLabel, subtitleLabel, tiles, jobsLabel, continueButton, yardButton
         ])
         stack.axis = .vertical
         stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
+        shiftArt.heightAnchor.constraint(equalToConstant: 88).isActive = true
+        shiftArt.widthAnchor.constraint(equalToConstant: 120).isActive = true
         let scroll = UIScrollView()
         scroll.alwaysBounceVertical = false
         scroll.translatesAutoresizingMaskIntoConstraints = false

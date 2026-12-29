@@ -7,12 +7,13 @@ struct CelebrationsAndRenovationTests {
     // MARK: - Celebration copy
 
     @Test func jobCompleteCelebrationUsesStampedLettering() {
-        let job = GameCatalog.jobs[0]
+        let job = GameCatalog.jobs.first { $0.id == "picnic" } ?? GameCatalog.jobs[0]
         let item = JobCompletionBannerItem(
             jobName: job.name,
             blurb: job.blurb,
             builderBucksEarned: job.builderBucksReward,
             completedJobCount: 1,
+            jobID: job.id,
             isWorkOrdersOnly: false
         )
         let content = CelebrationContent.jobComplete(item)
@@ -21,6 +22,8 @@ struct CelebrationsAndRenovationTests {
         #expect(content.theme == .kraft)
         #expect(content.title.contains("Job Complete"))
         #expect(content.message.contains("Builder Bucks"))
+        #expect(content.artKind == .job(jobID: "picnic") || content.artKind == .job(jobID: job.id))
+        #expect(!content.message.contains(job.blurb), "Banner copy stays short — art carries the blurb")
     }
 
     @Test func renovationFlourishIsMajorBlueprintTheme() {
@@ -31,6 +34,7 @@ struct CelebrationsAndRenovationTests {
         #expect(content.intensity == .major)
         #expect(content.theme == .blueprint)
         #expect(content.stamp == "RENOVATED!")
+        #expect(content.artKind == .renovated)
         #expect(content.accessibilityAnnouncement.contains("RENOVATED!"))
     }
 
@@ -39,16 +43,28 @@ struct CelebrationsAndRenovationTests {
         let no = CelebrationContent.yardPurchase(message: "Need 5 Builder Bucks.", success: false)
         #expect(ok.stamp == "EQUIPPED")
         #expect(ok.intensity == .minor)
+        #expect(ok.artKind == .yardPurchase(success: true))
         #expect(no.stamp == "HOLD UP")
         #expect(no.theme == .brass)
+        #expect(no.artKind == .yardPurchase(success: false))
     }
 
     @Test func supplyCrateCelebrationKeepsBuilderBucksWording() {
         let content = CelebrationContent.supplyCrateOpened(bucks: 1_500)
-        #expect(content.title == "Supply Crate Opened")
+        #expect(content.title == "Supply Crate")
         #expect(content.message.contains("1,500") || content.message.contains("1500"))
         #expect(content.message.contains("Builder Bucks"))
+        #expect(content.artKind == .supplyCrate)
         #expect(!content.message.lowercased().contains("job pay"))
+    }
+
+    @Test func goldenNailAndAchievementUseDistinctArt() {
+        let brass = CelebrationContent.brassBurst(amount: 2_500)
+        #expect(brass.artKind == .goldenNail)
+        #expect(brass.message.contains("Builder Bucks"))
+        let mark = CelebrationContent.craftsmanshipMark(title: "Raised the Timber Barn")
+        #expect(mark.artKind == .achievement)
+        #expect(mark.stamp == "MARKED!")
     }
 
     // MARK: - Renovation summary model

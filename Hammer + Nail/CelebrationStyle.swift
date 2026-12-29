@@ -2,7 +2,7 @@
 //  CelebrationStyle.swift
 //  Hammer + Nail
 //
-//  Intensity, theme, and copy for workshop celebration toasts —
+//  Intensity, theme, and copy for workshop celebration banners —
 //  scaled feedback for idle moments (purchase → job done → renovation).
 //
 
@@ -37,6 +37,14 @@ enum CelebrationIntensity: Equatable {
         case .minor: return 0.94
         case .medium: return 0.88
         case .major: return 0.82
+        }
+    }
+
+    var artSize: CGFloat {
+        switch self {
+        case .minor: return 64
+        case .medium: return 88
+        case .major: return 112
         }
     }
 }
@@ -119,6 +127,7 @@ struct CelebrationContent: Equatable {
     let symbolName: String
     let intensity: CelebrationIntensity
     let theme: CelebrationTheme
+    let artKind: CelebrationArtKind
 
     var accessibilityAnnouncement: String {
         [stamp, title, message].joined(separator: ". ")
@@ -127,13 +136,21 @@ struct CelebrationContent: Equatable {
     // MARK: - Factories
 
     static func jobComplete(_ item: JobCompletionBannerItem) -> CelebrationContent {
-        CelebrationContent(
+        let shortMessage: String
+        if item.completedJobCount == 1 {
+            shortMessage = "\(item.jobName)\n+\(item.builderBucksEarned) Builder Bucks"
+        } else {
+            let noun = item.isWorkOrdersOnly ? "work orders" : "jobs"
+            shortMessage = "\(item.completedJobCount) \(noun) · +\(item.builderBucksEarned) Builder Bucks"
+        }
+        return CelebrationContent(
             stamp: item.completedJobCount > 1 ? "BOARD CLEAR!" : "JOB DONE!",
             title: item.title,
-            message: item.body,
+            message: shortMessage,
             symbolName: item.isWorkOrdersOnly ? "list.clipboard.fill" : "checkmark.seal.fill",
             intensity: .medium,
-            theme: .kraft
+            theme: .kraft,
+            artKind: item.isWorkOrdersOnly ? .job(jobID: nil) : .job(jobID: item.jobID)
         )
     }
 
@@ -144,7 +161,8 @@ struct CelebrationContent: Equatable {
             message: title,
             symbolName: "rosette",
             intensity: .medium,
-            theme: .brass
+            theme: .brass,
+            artKind: .achievement
         )
     }
 
@@ -155,7 +173,8 @@ struct CelebrationContent: Equatable {
             message: message,
             symbolName: success ? "hammer.fill" : "exclamationmark.triangle.fill",
             intensity: .minor,
-            theme: success ? .kraft : .brass
+            theme: success ? .kraft : .brass,
+            artKind: .yardPurchase(success: success)
         )
     }
 
@@ -163,10 +182,11 @@ struct CelebrationContent: Equatable {
         CelebrationContent(
             stamp: "RUSH!",
             title: "Foreman Rush!",
-            message: "×\(multiplier) production for \(duration)s — taps and helpers.",
+            message: "×\(multiplier) for \(duration)s",
             symbolName: "bolt.fill",
             intensity: .medium,
-            theme: .brass
+            theme: .brass,
+            artKind: .foremanRush
         )
     }
 
@@ -174,10 +194,11 @@ struct CelebrationContent: Equatable {
         CelebrationContent(
             stamp: "BRASS!",
             title: "Brass Burst!",
-            message: "+\(ConstructionTheme.formatBucks(amount)) Builder Bucks from the Golden Nail.",
+            message: "+\(ConstructionTheme.formatBucks(amount)) Builder Bucks",
             symbolName: "sparkles",
             intensity: .medium,
-            theme: .brass
+            theme: .brass,
+            artKind: .goldenNail
         )
     }
 
@@ -185,34 +206,44 @@ struct CelebrationContent: Equatable {
         CelebrationContent(
             stamp: "STAMPED!",
             title: "Toolbox Stamped",
-            message: "Day \(streakDay)/7 · +\(ConstructionTheme.formatBucks(bucks)) Builder Bucks (\(jobSharePercent)% of job).",
+            message: "Day \(streakDay)/7 · +\(ConstructionTheme.formatBucks(bucks)) Builder Bucks",
             symbolName: "checkmark.rectangle.portrait.fill",
             intensity: .medium,
-            theme: .stampGreen
+            theme: .stampGreen,
+            artKind: .toolboxStamp
         )
     }
 
     static func supplyCrateOpened(bucks: Int) -> CelebrationContent {
         CelebrationContent(
             stamp: "OPENED!",
-            title: "Supply Crate Opened",
-            message: "+\(ShopProductCopy.formatExactCount(bucks)) Builder Bucks added to your wallet.",
+            title: "Supply Crate",
+            message: "+\(ShopProductCopy.formatExactCount(bucks)) Builder Bucks",
             symbolName: "shippingbox.fill",
             intensity: .medium,
-            theme: .kraft
+            theme: .kraft,
+            artKind: .supplyCrate
         )
     }
 
     static func renovationComplete(blueprintsEarned: Int, message: String) -> CelebrationContent {
-        CelebrationContent(
+        let short: String
+        if message.isEmpty {
+            short = "+\(blueprintsEarned) Blueprints — build faster forever"
+        } else {
+            // Prefer a punchy line when the caller passes a long status string.
+            short = message.count > 90
+                ? "+\(blueprintsEarned) Blueprints locked in"
+                : message
+        }
+        return CelebrationContent(
             stamp: "RENOVATED!",
             title: "Fresh Job Site!",
-            message: message.isEmpty
-                ? "+\(blueprintsEarned) Blueprints — permanent production boost locked in."
-                : message,
+            message: short,
             symbolName: "building.2.fill",
             intensity: .major,
-            theme: .blueprint
+            theme: .blueprint,
+            artKind: .renovated
         )
     }
 
@@ -223,7 +254,8 @@ struct CelebrationContent: Equatable {
             message: message,
             symbolName: "megaphone.fill",
             intensity: .medium,
-            theme: .kraft
+            theme: .kraft,
+            artKind: .workshop
         )
     }
 
@@ -234,7 +266,20 @@ struct CelebrationContent: Equatable {
             message: body,
             symbolName: "info.circle.fill",
             intensity: .minor,
-            theme: .kraft
+            theme: .kraft,
+            artKind: .subtle
+        )
+    }
+
+    static func welcomeBackShift() -> CelebrationContent {
+        CelebrationContent(
+            stamp: "SHIFT REPORT",
+            title: "While You Were Away",
+            message: "Helpers kept the jobsite humming.",
+            symbolName: "sun.horizon.fill",
+            intensity: .medium,
+            theme: .kraft,
+            artKind: .welcomeBack
         )
     }
 }

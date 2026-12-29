@@ -476,7 +476,71 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         guard !isRunningUnitTests else { return }
+        if DemoScreenshotSeed.celebrationBannerPreviewKind != nil {
+            scheduleCelebrationBannerPreviewIfNeeded()
+            return
+        }
         presentReturnSurfacesIfNeeded()
+    }
+
+    /// Debug/screenshot helper: pin one celebration banner on screen via launch arg.
+    private func scheduleCelebrationBannerPreviewIfNeeded() {
+        guard let kind = DemoScreenshotSeed.celebrationBannerPreviewKind else { return }
+        // Avoid stacking if viewDidAppear fires twice.
+        guard view.viewWithTag(9_310_417) == nil else { return }
+        let marker = UIView()
+        marker.tag = 9_310_417
+        marker.isHidden = true
+        view.addSubview(marker)
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self else { return }
+            switch kind {
+            case "job", "jobdone", "picnic":
+                let job = GameCatalog.jobs.first { $0.id == "picnic" } ?? GameCatalog.jobs[0]
+                let item = JobCompletionBannerItem(
+                    jobName: job.name,
+                    blurb: job.blurb,
+                    builderBucksEarned: job.builderBucksReward,
+                    completedJobCount: 1,
+                    jobID: job.id,
+                    isWorkOrdersOnly: false
+                )
+                let banner = CelebrationPresenter.presentBanner(
+                    .jobComplete(item),
+                    in: self.view,
+                    below: self.overlayView
+                )
+                self.jobBannerView = banner
+            case "mark", "achievement", "craftsmanship":
+                self.showCelebration(.craftsmanshipMark(title: "Raised the Timber Barn"))
+            case "golden", "goldennail", "brass":
+                self.showCelebration(.brassBurst(amount: 2_500))
+            case "renovated", "renovation":
+                CelebrationPresenter.presentFlourish(
+                    .renovationComplete(
+                        blueprintsEarned: 10,
+                        message: "+10 Blueprints locked in"
+                    ),
+                    in: self.view
+                )
+            default:
+                let job = GameCatalog.jobs[0]
+                let item = JobCompletionBannerItem(
+                    jobName: job.name,
+                    blurb: job.blurb,
+                    builderBucksEarned: job.builderBucksReward,
+                    completedJobCount: 1,
+                    jobID: job.id,
+                    isWorkOrdersOnly: false
+                )
+                _ = CelebrationPresenter.presentBanner(
+                    .jobComplete(item),
+                    in: self.view,
+                    below: self.overlayView
+                )
+            }
+        }
     }
 
     // MARK: - Setup Methods (Original + New)

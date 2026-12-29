@@ -2,9 +2,9 @@
 //  CelebrationPresenter.swift
 //  Hammer + Nail
 //
-//  Stylized workshop celebrations: plank ribbons, glowing badges,
-//  sawdust / nail confetti, spring entrances, haptics + knocks.
-//  Respects Reduce Motion and Sound & Haptics settings.
+//  Stylized workshop celebration banners: hanging wooden signs with
+//  notched ribbon stamps, event art, sawdust / nail confetti, spring
+//  entrances, haptics + knocks. Respects Reduce Motion and Sound & Haptics.
 //
 
 import UIKit
@@ -24,13 +24,13 @@ enum CelebrationPresenter {
         position: (UIView) -> NSLayoutConstraint
     ) {
         dismissExisting(in: view, id: toastID)
-        let card = makeCard(content: content, identifier: toastID)
+        let card = makeBanner(content: content, identifier: toastID)
         view.addSubview(card)
         NSLayoutConstraint.activate([
             position(card),
             card.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            card.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 24),
-            card.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -24),
+            card.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 20),
+            card.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -20),
             card.widthAnchor.constraint(lessThanOrEqualToConstant: content.intensity == .major ? 460 : 420),
         ])
         playFeedback(for: content)
@@ -47,15 +47,15 @@ enum CelebrationPresenter {
         below sibling: UIView?
     ) -> UIView {
         dismissExisting(in: view, id: bannerID)
-        let card = makeCard(content: content, identifier: bannerID)
+        let card = makeBanner(content: content, identifier: bannerID)
         if let sibling {
             view.insertSubview(card, belowSubview: sibling)
         } else {
             view.addSubview(card)
         }
         NSLayoutConstraint.activate([
-            card.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 18),
-            card.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -18),
+            card.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
+            card.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
             card.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
             card.widthAnchor.constraint(lessThanOrEqualToConstant: 560),
             card.centerXAnchor.constraint(equalTo: view.centerXAnchor),
@@ -86,7 +86,7 @@ enum CelebrationPresenter {
             dim.trailingAnchor.constraint(equalTo: view.trailingAnchor),
         ])
 
-        let card = makeCard(content: content, identifier: "\(flourishID).card")
+        let card = makeBanner(content: content, identifier: "\(flourishID).card")
         dim.addSubview(card)
         NSLayoutConstraint.activate([
             card.centerXAnchor.constraint(equalTo: dim.centerXAnchor),
@@ -104,6 +104,8 @@ enum CelebrationPresenter {
             dim.alpha = 1
         }
 
+        // Banner preview launch arg keeps the flourish pinned for screenshots.
+        guard DemoScreenshotSeed.celebrationBannerPreviewKind == nil else { return }
         let hold = content.intensity.holdSeconds
         DispatchQueue.main.asyncAfter(deadline: .now() + hold) {
             let reduce = UIAccessibility.isReduceMotionEnabled
@@ -132,70 +134,54 @@ enum CelebrationPresenter {
         })
     }
 
-    // MARK: - Card construction
+    // MARK: - Banner construction
 
-    private static func makeCard(content: CelebrationContent, identifier: String) -> UIView {
+    /// Hanging wooden-sign banner: one continuous-corner chrome layer owns fill + border
+    /// so the stroke radius always matches the fill. Notched ribbon stamp + event art on top.
+    private static func makeBanner(content: CelebrationContent, identifier: String) -> UIView {
         let theme = content.theme
-        let card = UIView()
-        card.accessibilityIdentifier = identifier
-        card.backgroundColor = theme.cardFill
-        card.layer.cornerRadius = 16
-        card.layer.borderWidth = 2
-        card.layer.borderColor = theme.border.cgColor
-        card.layer.shadowColor = UIColor.black.cgColor
-        card.layer.shadowOpacity = content.intensity == .minor ? 0.12 : 0.22
-        card.layer.shadowRadius = content.intensity == .major ? 16 : 10
-        card.layer.shadowOffset = CGSize(width: 0, height: 5)
-        card.translatesAutoresizingMaskIntoConstraints = false
-        card.isUserInteractionEnabled = false
-        card.clipsToBounds = false
 
-        // Plank / ribbon stamp header
-        let ribbon = UIView()
-        ribbon.backgroundColor = theme.ribbonFill
-        ribbon.translatesAutoresizingMaskIntoConstraints = false
-        ribbon.layer.cornerRadius = 8
-        ribbon.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        // Shadow host stays unclipped so the drop shadow can spill.
+        let host = UIView()
+        host.accessibilityIdentifier = identifier
+        host.backgroundColor = .clear
+        host.translatesAutoresizingMaskIntoConstraints = false
+        host.isUserInteractionEnabled = false
+        host.layer.shadowColor = UIColor.black.cgColor
+        host.layer.shadowOpacity = content.intensity == .minor ? 0.14 : 0.24
+        host.layer.shadowRadius = content.intensity == .major ? 16 : 10
+        host.layer.shadowOffset = CGSize(width: 0, height: 5)
 
-        let stamp = UILabel()
-        stamp.text = content.stamp
-        stamp.accessibilityIdentifier = "celebrationStamp"
-        stamp.font = UIFont.systemFont(ofSize: content.intensity == .major ? 15 : 12, weight: .heavy)
-        stamp.textColor = theme.ribbonInk
-        stamp.textAlignment = .center
-        stamp.adjustsFontForContentSizeCategory = true
-        stamp.translatesAutoresizingMaskIntoConstraints = false
-        // Slight letter-spacing for "stamped" lettering feel
-        stamp.attributedText = NSAttributedString(
-            string: content.stamp,
-            attributes: [
-                .font: UIFont.systemFont(ofSize: content.intensity == .major ? 15 : 12, weight: .heavy),
-                .foregroundColor: theme.ribbonInk,
-                .kern: 1.6
-            ]
+        // Fill + stroke share one rounded path (stroke inset by half line width) so
+        // corner radii never drift apart the way layer.borderWidth can with continuous curves.
+        let chrome = MatchedCornerChromeView(
+            fill: theme.cardFill,
+            border: theme.border,
+            borderWidth: 2.5,
+            cornerRadius: content.intensity == .major ? 22 : 18
         )
-        ribbon.addSubview(stamp)
+        chrome.translatesAutoresizingMaskIntoConstraints = false
 
-        // Glowing badge
-        let badgeWrap = UIView()
-        badgeWrap.translatesAutoresizingMaskIntoConstraints = false
-        let glow = UIView()
-        glow.backgroundColor = theme.badgeFill.withAlphaComponent(0.35)
-        glow.layer.cornerRadius = 28
-        glow.translatesAutoresizingMaskIntoConstraints = false
-        let badge = UIView()
-        badge.backgroundColor = theme.badgeFill
-        badge.layer.cornerRadius = 22
-        badge.layer.borderWidth = 1.5
-        badge.layer.borderColor = theme.border.withAlphaComponent(0.55).cgColor
-        badge.translatesAutoresizingMaskIntoConstraints = false
-        let icon = UIImageView(image: UIImage(systemName: content.symbolName))
-        icon.tintColor = theme.badgeInk
-        icon.contentMode = .scaleAspectFit
-        icon.translatesAutoresizingMaskIntoConstraints = false
-        badge.addSubview(icon)
-        badgeWrap.addSubview(glow)
-        badgeWrap.addSubview(badge)
+        // Decorative hanging ropes (drawn above the sign).
+        let ropes = HangingRopeView(tint: theme.border)
+        ropes.translatesAutoresizingMaskIntoConstraints = false
+        ropes.isUserInteractionEnabled = false
+
+        // Notched ribbon stamp with chevron tails (overhangs chrome sides).
+        let ribbon = NotchedRibbonView(
+            text: content.stamp,
+            fill: theme.ribbonFill,
+            ink: theme.ribbonInk,
+            major: content.intensity == .major
+        )
+        ribbon.translatesAutoresizingMaskIntoConstraints = false
+        ribbon.accessibilityIdentifier = "celebrationStamp"
+
+        let art = CelebrationIllustrationView()
+        art.artKind = content.artKind
+        art.theme = theme
+        art.translatesAutoresizingMaskIntoConstraints = false
+        let artSize = content.intensity.artSize
 
         let title = UILabel()
         title.text = content.title
@@ -217,54 +203,48 @@ enum CelebrationPresenter {
         body.adjustsFontForContentSizeCategory = true
         body.translatesAutoresizingMaskIntoConstraints = false
 
-        let stack = UIStackView(arrangedSubviews: [badgeWrap, title, body])
+        let stack = UIStackView(arrangedSubviews: [art, title, body])
         stack.axis = .vertical
         stack.spacing = content.intensity == .major ? 10 : 6
         stack.alignment = .center
         stack.translatesAutoresizingMaskIntoConstraints = false
 
-        card.addSubview(ribbon)
-        card.addSubview(stack)
+        chrome.addSubview(stack)
+        host.addSubview(chrome)
+        host.addSubview(ropes)
+        host.addSubview(ribbon)
 
-        let badgeSize: CGFloat = content.intensity == .major ? 52 : 44
+        let ribbonInset: CGFloat = 10
         NSLayoutConstraint.activate([
-            ribbon.topAnchor.constraint(equalTo: card.topAnchor),
-            ribbon.leadingAnchor.constraint(equalTo: card.leadingAnchor),
-            ribbon.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            ropes.topAnchor.constraint(equalTo: host.topAnchor),
+            ropes.centerXAnchor.constraint(equalTo: host.centerXAnchor),
+            ropes.widthAnchor.constraint(equalTo: chrome.widthAnchor, multiplier: 0.55),
+            ropes.heightAnchor.constraint(equalToConstant: 14),
 
-            stamp.topAnchor.constraint(equalTo: ribbon.topAnchor, constant: 7),
-            stamp.bottomAnchor.constraint(equalTo: ribbon.bottomAnchor, constant: -7),
-            stamp.leadingAnchor.constraint(equalTo: ribbon.leadingAnchor, constant: 12),
-            stamp.trailingAnchor.constraint(equalTo: ribbon.trailingAnchor, constant: -12),
+            chrome.topAnchor.constraint(equalTo: ropes.bottomAnchor, constant: -2),
+            chrome.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 14),
+            chrome.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -14),
+            chrome.bottomAnchor.constraint(equalTo: host.bottomAnchor),
 
-            stack.topAnchor.constraint(equalTo: ribbon.bottomAnchor, constant: 14),
-            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 16),
-            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16),
-            stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -14),
+            ribbon.topAnchor.constraint(equalTo: chrome.topAnchor, constant: 12),
+            ribbon.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 2),
+            ribbon.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -2),
+            ribbon.heightAnchor.constraint(equalToConstant: content.intensity == .major ? 34 : 28),
 
-            glow.widthAnchor.constraint(equalToConstant: badgeSize + 12),
-            glow.heightAnchor.constraint(equalToConstant: badgeSize + 12),
-            glow.centerXAnchor.constraint(equalTo: badgeWrap.centerXAnchor),
-            glow.centerYAnchor.constraint(equalTo: badgeWrap.centerYAnchor),
+            stack.topAnchor.constraint(equalTo: ribbon.bottomAnchor, constant: 12),
+            stack.leadingAnchor.constraint(equalTo: chrome.leadingAnchor, constant: ribbonInset + 6),
+            stack.trailingAnchor.constraint(equalTo: chrome.trailingAnchor, constant: -(ribbonInset + 6)),
+            stack.bottomAnchor.constraint(equalTo: chrome.bottomAnchor, constant: -16),
 
-            badge.widthAnchor.constraint(equalToConstant: badgeSize),
-            badge.heightAnchor.constraint(equalToConstant: badgeSize),
-            badge.topAnchor.constraint(equalTo: badgeWrap.topAnchor),
-            badge.bottomAnchor.constraint(equalTo: badgeWrap.bottomAnchor),
-            badge.leadingAnchor.constraint(equalTo: badgeWrap.leadingAnchor),
-            badge.trailingAnchor.constraint(equalTo: badgeWrap.trailingAnchor),
-
-            icon.centerXAnchor.constraint(equalTo: badge.centerXAnchor),
-            icon.centerYAnchor.constraint(equalTo: badge.centerYAnchor),
-            icon.widthAnchor.constraint(equalToConstant: badgeSize * 0.48),
-            icon.heightAnchor.constraint(equalToConstant: badgeSize * 0.48),
+            art.widthAnchor.constraint(equalToConstant: artSize),
+            art.heightAnchor.constraint(equalToConstant: artSize),
         ])
 
         if content.confettiAllowed {
-            attachConfetti(to: card, intensity: content.intensity, theme: theme)
+            attachConfetti(to: host, intensity: content.intensity, theme: theme)
         }
 
-        return card
+        return host
     }
 
     // MARK: - Confetti
@@ -308,7 +288,6 @@ enum CelebrationPresenter {
         }
         emitter.emitterCells = cells
 
-        // Host above the card so particles spill outside the rounded rect.
         let host = UIView()
         host.isUserInteractionEnabled = false
         host.translatesAutoresizingMaskIntoConstraints = false
@@ -321,11 +300,9 @@ enum CelebrationPresenter {
             host.heightAnchor.constraint(equalToConstant: 8),
         ])
 
-        // Stop spawning after a short burst so the toast stays readable.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
             emitter.birthRate = 0
         }
-        // Position emitter in card-local coords once laid out.
         DispatchQueue.main.async {
             emitter.emitterPosition = CGPoint(x: card.bounds.midX, y: 2)
             emitter.emitterSize = CGSize(width: max(card.bounds.width - 20, 80), height: 1)
@@ -399,12 +376,13 @@ enum CelebrationPresenter {
         }
         let scale = content.intensity.entranceScale
         if fromTop {
-            view.transform = CGAffineTransform(translationX: 0, y: -16).scaledBy(x: scale, y: scale)
+            // Ribbon slides in across the top.
+            view.transform = CGAffineTransform(translationX: 0, y: -28).scaledBy(x: scale, y: scale)
         } else {
-            view.transform = CGAffineTransform(translationX: 0, y: 14).scaledBy(x: scale, y: scale)
+            view.transform = CGAffineTransform(translationX: 0, y: 18).scaledBy(x: scale, y: scale)
         }
         UIView.animate(
-            withDuration: content.intensity == .major ? 0.48 : 0.36,
+            withDuration: content.intensity == .major ? 0.48 : 0.38,
             delay: 0,
             usingSpringWithDamping: 0.72,
             initialSpringVelocity: 0.7,
@@ -415,7 +393,6 @@ enum CelebrationPresenter {
         }
 
         if content.intensity == .major {
-            // Soft hammer-strike shake on the card.
             let shake = CAKeyframeAnimation(keyPath: "transform.translation.x")
             shake.values = [0, -6, 5, -3, 2, 0]
             shake.keyTimes = [0, 0.15, 0.35, 0.55, 0.75, 1]
@@ -426,6 +403,8 @@ enum CelebrationPresenter {
     }
 
     private static func scheduleDismiss(_ view: UIView, content: CelebrationContent) {
+        // Banner preview launch arg keeps toasts pinned for screenshots.
+        guard DemoScreenshotSeed.celebrationBannerPreviewKind == nil else { return }
         let reduce = UIAccessibility.isReduceMotionEnabled
         DispatchQueue.main.asyncAfter(deadline: .now() + content.intensity.holdSeconds) {
             UIView.animate(withDuration: reduce ? 0.01 : 0.22, animations: {
@@ -451,5 +430,162 @@ enum CelebrationPresenter {
 private extension CelebrationContent {
     var confettiAllowed: Bool {
         intensity != .minor && !UIAccessibility.isReduceMotionEnabled
+    }
+}
+
+// MARK: - Ribbon + rope chrome
+
+/// Wooden-sign board whose fill and border are painted from one rounded path
+/// (stroke inset by half the line width), so corner radii cannot drift apart.
+private final class MatchedCornerChromeView: UIView {
+    private let shape = CAShapeLayer()
+    private let fill: UIColor
+    private let border: UIColor
+    private let lineWidth: CGFloat
+    private let radius: CGFloat
+
+    init(fill: UIColor, border: UIColor, borderWidth: CGFloat, cornerRadius: CGFloat) {
+        self.fill = fill
+        self.border = border
+        self.lineWidth = borderWidth
+        self.radius = cornerRadius
+        super.init(frame: .zero)
+        isOpaque = false
+        backgroundColor = .clear
+        shape.fillColor = fill.cgColor
+        shape.strokeColor = border.cgColor
+        shape.lineWidth = borderWidth
+        shape.lineJoin = .round
+        shape.lineCap = .round
+        layer.insertSublayer(shape, at: 0)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let half = lineWidth / 2
+        // One path for fill + stroke. Inset by half the stroke so the painted
+        // outer edge lands on `bounds` and both share identical corner geometry.
+        let path = UIBezierPath(
+            roundedRect: bounds.insetBy(dx: half, dy: half),
+            cornerRadius: max(0, radius - half)
+        ).cgPath
+        shape.frame = bounds
+        shape.path = path
+    }
+}
+
+/// Classic notched ribbon / pennant stamp with chevron tails.
+private final class NotchedRibbonView: UIView {
+    private let label = UILabel()
+    private let fillLayer = CAShapeLayer()
+    private let fill: UIColor
+    private let ink: UIColor
+    private let major: Bool
+
+    init(text: String, fill: UIColor, ink: UIColor, major: Bool) {
+        self.fill = fill
+        self.ink = ink
+        self.major = major
+        super.init(frame: .zero)
+        isOpaque = false
+        backgroundColor = .clear
+        layer.insertSublayer(fillLayer, at: 0)
+        fillLayer.fillColor = fill.cgColor
+
+        label.attributedText = NSAttributedString(
+            string: text,
+            attributes: [
+                .font: UIFont.systemFont(ofSize: major ? 15 : 12, weight: .heavy),
+                .foregroundColor: ink,
+                .kern: 1.6
+            ]
+        )
+        label.textAlignment = .center
+        label.adjustsFontForContentSizeCategory = true
+        label.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(label)
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: centerXAnchor),
+            label.centerYAnchor.constraint(equalTo: centerYAnchor),
+            label.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 28),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -28),
+        ])
+        // Expose stamp text to VoiceOver / UITests via the ribbon itself.
+        isAccessibilityElement = true
+        accessibilityLabel = text
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        fillLayer.path = ribbonPath(in: bounds).cgPath
+    }
+
+    private func ribbonPath(in rect: CGRect) -> UIBezierPath {
+        let insetY: CGFloat = 2
+        let body = rect.insetBy(dx: 18, dy: insetY)
+        let notch: CGFloat = 12
+        let path = UIBezierPath()
+        // Left chevron tail
+        path.move(to: CGPoint(x: body.minX, y: body.minY))
+        path.addLine(to: CGPoint(x: rect.minX + 2, y: body.midY))
+        path.addLine(to: CGPoint(x: body.minX, y: body.maxY))
+        // Bottom edge to right
+        path.addLine(to: CGPoint(x: body.maxX, y: body.maxY))
+        // Right chevron tail
+        path.addLine(to: CGPoint(x: rect.maxX - 2, y: body.midY))
+        path.addLine(to: CGPoint(x: body.maxX, y: body.minY))
+        path.close()
+        _ = notch
+        return path
+    }
+}
+
+/// Tiny hanging-rope loops above the wooden sign.
+private final class HangingRopeView: UIView {
+    private let tint: UIColor
+    private let left = CAShapeLayer()
+    private let right = CAShapeLayer()
+
+    init(tint: UIColor) {
+        self.tint = tint
+        super.init(frame: .zero)
+        isOpaque = false
+        backgroundColor = .clear
+        for layer in [left, right] {
+            layer.strokeColor = tint.withAlphaComponent(0.75).cgColor
+            layer.fillColor = UIColor.clear.cgColor
+            layer.lineWidth = 2
+            layer.lineCap = .round
+            self.layer.addSublayer(layer)
+        }
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let w = bounds.width
+        left.path = ropePath(centerX: w * 0.28).cgPath
+        right.path = ropePath(centerX: w * 0.72).cgPath
+    }
+
+    private func ropePath(centerX: CGFloat) -> UIBezierPath {
+        let path = UIBezierPath()
+        path.move(to: CGPoint(x: centerX - 6, y: bounds.maxY))
+        path.addQuadCurve(
+            to: CGPoint(x: centerX + 6, y: bounds.maxY),
+            controlPoint: CGPoint(x: centerX, y: bounds.minY)
+        )
+        return path
     }
 }

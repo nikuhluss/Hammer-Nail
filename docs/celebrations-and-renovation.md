@@ -20,12 +20,14 @@ Notes for the celebration toast redesign and Blueprint Renovation clarity pass. 
 | **Medium** | Job / Work Order complete, Craftsmanship Mark, Golden Nail, Toolbox stamp, Supply Crate | Bounce + ribbon stamp | Sawdust / wood-chip / nail burst | Job-complete knock + success haptic |
 | **Major** | Blueprint Renovation complete | Dimmed flourish, hammer-shake, longer hold | Dense brass + wood burst | Heavy + success; job-complete knock |
 
-### Visual language (woodshop, not generic cards)
+### Visual language (woodshop banners, not generic cards)
 
-- Kraft / clipboard card fills, dark-wood or brass **ribbon stamps** (`JOB DONE!`, `MARKED!`, `RENOVATED!`)
-- Glowing circular badge with SF Symbol
+- **Hanging wooden-sign banners** with rope loops, continuous-corner chrome, and **notched ribbon / pennant stamps** (`JOB DONE!`, `MARKED!`, `RENOVATED!`)
+- Border + fill share one layer (`cornerRadius` + `cornerCurve = .continuous` + `borderWidth`) so the stroke never mismatches the fill
+- Event-specific vector illustrations (`CelebrationIllustrationView`) — picnic table, barn, trophy, golden nail, opening crate, blueprint + bunting, etc. — with a smiling hammer mascot on job clears
+- Short readable copy; the art carries the moment
+- Light bob / sparkle on the art when motion is allowed; `CAEmitterLayer` chips (wood, sawdust, nail, brass) — skipped under Reduce Motion
 - Warm palette from `ConstructionTheme` + `Phase3Chrome` (safety orange, brass, blueprint navy, stamp green)
-- `CAEmitterLayer` chips (wood, sawdust, nail, brass) — skipped under Reduce Motion
 
 ## Research — explaining prestige
 
@@ -67,9 +69,13 @@ Notes for the celebration toast redesign and Blueprint Renovation clarity pass. 
 | Piece | Location |
 | --- | --- |
 | Intensity / factories | `CelebrationStyle.swift` |
-| Toast / banner / flourish + confetti | `CelebrationPresenter.swift` |
+| Art kinds | `CelebrationArtKind.swift` |
+| Vector illustrations | `CelebrationIllustrationView.swift` |
+| Banner / flourish + confetti + ribbon chrome | `CelebrationPresenter.swift` |
 | Feedback | `HammerFeedbackPlayer.playCelebration` |
 | Renovation model | `RenovationSummary.swift` |
 | Renovation UI | `RenovationConfirmViewController.swift` |
 | Yard entry | `YardViewController` Review → confirm VC |
+| Banner screenshot previews | `-CelebrationBannerPreview=job\|mark\|golden\|renovated` |
+| Committed banner shots | `docs/screenshots/banners/` |
 | Tests | `CelebrationsAndRenovationTests.swift` |
