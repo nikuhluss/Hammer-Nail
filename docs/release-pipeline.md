@@ -142,7 +142,7 @@ python3 ci_scripts/sync_app_store_connect.py --dry-run
 
 ### Public privacy / support site
 
-Sources: [`site/`](../site/). Workflow [`.github/workflows/deploy-pages.yml`](../.github/workflows/deploy-pages.yml) deploys to GitHub Pages when Pages is enabled (**Settings → Pages → GitHub Actions**). Until then, use the blob URLs documented in `docs/app-store-submission.md`.
+Sources: [`site/`](../site/). Workflow [`.github/workflows/deploy-pages.yml`](../.github/workflows/deploy-pages.yml) deploys to GitHub Pages when Pages is enabled (**Settings → Pages → GitHub Actions**). Until then, sync uses the blob URLs documented in `docs/app-store-submission.md`.
 
 ## Local commands
 

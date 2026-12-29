@@ -56,11 +56,11 @@ jobs:
             echo ""
             echo "Stable public fallback URLs until Pages is live:"
             echo ""
-            echo "- Privacy: https://github.com/nikuhluss/Hammer-Nail/blob/main/site/privacy.html"
-            echo "- Support: https://github.com/nikuhluss/Hammer-Nail/blob/main/site/support.html"
+            echo "- Privacy: https://github.com/nikuhluss/Hammer-Nail/blob/main/site/privacy.md"
+            echo "- Support: https://github.com/nikuhluss/Hammer-Nail/blob/main/site/support.md"
             echo ""
-            echo "The ASC sync script prefers Pages URLs when \`SITE_BASE_URL\` is set;"
-            echo "otherwise it uses the blob URLs above."
+            echo "The ASC sync script uses Pages URLs when the site is live;"
+            echo "while it returns 404, it uses the blob URLs above."
           } >> "$GITHUB_STEP_SUMMARY"
           # Do not fail the job — Pages may be enabled later without blocking merges.
           exit 0

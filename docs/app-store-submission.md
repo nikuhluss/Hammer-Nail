@@ -17,7 +17,7 @@ After merge to `main`, run **Actions → Sync App Store Connect** (also runs on 
 | Item | What the sync does |
 |------|--------------------|
 | Name / subtitle verify | Read-only check of en-US `appInfoLocalizations` vs expected name/subtitle; logs MATCH/MISMATCH + App Info state in the job summary. Writes when editable (`PREPARE_FOR_SUBMISSION`). |
-| Privacy / support / marketing URLs | Sets `privacyPolicyUrl` on editable App Info localization; sets `supportUrl` + `marketingUrl` on editable version localization. Prefer GitHub Pages (`https://nikuhluss.github.io/Hammer-Nail/…`); blob fallbacks: `site/privacy.html`, `site/support.html`. |
+| Privacy / support / marketing URLs | Sets `privacyPolicyUrl` on editable App Info localization; sets `supportUrl` + `marketingUrl` on editable version localization. Uses GitHub Pages (`https://nikuhluss.github.io/Hammer-Nail/…`) when the site is live. While it returns 404, uses the public GitHub blob URLs for `site/privacy.md` and `site/support.md`, with the repository URL for marketing. |
 | Age rating | PATCHes `ageRatingDeclaration` with the honest answers below (expect **4+**). |
 | Pricing & availability | App price schedule → **Free** (IAPs unchanged). Availability = all territories **except the 27 EU member states**. `availableInNewTerritories` = **false** (so new storefronts do not auto-enable and reintroduce DSA trader obligations). |
 | iCloud KVS | Ensures bundle ID capability **ICLOUD** with **XCODE_6** setting; project already has `com.apple.developer.ubiquity-kvstore-identifier`. |
@@ -73,7 +73,7 @@ Notes for the owner:
 
 | Step | Why |
 |------|-----|
-| Enable GitHub Pages | **Settings → Pages → Source: GitHub Actions**. Workflow: `deploy-pages.yml`. Until enabled, use blob URLs above. |
+| Enable GitHub Pages | **Settings → Pages → Source: GitHub Actions**. Workflow: `deploy-pages.yml`. Until enabled, sync uses the blob URLs above. After the first deploy, re-run Sync App Store Connect to switch to the Pages URLs. |
 | App Privacy nutrition label | No public ASC API — click through using the table above. |
 | Real-device smoke test | Confirm hammering, Yard, Customize, IAP restore, iCloud sync, Game Center on a physical iPhone/iPad. |
 | External TestFlight testers | Invite in ASC → TestFlight (automation uploads builds via Release workflow). |
