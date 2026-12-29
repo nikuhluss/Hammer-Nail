@@ -30,7 +30,7 @@ struct Phase3ProgressionTests {
     @Test func claimingGoldenNailStartsForemanRushMultiplier() {
         let now = Date()
         var state = GameState.fresh(now: now)
-        state.helperCounts["apprentice"] = 2 // 1.0 nps base
+        state.helperCounts["apprentice"] = 1 // 1.0 nps base
         let model = GameModel(state: state, now: now)
         #expect(abs(model.nailsPerSecond - 1.0) < 0.0001)
 
@@ -55,11 +55,11 @@ struct Phase3ProgressionTests {
     }
 
     @Test func goldenNailBurstScalesWithJobReward() {
-        #expect(Phase3Catalog.goldenNailBurstAmount(jobReward: 100) == 28)
+        #expect(Phase3Catalog.goldenNailBurstAmount(jobReward: 100) == 15)
         #expect(Phase3Catalog.goldenNailBurstAmount(jobReward: 0) == Phase3Catalog.dailyMinimumBuilderBucks)
 
         var state = GameState.fresh()
-        state.currentJobIndex = 2 // birdhouse
+        state.currentJobIndex = 3 // porch, when Golden Nails start
         let model = GameModel(state: state)
         let jobReward = model.currentJob!.builderBucksReward
         let expected = Phase3Catalog.goldenNailBurstAmount(jobReward: jobReward)
@@ -116,7 +116,7 @@ struct Phase3ProgressionTests {
         #expect(Phase3Catalog.perfectStrikeBonusFraction(rank: 2) == 1.0)
         #expect(Phase3Catalog.offlineCapBonusSeconds(rank: 3) == 6 * 3600)
         #expect(Phase3Catalog.offlineEfficiency(rank: 2) == 1.2)
-        #expect(Phase3Catalog.starterToolboxBuilderBucks(rank: 3) == 1_000)
+        #expect(Phase3Catalog.starterToolboxBuilderBucks(rank: 3) == 4_000)
         #expect(Phase3Catalog.crewDiscountMultiplier(rank: 5) == 0.75)
     }
 
@@ -202,12 +202,12 @@ struct Phase3ProgressionTests {
     @Test func apprenticeFramingBoostsFramingOutput() {
         var state = GameState.fresh()
         state.helperCounts["apprentice"] = 10
-        state.helperCounts["framing"] = 1 // 10 nps base
+        state.helperCounts["framing"] = 1 // 15 nps base
         state.unlockedSynergies = [CrewSynergyID.apprenticeFraming.rawValue]
         let model = GameModel(state: state)
-        // Framing: 10 * (1 + 10*0.02) = 12; apprentices: 10 * 0.5 * 2× milestone = 10
-        #expect(abs(model.helperNailsPerSecond(id: "framing") - 12.0) < 0.0001)
-        #expect(abs(model.helperNailsPerSecond(id: "apprentice") - 10.0) < 0.0001)
+        // Framing: 15 * (1 + 10*0.04) = 21; apprentices: 10 * 1.0 * 2× milestone = 20
+        #expect(abs(model.helperNailsPerSecond(id: "framing") - 21.0) < 0.0001)
+        #expect(abs(model.helperNailsPerSecond(id: "apprentice") - 20.0) < 0.0001)
     }
 
     @Test func nailgunTapAssistAddsIdleFractionToTaps() {
@@ -226,10 +226,10 @@ struct Phase3ProgressionTests {
     @Test func pneumaticCraneBoostsCraneOutput() {
         var state = GameState.fresh()
         state.helperCounts["pneumatic"] = 2
-        state.helperCounts["crane"] = 1 // 250 nps
+        state.helperCounts["crane"] = 1 // 300 nps
         state.unlockedSynergies = [CrewSynergyID.pneumaticCrane.rawValue]
         let model = GameModel(state: state)
-        let expected = 250.0 * (1.0 + 2.0 * Phase3Catalog.pneumaticCraneBonusPerRig)
+        let expected = 300.0 * (1.0 + 2.0 * Phase3Catalog.pneumaticCraneBonusPerRig)
         #expect(abs(model.helperNailsPerSecond(id: "crane") - expected) < 0.0001)
     }
 
@@ -344,7 +344,7 @@ struct Phase3ProgressionTests {
     @Test func offlineCrewPerkExtendsCapAndEfficiency() {
         var state = GameState.fresh()
         state.blueprintPerkRanks[BlueprintPerkID.offlineCrew.rawValue] = 2
-        state.helperCounts["apprentice"] = 2 // 1 nps
+        state.helperCounts["apprentice"] = 1 // 1 nps
         state.lastSaveDate = Date().addingTimeInterval(-100_000)
         let model = GameModel(state: state)
         #expect(model.offlineCapSeconds == GameCatalog.offlineCapSeconds + 4 * 3600)

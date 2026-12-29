@@ -89,11 +89,11 @@ struct GameModelTests {
         let first = GameCatalog.helperCost(id: "apprentice", owned: 0)
         let second = GameCatalog.helperCost(id: "apprentice", owned: 1)
         let tenth = GameCatalog.helperCost(id: "apprentice", owned: 10)
-        #expect(first == 50)
-        #expect(second == Int((50.0 * 1.15).rounded()))
+        #expect(first == 40)
+        #expect(second == Int((40.0 * 1.15).rounded()))
         #expect(second > first)
         #expect(tenth > second)
-        #expect(tenth == Int((50.0 * pow(1.15, 10)).rounded()))
+        #expect(tenth == Int((40.0 * pow(1.15, 10)).rounded()))
     }
 
     @Test func buyingHelpersAddsNailsPerSecond() {
@@ -105,15 +105,15 @@ struct GameModelTests {
         let hire = model.buyHelper(id: "apprentice")
         #expect(hire.success)
         #expect(model.state.helperCounts["apprentice"] == 1)
-        #expect(abs(model.nailsPerSecond - 0.5) < 0.0001)
+        #expect(abs(model.nailsPerSecond - 1.0) < 0.0001)
 
         _ = model.buyHelper(id: "nailgun")
-        #expect(abs(model.nailsPerSecond - 2.5) < 0.0001)
+        #expect(abs(model.nailsPerSecond - 4.5) < 0.0001)
     }
 
     @Test func tickProducesNailsFromHelpers() {
         var state = GameState.fresh()
-        state.helperCounts["apprentice"] = 2 // 1.0 nps
+        state.helperCounts["apprentice"] = 1 // 1.0 nps
         let model = GameModel(state: state)
 
         let result = model.tick(delta: 5)
@@ -124,21 +124,21 @@ struct GameModelTests {
 
     @Test func offlineProgressIsCappedAtEightHoursWithoutPro() {
         var state = GameState.fresh()
-        state.helperCounts["pneumatic"] = 1 // 50 nps
+        state.helperCounts["pneumatic"] = 1 // 75 nps
         state.lastSaveDate = Date().addingTimeInterval(-24 * 60 * 60) // 24h away
         let model = GameModel(state: state)
 
         let summary = model.applyOfflineProgress()
         #expect(summary != nil)
         #expect(summary!.cappedSeconds == GameCatalog.offlineCapSeconds)
-        let expectedNails = Int(50.0 * GameCatalog.offlineCapSeconds)
+        let expectedNails = Int(75.0 * GameCatalog.offlineCapSeconds)
         #expect(summary!.nailsEarned == expectedNails)
     }
 
     @Test func offlineProgressUsesSixteenHourCapWithPro() throws {
         var state = GameState.fresh()
         state.hasProHammer = true
-        state.helperCounts["apprentice"] = 2 // 1.0 base → 2.0 with Pro
+        state.helperCounts["apprentice"] = 1 // 1.0 base → 2.0 with Pro
         state.lastSaveDate = Date().addingTimeInterval(-48 * 60 * 60)
         let model = GameModel(state: state)
 
@@ -150,7 +150,7 @@ struct GameModelTests {
 
     @Test func proHammerDoublesProductionAndRaisesOfflineCap() {
         var state = GameState.fresh()
-        state.helperCounts["apprentice"] = 2 // 1.0 base nps
+        state.helperCounts["apprentice"] = 1 // 1.0 base nps
         state.hasProHammer = true
         let model = GameModel(state: state)
 

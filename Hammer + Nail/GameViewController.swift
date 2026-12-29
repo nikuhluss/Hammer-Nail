@@ -245,10 +245,14 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         refreshHUD()
         playHitFeedback(resolution: resolution)
         showFloatingNailGain(amount: resolution.displayNails, perfect: resolution.wasPerfectStrike)
+        // Stage payments land between job finishes — show the cash as soft workshop feedback.
+        if resolution.jobsCompleted.isEmpty, resolution.builderBucksEarned > 0 {
+            showFloatingBuilderBucksGain(amount: resolution.builderBucksEarned)
+        }
         emitSawdustBurst()
 
         if !resolution.jobsCompleted.isEmpty {
-            announceJobCompletions(resolution.jobsCompleted, bucks: resolution.builderBucksEarned)
+            announceJobCompletions(resolution.jobsCompleted, bucks: NextGoalAdvisor.bannerBucks(resolution.jobsCompleted))
         }
 
         if isGameCenterEnabled {
@@ -723,7 +727,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         DesignMotion.attachPressAnimation(to: nextGoalButton)
         nextGoalButton.translatesAutoresizingMaskIntoConstraints = false
         nextGoalButton.accessibilityIdentifier = "nextGoalCue"
-        nextGoalButton.addTarget(self, action: #selector(openYard), for: .touchUpInside)
+        nextGoalButton.addTarget(self, action: #selector(openYardForNextGoal), for: .touchUpInside)
         view.addSubview(nextGoalButton)
 
         foremanRushLabel = UILabel()
@@ -1919,7 +1923,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         switch cue.kind {
         case .handle(let name, _), .helper(let name, _), .synergy(let name, _), .blueprintPerk(let name, _):
             if cue.detail.contains("Open Yard") || cue.detail.contains("Ready") {
-                title = "Ready: \(name)"
+                title = NextGoalAdvisor.isNudge(cue) ? "New: \(name)" : "Ready: \(name)"
             } else if let progress = cue.progress {
                 // Round down so an unaffordable goal never reads 100%.
                 title = "Next: \(name) · \(Int(progress * 100))%"
@@ -1935,11 +1939,20 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         }
         if nextGoalButton.configuration?.title != title {
             let ready = title.hasPrefix("Ready")
+            let isNew = title.hasPrefix("New:")
             var config = nextGoalButton.configuration
             config?.title = title
-            config?.image = DesignArt.icon(ready ? .sparkle : .clock, size: 20)
-            config?.background.backgroundColor = ready ? DesignPalette.honeyWash : DesignPalette.card
-            config?.background.strokeColor = ready ? DesignPalette.honeyShade : DesignPalette.borderStrong
+            config?.image = DesignArt.icon(isNew ? .star : (ready ? .sparkle : .clock), size: 20)
+            if isNew {
+                config?.background.backgroundColor = DesignPalette.sageWash
+                config?.background.strokeColor = DesignPalette.sageSoft
+            } else if ready {
+                config?.background.backgroundColor = DesignPalette.honeyWash
+                config?.background.strokeColor = DesignPalette.honeyShade
+            } else {
+                config?.background.backgroundColor = DesignPalette.card
+                config?.background.strokeColor = DesignPalette.borderStrong
+            }
             nextGoalButton.configuration = config
         }
         nextGoalButton.accessibilityLabel = "Next goal: \(cue.title). \(cue.detail). Opens Yard."
@@ -2108,7 +2121,9 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
                 )
             )
             if !result.jobsCompleted.isEmpty {
-                announceJobCompletions(result.jobsCompleted, bucks: result.builderBucksEarned)
+                announceJobCompletions(result.jobsCompleted, bucks: NextGoalAdvisor.bannerBucks(result.jobsCompleted))
+            } else if result.builderBucksEarned > 0 {
+                showFloatingBuilderBucksGain(amount: result.builderBucksEarned)
             }
             if isGameCenterEnabled {
                 gameCenter.submitScore(gameModel.state.totalNailsHammered)
@@ -2161,7 +2176,17 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     }
 
     @objc func openYard() {
+        presentYard(startingAt: .handles)
+    }
+
+    /// The goal button opens the tab that holds the goal it names.
+    @objc func openYardForNextGoal() {
+        presentYard(startingAt: ProgressionReveal.tab(for: NextGoalAdvisor.cue(for: gameModel).kind))
+    }
+
+    private func presentYard(startingAt tab: YardTab) {
         let yard = YardViewController(gameModel: gameModel)
+        yard.initialTab = tab
         yard.delegate = self
         let nav = UINavigationController(rootViewController: yard)
         presentJobsiteSheet(nav)
@@ -2316,6 +2341,47 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     }
 
     // MARK: - Hit feedback (sound, floating +N, sawdust, scene taps)
+
+    /// Soft cream chip for mid-job stage payments (Builder Bucks without a job banner).
+    func showFloatingBuilderBucksGain(amount: Int) {
+        guard amount > 0, floatingFeedbackContainer != nil else { return }
+        let reduceMotion = UIAccessibility.isReduceMotionEnabled
+        let label = UILabel()
+        label.text = "+\(ConstructionTheme.formatBucks(amount)) Builder Bucks"
+        label.font = DesignTypography.roundedFixed(size: 16, weight: .heavy)
+        label.textColor = DesignPalette.walnut
+        label.textAlignment = .center
+        label.backgroundColor = DesignPalette.honeyWash
+        label.sizeToFit()
+        label.bounds.size.width += 28
+        label.bounds.size.height += 12
+        label.layer.cornerRadius = label.bounds.height / 2
+        label.clipsToBounds = true
+        label.layer.borderWidth = DesignStroke.soft
+        label.layer.borderColor = DesignPalette.honeyShade.cgColor
+        label.isAccessibilityElement = false
+        let anchor = projectedNailScreenPoint()
+        label.center = CGPoint(x: anchor.x, y: anchor.y - 56)
+        floatingFeedbackContainer.addSubview(label)
+        UIAccessibility.post(notification: .announcement, argument: "Plus \(amount) Builder Bucks")
+
+        if reduceMotion {
+            UIView.animate(withDuration: 0.7, animations: { label.alpha = 0 }, completion: { _ in label.removeFromSuperview() })
+            return
+        }
+        label.alpha = 0
+        label.transform = DesignMotion.entranceTransform(scale: 0.85)
+        UIView.animate(withDuration: 0.2, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0.6) {
+            label.alpha = 1
+            label.transform = .identity
+        }
+        UIView.animate(withDuration: 0.85, delay: 0.15, options: [.curveEaseOut]) {
+            label.center = CGPoint(x: label.center.x, y: label.center.y - 48)
+            label.alpha = 0
+        } completion: { _ in
+            label.removeFromSuperview()
+        }
+    }
 
     func playHitFeedback(resolution: HitResolution) {
         HammerFeedbackPlayer.shared.playHit(perfect: resolution.wasPerfectStrike)
@@ -2474,7 +2540,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     /// Non-intrusive Morning Toolbox punch-card — never blocks hammering.
     func presentDailyBonusIfNeeded() {
         if DemoScreenshotSeed.isEnabled { return }
-        guard let preview = gameModel.dailyBonusPreview() else { return }
+        guard ProgressionReveal.showsDailyBonus(state: gameModel.state),
+              let preview = gameModel.dailyBonusPreview() else { return }
         if dailyBonusBanner != nil {
             // The payout follows the current job, and the streak can lapse while the card is up.
             if preview.streakDay == dailyBonusBannerStreakDay {
