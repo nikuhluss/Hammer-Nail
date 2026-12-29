@@ -22,8 +22,10 @@ import sync_app_store_connect as sync
 PAGES_BASE = os.environ.get(
     "SITE_BASE_URL", "https://nikuhluss.github.io/Hammer-Nail"
 ).rstrip("/")
-BLOB_PRIVACY = "https://github.com/nikuhluss/Hammer-Nail/blob/main/site/privacy.html"
-BLOB_SUPPORT = "https://github.com/nikuhluss/Hammer-Nail/blob/main/site/support.html"
+# GitHub renders .md blobs as readable pages (.html blobs show raw source).
+REPO_URL = "https://github.com/nikuhluss/Hammer-Nail"
+BLOB_PRIVACY = f"{REPO_URL}/blob/main/site/privacy.md"
+BLOB_SUPPORT = f"{REPO_URL}/blob/main/site/support.md"
 
 PRIVACY_POLICY_URL = f"{PAGES_BASE}/privacy.html"
 SUPPORT_URL = f"{PAGES_BASE}/support.html"
@@ -113,15 +115,32 @@ EDITABLE_VERSION_STATES = {
 }
 
 
-def site_urls() -> dict[str, str]:
-    """Return privacy/support/marketing URLs (Pages preferred)."""
+def site_urls(*, pages_live: bool = True) -> dict[str, str]:
+    """Return Pages URLs when the site is live, otherwise public GitHub URLs."""
     return {
-        "privacy": PRIVACY_POLICY_URL,
-        "support": SUPPORT_URL,
-        "marketing": MARKETING_URL,
+        "privacy": PRIVACY_POLICY_URL if pages_live else BLOB_PRIVACY,
+        "support": SUPPORT_URL if pages_live else BLOB_SUPPORT,
+        "marketing": MARKETING_URL if pages_live else REPO_URL,
         "privacy_blob_fallback": BLOB_PRIVACY,
         "support_blob_fallback": BLOB_SUPPORT,
     }
+
+
+def pages_site_is_live() -> bool:
+    """Probe the Pages site anonymously (never sends ASC credentials).
+
+    Only a 404 selects the fallback. Any other failure raises, so a transient
+    outage does not rewrite the listing URLs.
+    """
+    for url in (PRIVACY_POLICY_URL, SUPPORT_URL, MARKETING_URL):
+        response = sync.requests.get(url, timeout=30)
+        if response.status_code == 404:
+            return False
+        if response.status_code != 200:
+            raise RuntimeError(
+                f"Could not check {url} (HTTP {response.status_code}); URLs left unchanged"
+            )
+    return True
 
 
 def desired_available_territories(all_codes: list[str]) -> set[str]:
@@ -159,18 +178,21 @@ def build_availability_payload(
     app_id: str,
     territory_codes: list[str],
     *,
+    excluded_codes: tuple[str, ...] | list[str] = (),
     available_in_new: bool = AVAILABLE_IN_NEW_TERRITORIES,
 ) -> dict[str, Any]:
+    """Apple requires every territory in the create request; exclude with available=false."""
     linkage = []
     included = []
-    for code in territory_codes:
+    excluded = set(excluded_codes)
+    for code in [*territory_codes, *excluded_codes]:
         local_id = f"${{{code}}}"
         linkage.append({"type": "territoryAvailabilities", "id": local_id})
         included.append(
             {
                 "type": "territoryAvailabilities",
                 "id": local_id,
-                "attributes": {"available": True},
+                "attributes": {"available": code not in excluded},
                 "relationships": {
                     "territory": {"data": {"type": "territories", "id": code}}
                 },
@@ -338,7 +360,13 @@ def find_version_localization(
 
 def sync_listing_urls(client: sync.ASCClient, app_id: str) -> list[sync.ItemResult]:
     """Set privacyPolicyUrl on appInfoLocalizations and support/marketing on version locs."""
-    urls = site_urls()
+    try:
+        pages_live = pages_site_is_live()
+    except Exception as exc:  # noqa: BLE001
+        return [sync.ItemResult("urls", "error", f"{type(exc).__name__}: {exc}")]
+    if not pages_live:
+        print(f"  note: {PAGES_BASE} is not live (404); using public GitHub fallback URLs")
+    urls = site_urls(pages_live=pages_live)
     results: list[sync.ItemResult] = []
 
     # App Info privacy URL
@@ -624,7 +652,10 @@ def sync_availability_exclude_eu(client: sync.ASCClient, app_id: str) -> sync.It
                 )
 
         payload = build_availability_payload(
-            app_id, desired, available_in_new=AVAILABLE_IN_NEW_TERRITORIES
+            app_id,
+            desired,
+            excluded_codes=sorted(c for c in all_codes if c in EU_TERRITORY_CODES),
+            available_in_new=AVAILABLE_IN_NEW_TERRITORIES,
         )
         client.post_json("/v2/appAvailabilities", payload)
         status_name = "would-update" if client.dry_run else "updated"
@@ -641,6 +672,48 @@ def sync_availability_exclude_eu(client: sync.ASCClient, app_id: str) -> sync.It
         return sync.ItemResult(key, "error", f"{type(exc).__name__}: {exc}")
 
 
+def _is_free_price(price: Any) -> bool:
+    try:
+        return float(price) == 0
+    except (TypeError, ValueError):
+        return False
+
+
+def existing_price_result(
+    client: sync.ASCClient, schedule_id: str
+) -> Optional[sync.ItemResult]:
+    """Report a configured price, or return None when no price has been set.
+
+    Apple returns a synthetic appPriceSchedule even for apps that were never
+    priced; in that case manualPrices is 404 or empty.
+    """
+    key = "pricing.free"
+    status, body = client.get_json(
+        f"/v1/appPriceSchedules/{schedule_id}/manualPrices",
+        params={"include": "appPricePoint", "limit": "200"},
+        allow_statuses={404},
+    )
+    if status == 404 or not (body or {}).get("data"):
+        return None
+
+    prices = [
+        str((item.get("attributes") or {}).get("customerPrice"))
+        for item in body.get("included") or []
+        if item.get("type") == "appPricePoints"
+    ]
+    if not prices:
+        return sync.ItemResult(
+            key, "mismatch", "App price schedule exists but its price could not be read; left unchanged"
+        )
+    if all(_is_free_price(price) for price in prices):
+        return sync.ItemResult(key, "ok", "App price is already Free (customerPrice=0)")
+    return sync.ItemResult(
+        key,
+        "mismatch",
+        f"Existing app price schedule is not Free (customerPrice={', '.join(prices)}); left unchanged",
+    )
+
+
 def sync_free_price(client: sync.ASCClient, app_id: str) -> sync.ItemResult:
     key = "pricing.free"
     try:
@@ -649,12 +722,9 @@ def sync_free_price(client: sync.ASCClient, app_id: str) -> sync.ItemResult:
             allow_statuses={404},
         )
         if status == 200 and (body or {}).get("data"):
-            # Peek at manual prices / base for free confirmation when possible.
-            return sync.ItemResult(
-                key,
-                "ok",
-                "App price schedule already present (leaving Free / existing schedule unchanged)",
-            )
+            existing = existing_price_result(client, body["data"]["id"])
+            if existing is not None:
+                return existing
 
         points = client.paginate(
             f"/v1/apps/{app_id}/appPricePoints",
@@ -662,8 +732,7 @@ def sync_free_price(client: sync.ASCClient, app_id: str) -> sync.ItemResult:
         )
         free_id = None
         for point in points:
-            price = str((point.get("attributes") or {}).get("customerPrice") or "")
-            if price in {"0", "0.0", "0.00"}:
+            if _is_free_price((point.get("attributes") or {}).get("customerPrice")):
                 free_id = point["id"]
                 break
         if free_id is None:
@@ -721,10 +790,8 @@ def sync_icloud_capability(client: sync.ASCClient) -> sync.ItemResult:
             )
         bundle_resource = bundles[0]
         bundle_id = bundle_resource["id"]
-        caps = client.paginate(
-            f"/v1/bundleIds/{bundle_id}/bundleIdCapabilities",
-            params={"limit": "50"},
-        )
+        # This relationship rejects the `limit` parameter with HTTP 400.
+        caps = client.paginate(f"/v1/bundleIds/{bundle_id}/bundleIdCapabilities")
         icloud = next(
             (
                 c

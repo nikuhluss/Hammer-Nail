@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -23,6 +24,16 @@ class FakeResponse:
 
     def json(self):
         return self._body
+
+
+def fake_client(handler):
+    """Build an ASCClient backed by handler(method, path, query, body)."""
+    return sync.ASCClient(
+        token="t",
+        request_fn=lambda method, url, headers=None, json=None, data=None: FakeResponse(
+            *handler(method, urlparse(url).path, parse_qs(urlparse(url).query), json)
+        ),
+    )
 
 
 class TerritoryHelpersTests(unittest.TestCase):
@@ -103,6 +114,52 @@ class SiteUrlTests(unittest.TestCase):
         self.assertTrue(urls["privacy"].endswith("/privacy.html"))
         self.assertTrue(urls["support"].endswith("/support.html"))
         self.assertIn("github.com/nikuhluss/Hammer-Nail", urls["privacy_blob_fallback"])
+
+    def test_fallback_uses_existing_markdown_files(self):
+        urls = pre.site_urls(pages_live=False)
+        for name in ("privacy", "support"):
+            self.assertEqual(urls[name], f"{pre.REPO_URL}/blob/main/site/{name}.md")
+            self.assertTrue((ROOT / "site" / f"{name}.md").is_file())
+        self.assertEqual(urls["marketing"], pre.REPO_URL)
+
+    def test_probe_detects_live_and_missing_site(self):
+        for status, live in ((200, True), (404, False)):
+            with mock.patch.object(sync.requests, "get", return_value=FakeResponse(status, None)):
+                self.assertEqual(pre.pages_site_is_live(), live)
+
+    def test_transient_probe_failure_leaves_urls_alone(self):
+        client = fake_client(lambda *args: self.fail(f"Unexpected ASC call {args}"))
+        with mock.patch.object(sync.requests, "get", return_value=FakeResponse(503, None)):
+            results = pre.sync_listing_urls(client, "app-1")
+        self.assertEqual([r.status for r in results], ["error"])
+
+    def test_sync_replaces_dead_pages_urls_with_fallback(self):
+        patches = {}
+
+        def handler(method, path, query, body):
+            if method == "PATCH":
+                patches[path] = body["data"]["attributes"]
+                return 200, {"data": {}}
+            if path.endswith("/appInfos"):
+                return 200, {"data": [{"id": "info-1", "attributes": {"state": "PREPARE_FOR_SUBMISSION"}}]}
+            if path.endswith("/appInfoLocalizations"):
+                attrs = {"locale": "en-US", "privacyPolicyUrl": pre.PRIVACY_POLICY_URL}
+                return 200, {"data": [{"id": "loc-1", "attributes": attrs}]}
+            if path.endswith("/appStoreVersions"):
+                return 200, {"data": [{"id": "v-1", "attributes": {"appStoreState": "PREPARE_FOR_SUBMISSION"}}]}
+            if path.endswith("/appStoreVersionLocalizations"):
+                attrs = {"locale": "en-US", "supportUrl": pre.SUPPORT_URL, "marketingUrl": pre.MARKETING_URL}
+                return 200, {"data": [{"id": "vl-1", "attributes": attrs}]}
+            self.fail(f"Unexpected {method} {path}")
+
+        with mock.patch.object(pre, "pages_site_is_live", return_value=False):
+            results = pre.sync_listing_urls(fake_client(handler), "app-1")
+        self.assertEqual([r.status for r in results], ["updated", "updated"])
+        self.assertEqual(patches["/v1/appInfoLocalizations/loc-1"], {"privacyPolicyUrl": pre.BLOB_PRIVACY})
+        self.assertEqual(
+            patches["/v1/appStoreVersionLocalizations/vl-1"],
+            {"supportUrl": pre.BLOB_SUPPORT, "marketingUrl": pre.REPO_URL},
+        )
 
 
 class ScreenshotDisplayTypeTests(unittest.TestCase):
@@ -233,6 +290,70 @@ class AvailabilitySyncTests(unittest.TestCase):
         self.assertEqual(set(desired), {"USA", "JPN", "GBR"})
 
 
+    def test_create_includes_every_territory_with_eu_disabled(self):
+        posts = []
+
+        def handler(method, path, query, body):
+            if path == "/v1/territories":
+                return 200, {"data": [{"id": c} for c in ("USA", "DEU", "JPN", "FRA")]}
+            if path.endswith("/appAvailabilityV2"):
+                return 404, {"errors": []}
+            if method == "POST" and path == "/v2/appAvailabilities":
+                posts.append(body)
+                return 201, {"data": {"id": "app-1"}}
+            self.fail(f"Unexpected {method} {path}")
+
+        result = pre.sync_availability_exclude_eu(fake_client(handler), "app-1")
+        self.assertEqual(result.status, "updated")
+        sent = {
+            i["relationships"]["territory"]["data"]["id"]: i["attributes"]["available"]
+            for i in posts[0]["included"]
+        }
+        self.assertEqual(sent, {"USA": True, "JPN": True, "DEU": False, "FRA": False})
+        self.assertEqual(len(posts[0]["data"]["relationships"]["territoryAvailabilities"]["data"]), 4)
+
+
+class FreePriceTests(unittest.TestCase):
+    def run_price(self, manual_response):
+        posts = []
+
+        def handler(method, path, query, body):
+            if path.endswith("/appPriceSchedule"):
+                return 200, {"data": {"id": "app-1", "type": "appPriceSchedules"}}
+            if path == "/v1/appPriceSchedules/app-1/manualPrices":
+                return manual_response
+            if path.endswith("/appPricePoints"):
+                return 200, {"data": [
+                    {"id": "paid", "attributes": {"customerPrice": "0.99"}},
+                    {"id": "free", "attributes": {"customerPrice": "0.0"}},
+                ]}
+            if method == "POST" and path == "/v1/appPriceSchedules":
+                posts.append(body)
+                return 201, {"data": {"id": "app-1"}}
+            self.fail(f"Unexpected {method} {path}")
+
+        return pre.sync_free_price(fake_client(handler), "app-1"), posts
+
+    def existing(self, price):
+        return 200, {
+            "data": [{"id": "p-1", "type": "appPrices"}],
+            "included": [{"id": "pt-1", "type": "appPricePoints", "attributes": {"customerPrice": price}}],
+        }
+
+    def test_creates_free_price_for_synthetic_schedule(self):
+        for response in ((404, {"errors": []}), (200, {"data": []})):
+            result, posts = self.run_price(response)
+            self.assertEqual(result.status, "created")
+            point = posts[0]["included"][0]["relationships"]["appPricePoint"]["data"]["id"]
+            self.assertEqual(point, "free")
+
+    def test_leaves_existing_price_unchanged(self):
+        for price, status in (("0.0", "ok"), ("2.99", "mismatch")):
+            result, posts = self.run_price(self.existing(price))
+            self.assertEqual(result.status, status)
+            self.assertEqual(posts, [])
+
+
 class ICloudSyncTests(unittest.TestCase):
     def test_enables_when_missing(self):
         posts = []
@@ -248,6 +369,8 @@ class ICloudSyncTests(unittest.TestCase):
                     ]
                 }
             if path.endswith("/bundleIdCapabilities") and method == "GET":
+                if "limit" in query:
+                    return 400, {"errors": [{"code": "PARAMETER_ERROR.ILLEGAL"}]}
                 return 200, {"data": []}
             if path.endswith("/bundleIdCapabilities") and method == "POST":
                 posts.append(body)
