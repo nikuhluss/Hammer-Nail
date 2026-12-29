@@ -16,16 +16,21 @@ Notes for the celebration toast redesign and Blueprint Renovation clarity pass. 
 
 | Intensity | Moments | Motion | Confetti | Haptics / sound |
 | --- | --- | --- | --- | --- |
-| **Minor** | Yard buy / hire / draft (success or shortfall) | Short spring or fade | None | Light impact only |
-| **Medium** | Job / Work Order complete, Craftsmanship Mark, Golden Nail, Toolbox stamp, Supply Crate | Bounce + ribbon stamp | Sawdust / wood-chip / nail burst | Job-complete knock + success haptic |
+| **Minor** | Yard buy / hire / draft (success or shortfall) | Short slide or fade | None | Light impact only |
+| **Medium** | Job / Work Order complete, Craftsmanship Mark, Golden Nail, Toolbox stamp, Supply Crate | Ribbon slide-in + art motion | Sawdust / wood-chip / nail burst | Job-complete knock + success haptic |
 | **Major** | Blueprint Renovation complete | Dimmed flourish, hammer-shake, longer hold | Dense brass + wood burst | Heavy + success; job-complete knock |
 
-### Visual language (woodshop, not generic cards)
+### Visual language (illustrated woodshop banners)
 
-- Kraft / clipboard card fills, dark-wood or brass **ribbon stamps** (`JOB DONE!`, `MARKED!`, `RENOVATED!`)
-- Glowing circular badge with SF Symbol
-- Warm palette from `ConstructionTheme` + `Phase3Chrome` (safety orange, brass, blueprint navy, stamp green)
-- `CAEmitterLayer` chips (wood, sawdust, nail, brass) — skipped under Reduce Motion
+- Everyday celebrations are **wide ribbon banners** with folded, notched tails. They slide in from the left and out to the right.
+- **RENOVATED!** is a hanging blueprint pennant with a folded ribbon across the top.
+- Each piece of chrome is one `CAShapeLayer` that fills and strokes the same path, so the border and fill always share corners. The old mismatch came from a header with an 8pt radius sitting inside a card with a 16pt radius.
+- **Vector art** lives in `Assets.xcassets/Celebrations` as SVG. Every job has its own build plus a smiling hammer mascot. Other scenes cover the trophy, each Yard helper, handle, perk and synergy, both Golden Nail rewards, the toolbox, the supply crate, sunrise over the workshop, and the blueprint unrolling into a new job site.
+- Visible copy is short. VoiceOver still announces the full original wording.
+- Art pops in, bobs gently, and twinkles. The renovation blueprint unrolls. With Reduce Motion on, banners only fade and the art and confetti stay off.
+- Banners span the iPhone width, stop growing on iPad, and stack vertically at accessibility text sizes.
+
+Screenshots: [`docs/screenshots/banners/`](screenshots/banners/README.md)
 
 ## Research — explaining prestige
 
@@ -67,9 +72,14 @@ Notes for the celebration toast redesign and Blueprint Renovation clarity pass. 
 | Piece | Location |
 | --- | --- |
 | Intensity / factories | `CelebrationStyle.swift` |
-| Toast / banner / flourish + confetti | `CelebrationPresenter.swift` |
+| Art mapping | `CelebrationArtKind.swift` |
+| Vector illustrations | `Assets.xcassets/Celebrations`, `CelebrationIllustrationView.swift` |
+| Banner shapes and layout | `CelebrationBannerView.swift` |
+| Presentation, motion, confetti | `CelebrationPresenter.swift` |
 | Feedback | `HammerFeedbackPlayer.playCelebration` |
 | Renovation model | `RenovationSummary.swift` |
 | Renovation UI | `RenovationConfirmViewController.swift` |
 | Yard entry | `YardViewController` Review → confirm VC |
+| Banner screenshot previews (Debug) | `-CelebrationBannerPreview=<kind>` |
+| Committed banner shots | `docs/screenshots/banners/` |
 | Tests | `CelebrationsAndRenovationTests.swift` |

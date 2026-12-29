@@ -41,6 +41,7 @@ final class RenovationConfirmViewController: UIViewController {
 
         card.backgroundColor = ConstructionTheme.cardFill
         card.layer.cornerRadius = 18
+        card.layer.cornerCurve = .continuous
         card.layer.borderWidth = 2
         card.layer.borderColor = Phase3Chrome.blueprintNavy.cgColor
         card.layer.shadowColor = UIColor.black.cgColor
@@ -151,6 +152,7 @@ final class RenovationConfirmViewController: UIViewController {
         let header = UIView()
         header.backgroundColor = Phase3Chrome.blueprintNavy
         header.layer.cornerRadius = 10
+        header.layer.cornerCurve = .continuous
         header.layer.borderWidth = 1
         header.layer.borderColor = Phase3Chrome.blueprintLine.cgColor
         header.accessibilityIdentifier = "renovationConfirmHeader"
@@ -190,6 +192,7 @@ final class RenovationConfirmViewController: UIViewController {
         let wrap = UIView()
         wrap.backgroundColor = Phase3Chrome.clipboard
         wrap.layer.cornerRadius = 12
+        wrap.layer.cornerCurve = .continuous
         wrap.layer.borderWidth = 1.5
         wrap.layer.borderColor = Phase3Chrome.brassDark.withAlphaComponent(0.55).cgColor
         wrap.accessibilityIdentifier = "renovationComparison"
@@ -233,6 +236,7 @@ final class RenovationConfirmViewController: UIViewController {
     private func makeTimingChip() -> UIView {
         let chip = UIView()
         chip.layer.cornerRadius = 10
+        chip.layer.cornerCurve = .continuous
         chip.layer.borderWidth = 1.2
         chip.accessibilityIdentifier = "renovationTimingHint"
         switch summary.timingHint.kind {

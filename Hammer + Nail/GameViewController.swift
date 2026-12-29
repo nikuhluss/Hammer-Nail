@@ -317,6 +317,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     var foremanRushLabel: UILabel!
     var nextGoalButton: UIButton!
     var dailyBonusBanner: UIView?
+    private var didPresentBannerPreview = false
     private var dailyBonusPayoutLabel: UILabel?
     private var dailyBonusBannerStreakDay = 0
     private var goldenNailAboveBanner: NSLayoutConstraint?
@@ -476,7 +477,55 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         guard !isRunningUnitTests else { return }
+        if DemoScreenshotSeed.celebrationBannerPreviewKind != nil {
+            presentCelebrationBannerPreviewIfNeeded()
+            return
+        }
         presentReturnSurfacesIfNeeded()
+    }
+
+    /// Debug screenshot helper: pins one celebration on screen for `-CelebrationBannerPreview=<kind>`.
+    private func presentCelebrationBannerPreviewIfNeeded() {
+        guard let kind = DemoScreenshotSeed.celebrationBannerPreviewKind, !didPresentBannerPreview else { return }
+        didPresentBannerPreview = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self else { return }
+            switch kind {
+            case "mark":
+                self.presentSubtleToast(title: "Craftsmanship Mark", body: "Raised the Timber Barn")
+            case "golden":
+                self.showCelebration(.brassBurst(amount: 2_500))
+            case "rush":
+                self.showCelebration(.foremanRush(
+                    duration: Int(Phase3Catalog.foremanRushDuration(luckyRank: 0)), multiplier: Int(Phase3Catalog.foremanRushMultiplier)
+                ))
+            case "toolbox":
+                self.showCelebration(.toolboxStamped(streakDay: 4, bucks: 400, jobSharePercent: 20))
+            case "crate":
+                self.showCelebration(.supplyCrateOpened(bucks: 1_500))
+            case "yard":
+                let result = self.gameModel.buyHelper(id: "crane")
+                self.showCelebration(.yardPurchase(message: result.message, success: result.success, kind: .helper(id: "crane")))
+            case "welcome":
+                let summary = OfflineProgressSummary(
+                    secondsAway: 7_200, cappedSeconds: 7_200, nailsEarned: 48_000,
+                    builderBucksEarned: 12_000, jobsCompleted: 1, completedJobNames: ["Build a Picnic Table"]
+                )
+                self.present(WelcomeBackViewController(summary: summary), animated: false)
+            case "renovated":
+                let starter = Phase3Catalog.starterToolboxBuilderBucks(rank: self.gameModel.blueprintPerkRank(.starterToolbox))
+                let result = self.gameModel.performBlueprintRenovation()
+                CelebrationPresenter.presentFlourish(
+                    .renovationComplete(blueprintsEarned: result.blueprintsEarned, message: result.message, starterToolboxBucks: starter),
+                    in: self.view
+                )
+            default:
+                // "job" shows the picnic table; any catalog job id shows that build.
+                let job = GameCatalog.jobs.first { $0.id == (kind == "job" ? "picnic" : kind) } ?? GameCatalog.jobs[0]
+                guard let item = JobCompletionBannerItem.from(jobs: [job], bucks: job.builderBucksReward) else { return }
+                self.jobBannerView = CelebrationPresenter.presentBanner(.jobComplete(item), in: self.view, below: self.overlayView)
+            }
+        }
     }
 
     // MARK: - Setup Methods (Original + New)
@@ -2432,6 +2481,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         banner.accessibilityIdentifier = "dailyJobsiteBonusBanner"
         banner.backgroundColor = Phase3Chrome.clipboard
         banner.layer.cornerRadius = 14
+        banner.layer.cornerCurve = .continuous
         banner.layer.borderWidth = 1.5
         banner.layer.borderColor = Phase3Chrome.clipboardEdge.cgColor
         banner.translatesAutoresizingMaskIntoConstraints = false
