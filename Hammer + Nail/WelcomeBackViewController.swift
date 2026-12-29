@@ -17,7 +17,6 @@ final class WelcomeBackViewController: UIViewController {
 
     private let summary: OfflineProgressSummary
     private let clipboard = UIView()
-    private let clipBar = UIView()
     private let titleLabel = UILabel()
     private let subtitleLabel = UILabel()
     private let continueButton = UIButton(type: .system)
@@ -36,24 +35,21 @@ final class WelcomeBackViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = UIColor.black.withAlphaComponent(0.42)
+        view.backgroundColor = DesignPalette.scrim
         view.accessibilityViewIsModal = true
 
-        clipboard.backgroundColor = Phase3Chrome.clipboard
-        clipboard.layer.cornerRadius = 16
-        clipboard.layer.cornerCurve = .continuous
-        clipboard.layer.borderWidth = 1.5
-        clipboard.layer.borderColor = Phase3Chrome.clipboardEdge.cgColor
-        clipboard.layer.shadowColor = UIColor.black.cgColor
-        clipboard.layer.shadowOpacity = 0.18
-        clipboard.layer.shadowRadius = 14
-        clipboard.layer.shadowOffset = CGSize(width: 0, height: 6)
+        DesignChrome.styleCard(
+            clipboard,
+            radius: DesignRadius.sheet,
+            fill: Phase3Chrome.clipboard,
+            borderColor: Phase3Chrome.clipboardEdge,
+            borderWidth: DesignStroke.bold,
+            shadowed: true
+        )
         clipboard.translatesAutoresizingMaskIntoConstraints = false
         clipboard.accessibilityIdentifier = "welcomeBackCard"
 
-        clipBar.backgroundColor = Phase3Chrome.clipboardClip
-        clipBar.layer.cornerRadius = 5
-        clipBar.translatesAutoresizingMaskIntoConstraints = false
+        DesignChrome.addStitchBorder(to: clipboard)
 
         let stampRibbon = CelebrationRibbonView(
             text: "SHIFT REPORT",
@@ -65,7 +61,7 @@ final class WelcomeBackViewController: UIViewController {
         shiftArt.heightAnchor.constraint(equalToConstant: 120).isActive = true
 
         titleLabel.text = "While You Were Away"
-        titleLabel.font = ConstructionTheme.yardHeaderFont()
+        titleLabel.font = ConstructionTheme.menuTitleFont()
         titleLabel.textColor = ConstructionTheme.ink
         titleLabel.textAlignment = .center
         titleLabel.adjustsFontForContentSizeCategory = true
@@ -110,8 +106,8 @@ final class WelcomeBackViewController: UIViewController {
         tiles.spacing = 8
 
         let jobsLabel = UILabel()
-        jobsLabel.font = ConstructionTheme.yardBodyFont()
-        jobsLabel.textColor = ConstructionTheme.ink
+        jobsLabel.font = ConstructionTheme.yardMetaFont()
+        jobsLabel.textColor = ConstructionTheme.inkSecondary
         jobsLabel.textAlignment = .center
         jobsLabel.numberOfLines = 0
         jobsLabel.adjustsFontForContentSizeCategory = true
@@ -120,37 +116,13 @@ final class WelcomeBackViewController: UIViewController {
         jobsLabel.text = notes.joined(separator: "\n")
         jobsLabel.isHidden = notes.isEmpty
 
-        var continueConfig = UIButton.Configuration.filled()
-        continueConfig.title = "Back to the Board"
-        continueConfig.baseBackgroundColor = ConstructionTheme.safetyOrange
-        continueConfig.baseForegroundColor = .white
-        continueConfig.cornerStyle = .medium
-        continueConfig.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16)
-        continueConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var outgoing = incoming
-            outgoing.font = ConstructionTheme.yardBuyFont()
-            return outgoing
-        }
-        continueButton.configuration = continueConfig
+        DesignChrome.styleButton(continueButton, .primary, title: "Back to the Board")
         continueButton.accessibilityLabel = "Back to the Board"
         continueButton.accessibilityHint = "Dismiss the offline report and return to hammering"
         continueButton.addTarget(self, action: #selector(continueTapped), for: .touchUpInside)
         continueButton.translatesAutoresizingMaskIntoConstraints = false
 
-        var yardConfig = UIButton.Configuration.bordered()
-        yardConfig.title = "Open Contractor Yard"
-        yardConfig.baseForegroundColor = ConstructionTheme.darkWood
-        yardConfig.background.backgroundColor = ConstructionTheme.hardHat.withAlphaComponent(0.35)
-        yardConfig.background.strokeColor = Phase3Chrome.clipboardEdge
-        yardConfig.background.strokeWidth = 1.5
-        yardConfig.cornerStyle = .medium
-        yardConfig.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16)
-        yardConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var outgoing = incoming
-            outgoing.font = ConstructionTheme.yardBuyFont()
-            return outgoing
-        }
-        yardButton.configuration = yardConfig
+        DesignChrome.styleButton(yardButton, .secondary, title: "Open Contractor Yard")
         yardButton.accessibilityLabel = "Open Contractor Yard"
         yardButton.accessibilityHint = "Spend Builder Bucks on handles, helpers, and upgrades"
         yardButton.addTarget(self, action: #selector(yardTapped), for: .touchUpInside)
@@ -167,7 +139,8 @@ final class WelcomeBackViewController: UIViewController {
         scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.addSubview(stack)
         clipboard.addSubview(scroll)
-        clipboard.addSubview(clipBar)
+        stack.isLayoutMarginsRelativeArrangement = true
+        stack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 6, bottom: 8, trailing: 6)
         view.addSubview(clipboard)
 
         let fillWidth = clipboard.widthAnchor.constraint(equalTo: view.widthAnchor, constant: -48)
@@ -182,17 +155,12 @@ final class WelcomeBackViewController: UIViewController {
             clipboard.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             clipboard.centerYAnchor.constraint(equalTo: view.centerYAnchor),
 
-            clipBar.topAnchor.constraint(equalTo: clipboard.topAnchor, constant: -6),
-            clipBar.centerXAnchor.constraint(equalTo: clipboard.centerXAnchor),
-            clipBar.widthAnchor.constraint(equalToConstant: 54),
-            clipBar.heightAnchor.constraint(equalToConstant: 14),
-
             hugHeight,
             clipboard.topAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
             scroll.topAnchor.constraint(equalTo: clipboard.topAnchor, constant: 22),
-            scroll.leadingAnchor.constraint(equalTo: clipboard.leadingAnchor, constant: 16),
-            scroll.trailingAnchor.constraint(equalTo: clipboard.trailingAnchor, constant: -16),
-            scroll.bottomAnchor.constraint(equalTo: clipboard.bottomAnchor, constant: -18),
+            scroll.leadingAnchor.constraint(equalTo: clipboard.leadingAnchor, constant: 14),
+            scroll.trailingAnchor.constraint(equalTo: clipboard.trailingAnchor, constant: -14),
+            scroll.bottomAnchor.constraint(equalTo: clipboard.bottomAnchor, constant: -14),
             stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
             stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
             stack.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),

@@ -33,14 +33,27 @@ final class YardItemCell: UITableViewCell {
     private let textStack = UIStackView()
     private let leadingIcon = UIImageView()
     private let rowStack = UIStackView()
+    private let cardView = UIView()
     private var buyButton: UIButton?
     private var leadingWidth: NSLayoutConstraint?
+    private static let iconSide: CGFloat = 52
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         selectionStyle = .none
-        backgroundColor = ConstructionTheme.cardFill
-        contentView.layoutMargins = UIEdgeInsets(top: 10, left: 14, bottom: 10, right: 14)
+        backgroundColor = .clear
+        backgroundConfiguration = .clear()
+        cardView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(cardView)
+        sendSubviewToBack(cardView)
+        NSLayoutConstraint.activate([
+            cardView.topAnchor.constraint(equalTo: topAnchor, constant: 4),
+            cardView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
+            cardView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            cardView.trailingAnchor.constraint(equalTo: trailingAnchor)
+        ])
+        contentView.preservesSuperviewLayoutMargins = false
+        contentView.layoutMargins = UIEdgeInsets(top: 16, left: 14, bottom: 16, right: 12)
 
         titleLabel.font = ConstructionTheme.yardTitleFont()
         titleLabel.textColor = ConstructionTheme.ink
@@ -48,29 +61,30 @@ final class YardItemCell: UITableViewCell {
         titleLabel.adjustsFontForContentSizeCategory = true
         titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        // Egg, Inc. research rows lead with a scannable effect number line.
-        effectLabel.font = ConstructionTheme.yardHeaderFont()
+        effectLabel.font = ConstructionTheme.yardBodyFont()
         effectLabel.textColor = ConstructionTheme.ink
         effectLabel.numberOfLines = 0
         effectLabel.adjustsFontForContentSizeCategory = true
         effectLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         effectLabel.isHidden = true
 
-        detailLabel.font = ConstructionTheme.yardBodyFont()
+        detailLabel.font = ConstructionTheme.yardMetaFont()
         detailLabel.textColor = ConstructionTheme.inkSecondary
         detailLabel.numberOfLines = 0
         detailLabel.adjustsFontForContentSizeCategory = true
         detailLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        progressView.progressTintColor = ConstructionTheme.safetyOrange
-        progressView.trackTintColor = ConstructionTheme.steel.withAlphaComponent(0.28)
+        DesignChrome.styleProgressBar(progressView)
         progressView.isHidden = true
-        progressView.heightAnchor.constraint(equalToConstant: 6).isActive = true
+        let barHeight = progressView.heightAnchor.constraint(equalToConstant: 8)
+        barHeight.priority = .init(999)
+        barHeight.isActive = true
 
         leadingIcon.contentMode = .scaleAspectFit
-        leadingIcon.setContentHuggingPriority(.required, for: .horizontal)
+        leadingIcon.isAccessibilityElement = false
         leadingIcon.translatesAutoresizingMaskIntoConstraints = false
-        leadingWidth = leadingIcon.widthAnchor.constraint(equalToConstant: 0)
+        leadingWidth = leadingIcon.widthAnchor.constraint(equalToConstant: Self.iconSide)
+        leadingWidth?.priority = .init(999)
 
         textStack.axis = .vertical
         textStack.spacing = 3
@@ -79,10 +93,10 @@ final class YardItemCell: UITableViewCell {
         textStack.addArrangedSubview(effectLabel)
         textStack.addArrangedSubview(detailLabel)
         textStack.addArrangedSubview(progressView)
-        textStack.setCustomSpacing(6, after: detailLabel)
+        textStack.setCustomSpacing(DesignSpacing.xs, after: detailLabel)
 
         rowStack.axis = .horizontal
-        rowStack.spacing = 12
+        rowStack.spacing = DesignSpacing.sm
         rowStack.alignment = .center
         rowStack.addArrangedSubview(leadingIcon)
         rowStack.addArrangedSubview(textStack)
@@ -91,7 +105,7 @@ final class YardItemCell: UITableViewCell {
 
         NSLayoutConstraint.activate([
             leadingWidth!,
-            leadingIcon.heightAnchor.constraint(equalToConstant: 44),
+            leadingIcon.heightAnchor.constraint(equalToConstant: Self.iconSide),
             rowStack.topAnchor.constraint(equalTo: contentView.layoutMarginsGuide.topAnchor),
             rowStack.bottomAnchor.constraint(equalTo: contentView.layoutMarginsGuide.bottomAnchor),
             rowStack.leadingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.leadingAnchor),
@@ -103,28 +117,28 @@ final class YardItemCell: UITableViewCell {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        sendSubviewToBack(cardView)
+    }
+
     override func prepareForReuse() {
         super.prepareForReuse()
         accessoryType = .none
         accessoryView = nil
+        accessibilityIdentifier = nil
+        buyButton?.removeFromSuperview()
         buyButton = nil
         leadingIcon.image = nil
-        leadingWidth?.constant = 0
-        backgroundColor = ConstructionTheme.cardFill
-        contentView.backgroundColor = .clear
-        layer.borderWidth = 0
-        titleLabel.textColor = ConstructionTheme.ink
-        effectLabel.textColor = ConstructionTheme.ink
-        detailLabel.textColor = ConstructionTheme.inkSecondary
-        titleLabel.font = ConstructionTheme.yardTitleFont()
-        effectLabel.font = ConstructionTheme.yardHeaderFont()
-        detailLabel.font = ConstructionTheme.yardBodyFont()
-        effectLabel.text = nil
+        effectLabel.attributedText = nil
         effectLabel.isHidden = true
         detailLabel.attributedText = nil
         progressView.progress = 0
         progressView.isHidden = true
     }
+
+    /// The purchase control, whether it sits beside or below the text.
+    var actionButton: UIButton? { buyButton }
 
     func configure(
         title: String,
@@ -137,19 +151,48 @@ final class YardItemCell: UITableViewCell {
         effect: String? = nil,
         progress: Float? = nil
     ) {
+        accessoryType = .none
+        accessoryView = nil
+        buyButton?.removeFromSuperview()
+        buyButton = nil
+
+        var isLocked = false
+        if case .locked = accessory { isLocked = true }
+        let isBlueprint = chrome == .blueprint
+        let isLarge = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+
         titleLabel.text = title
+        detailLabel.attributedText = nil
         detailLabel.text = detail
-        titleLabel.textColor = titleColor
-        detailLabel.textColor = detailColor
+        titleLabel.textColor = isBlueprint ? Phase3Chrome.blueprintInk : titleColor
+        detailLabel.textColor = isBlueprint ? DesignPalette.hex(0xDCE8F6) : detailColor
 
         if let effect, !effect.isEmpty {
             effectLabel.isHidden = false
-            effectLabel.attributedText = Self.boldingNumbers(in: effect, color: titleColor == ConstructionTheme.inkSecondary ? ConstructionTheme.ink : titleColor)
+            let numberInk: UIColor
+            if isBlueprint {
+                numberInk = Phase3Chrome.brassLight
+            } else if isLocked {
+                numberInk = DesignPalette.walnutSoft
+            } else {
+                numberInk = titleColor == DesignPalette.walnut ? DesignPalette.orangeInk : titleColor
+            }
+            effectLabel.attributedText = Self.boldingNumbers(
+                in: effect,
+                font: ConstructionTheme.yardBodyFont(),
+                color: isBlueprint ? Phase3Chrome.blueprintInk : DesignPalette.walnut,
+                numberColor: numberInk
+            )
         } else {
             effectLabel.isHidden = true
-            effectLabel.text = nil
+            effectLabel.attributedText = nil
         }
 
+        if isBlueprint {
+            DesignChrome.styleProgressBar(progressView, tint: DesignPalette.honey, track: UIColor.white.withAlphaComponent(0.22))
+        } else {
+            DesignChrome.styleProgressBar(progressView, tint: (progress ?? 0) >= 1 ? DesignPalette.sage : DesignPalette.tangerine)
+        }
         if let progress {
             progressView.isHidden = false
             progressView.progress = min(max(progress, 0), 1)
@@ -158,64 +201,53 @@ final class YardItemCell: UITableViewCell {
         }
 
         leadingIcon.image = leadingImage
-        leadingWidth?.constant = leadingImage == nil ? 0 : 44
+        leadingIcon.isHidden = leadingImage == nil || isLarge
+        leadingIcon.alpha = isLocked ? 0.6 : 1
 
-        var bg = UIBackgroundConfiguration.listCell()
         switch chrome {
         case .standard:
-            bg.backgroundColor = ConstructionTheme.cardFill
-            bg.cornerRadius = 12
-            backgroundConfiguration = bg
+            DesignChrome.styleCard(cardView, fill: isLocked ? DesignPalette.parchment : DesignPalette.card)
         case .blueprint:
-            bg.backgroundColor = Phase3Chrome.blueprintNavy
-            bg.cornerRadius = 12
-            backgroundConfiguration = bg
-            titleLabel.textColor = Phase3Chrome.blueprintInk
-            effectLabel.textColor = Phase3Chrome.brass
-            detailLabel.textColor = UIColor(red: 0.78, green: 0.88, blue: 0.98, alpha: 1)
-            progressView.progressTintColor = Phase3Chrome.brass
-            progressView.trackTintColor = UIColor.white.withAlphaComponent(0.18)
+            DesignChrome.styleCard(cardView, fill: Phase3Chrome.blueprintNavy, borderColor: Phase3Chrome.blueprintLine)
         case .synergy:
-            bg.backgroundColor = ConstructionTheme.cardFill
-            bg.strokeColor = ConstructionTheme.hardHat.withAlphaComponent(0.65)
-            bg.strokeWidth = 1.5
-            bg.cornerRadius = 12
-            backgroundConfiguration = bg
-            detailLabel.attributedText = Self.boldingNumbers(in: detail, color: detailColor)
+            DesignChrome.styleCard(cardView, borderColor: DesignPalette.honeyShade)
+            detailLabel.attributedText = Self.boldingNumbers(in: detail, font: ConstructionTheme.yardMetaFont(), color: detailColor, numberColor: DesignPalette.walnut)
         }
 
         switch accessory {
         case .none:
-            accessoryType = .none
-            accessoryView = nil
+            break
         case .checkmark:
-            accessoryType = .checkmark
-            accessoryView = nil
-            tintColor = chrome == .blueprint ? Phase3Chrome.brass : ConstructionTheme.safetyOrange
+            accessoryView = makeStatusIcon(.check, label: "Owned")
+        case .locked:
+            accessoryView = makeStatusIcon(.lock, label: "Locked")
         case .buy(let title, let spokenTitle, let enabled, let tag, let target, let action):
-            accessoryType = .none
-            let button = makeBuyButton(
-                title: title,
-                spokenTitle: spokenTitle,
-                enabled: enabled,
-                blueprint: chrome == .blueprint
-            )
+            let button = makeBuyButton(title: title, spokenTitle: spokenTitle, enabled: enabled, blueprint: isBlueprint)
             button.tag = tag
             button.addTarget(target, action: action, for: .touchUpInside)
-            accessoryView = button
             buyButton = button
+            if isLarge {
+                textStack.addArrangedSubview(button)
+            } else {
+                accessoryView = button
+            }
         }
     }
 
-    private static func boldingNumbers(in text: String, color: UIColor) -> NSAttributedString {
-        let body = ConstructionTheme.yardBodyFont()
+    private func makeStatusIcon(_ doodle: DesignDoodle, label: String) -> UIImageView {
+        let icon = UIImageView(image: DesignArt.icon(doodle, size: 30))
+        icon.frame = CGRect(x: 0, y: 0, width: 30, height: 30)
+        icon.isAccessibilityElement = true
+        icon.accessibilityLabel = label
+        return icon
+    }
+
+    private static func boldingNumbers(in text: String, font body: UIFont, color: UIColor, numberColor: UIColor) -> NSAttributedString {
         let result = NSMutableAttributedString(string: text, attributes: [.font: body, .foregroundColor: color])
-        guard let descriptor = body.fontDescriptor.withSymbolicTraits(.traitBold) else { return result }
-        // Size 0 keeps the already-scaled Dynamic Type size.
-        let bold = UIFont(descriptor: descriptor, size: 0)
+        let bold = DesignTypography.roundedFixed(size: body.pointSize, weight: .heavy)
         var start = text.startIndex
         while let range = text.range(of: "[+]?[0-9][0-9.,]*[KMB]?(%|×|/s)?", options: .regularExpression, range: start..<text.endIndex) {
-            result.addAttributes([.font: bold, .foregroundColor: ConstructionTheme.ink], range: NSRange(range, in: text))
+            result.addAttributes([.font: bold, .foregroundColor: numberColor], range: NSRange(range, in: text))
             start = range.upperBound
         }
         return result
@@ -228,28 +260,31 @@ final class YardItemCell: UITableViewCell {
         blueprint: Bool = false
     ) -> UIButton {
         let button = UIButton(type: .system)
-        var config = UIButton.Configuration.filled()
-        config.title = title
-        // Set explicitly: UIKit washes out base colors when the button is disabled.
-        if blueprint {
-            config.background.backgroundColor = enabled ? Phase3Chrome.brass : ConstructionTheme.sawdust
-        } else {
-            config.background.backgroundColor = enabled ? ConstructionTheme.safetyOrange : ConstructionTheme.sawdust
+        let style: DesignButtonStyle = enabled ? .pill : .pillUnavailable
+        var config = DesignChrome.buttonConfiguration(style, title: title)
+        config.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12)
+        config.titleLineBreakMode = .byClipping
+        var ink = style.ink
+        if blueprint && enabled {
+            config.background.backgroundColor = DesignPalette.honey
+            config.background.strokeColor = DesignPalette.honeyShade
+            ink = DesignPalette.walnut
         }
-        config.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 14)
+        // Set explicitly: UIKit washes out base colors when the button is disabled.
+        let font = style.font
         config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
             var outgoing = incoming
-            outgoing.font = ConstructionTheme.yardBuyFont()
-            if blueprint {
-                outgoing.foregroundColor = enabled ? Phase3Chrome.brassInk : ConstructionTheme.inkSecondary
-            } else {
-                outgoing.foregroundColor = enabled ? .white : ConstructionTheme.inkSecondary
-            }
+            outgoing.font = font
+            outgoing.foregroundColor = ink
             return outgoing
         }
         button.configuration = config
         button.isEnabled = enabled
         button.accessibilityLabel = spokenTitle ?? (enabled ? "Buy for \(title) Builder Bucks" : "Can't afford \(title)")
+        if enabled {
+            DesignShadow.softPill(on: button.layer)
+            DesignMotion.attachPressAnimation(to: button)
+        }
         button.sizeToFit()
         return button
     }
@@ -258,6 +293,7 @@ final class YardItemCell: UITableViewCell {
 enum YardAccessory {
     case none
     case checkmark
+    case locked
     case buy(title: String, spokenTitle: String? = nil, enabled: Bool, tag: Int, target: Any?, action: Selector)
 }
 
@@ -270,6 +306,7 @@ final class YardViewController: UIViewController {
     private let buyQuantityControl = UISegmentedControl(items: HelperBuyQuantity.allCases.map(\.title))
     private let tableView = UITableView(frame: .zero, style: .insetGrouped)
     private let bucksLabel = UILabel()
+    private let walletStack = UIStackView()
     private var buyQuantity: HelperBuyQuantity = .one
     private lazy var tableBelowQuantity = tableView.topAnchor.constraint(equalTo: buyQuantityControl.bottomAnchor, constant: 10)
     private lazy var tableBelowSegments = tableView.topAnchor.constraint(equalTo: segmentedControl.bottomAnchor, constant: 10)
@@ -297,7 +334,7 @@ final class YardViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = ConstructionTheme.sawdust
+        view.backgroundColor = DesignArt.paperBackground
         title = "Contractor Yard"
         navigationItem.rightBarButtonItem = UIBarButtonItem(
             barButtonSystemItem: .done,
@@ -310,25 +347,31 @@ final class YardViewController: UIViewController {
 
         bucksLabel.font = ConstructionTheme.yardHeaderFont()
         bucksLabel.textColor = ConstructionTheme.ink
-        bucksLabel.textAlignment = .center
+        bucksLabel.textAlignment = .natural
         bucksLabel.adjustsFontForContentSizeCategory = true
         bucksLabel.numberOfLines = 0
         bucksLabel.accessibilityTraits = .header
-        bucksLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        let segmentFont = ConstructionTheme.yardMetaFont()
-        applySegmentStyle(segmentedControl, font: segmentFont)
+        walletStack.addArrangedSubview(DesignArt.imageView(.coin, size: 36))
+        walletStack.addArrangedSubview(bucksLabel)
+        walletStack.alignment = .center
+        walletStack.spacing = DesignSpacing.sm
+        walletStack.isLayoutMarginsRelativeArrangement = true
+        walletStack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 18)
+        walletStack.translatesAutoresizingMaskIntoConstraints = false
+        DesignChrome.styleCard(walletStack, radius: DesignRadius.card, fill: DesignPalette.honeyWash, borderColor: DesignPalette.honeyShade, shadowed: true)
+
+        DesignChrome.styleSegmentedControl(segmentedControl)
         if !ProgressionReveal.showsPerksTab(state: gameModel.state) {
             segmentedControl.removeSegment(at: Segment.perks.rawValue, animated: false)
         }
         segmentedControl.selectedSegmentIndex = segmentIndex(for: initialTab)
-        segmentedControl.selectedSegmentTintColor = ConstructionTheme.hardHat
         segmentedControl.addTarget(self, action: #selector(segmentChanged), for: .valueChanged)
         segmentedControl.translatesAutoresizingMaskIntoConstraints = false
 
-        applySegmentStyle(buyQuantityControl, font: segmentFont)
+        DesignChrome.styleSegmentedControl(buyQuantityControl, fontSize: 13)
+        buyQuantityControl.selectedSegmentTintColor = DesignPalette.card
         buyQuantityControl.selectedSegmentIndex = 0
-        buyQuantityControl.selectedSegmentTintColor = ConstructionTheme.safetyOrange
         buyQuantityControl.addTarget(self, action: #selector(buyQuantityChanged), for: .valueChanged)
         buyQuantityControl.translatesAutoresizingMaskIntoConstraints = false
         buyQuantityControl.isHidden = true
@@ -338,29 +381,31 @@ final class YardViewController: UIViewController {
         tableView.delegate = self
         tableView.register(YardItemCell.self, forCellReuseIdentifier: YardItemCell.identifier)
         tableView.backgroundColor = .clear
+        tableView.separatorStyle = .none
+        tableView.sectionHeaderTopPadding = 0
         tableView.rowHeight = UITableView.automaticDimension
-        tableView.estimatedRowHeight = 88
+        tableView.estimatedRowHeight = 104
         tableView.translatesAutoresizingMaskIntoConstraints = false
 
-        view.addSubview(bucksLabel)
+        view.addSubview(walletStack)
         view.addSubview(segmentedControl)
         view.addSubview(buyQuantityControl)
         view.addSubview(tableView)
 
         NSLayoutConstraint.activate([
-            bucksLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 10),
-            bucksLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
-            bucksLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+            walletStack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
+            walletStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
+            walletStack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
 
-            segmentedControl.topAnchor.constraint(equalTo: bucksLabel.bottomAnchor, constant: 14),
+            segmentedControl.topAnchor.constraint(equalTo: walletStack.bottomAnchor, constant: 14),
             segmentedControl.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
             segmentedControl.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
-            segmentedControl.heightAnchor.constraint(greaterThanOrEqualToConstant: 36),
+            segmentedControl.heightAnchor.constraint(greaterThanOrEqualToConstant: 40),
 
             buyQuantityControl.topAnchor.constraint(equalTo: segmentedControl.bottomAnchor, constant: 10),
             buyQuantityControl.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
             buyQuantityControl.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
-            buyQuantityControl.heightAnchor.constraint(greaterThanOrEqualToConstant: 32),
+            buyQuantityControl.heightAnchor.constraint(greaterThanOrEqualToConstant: 34),
 
             tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -375,11 +420,7 @@ final class YardViewController: UIViewController {
         guard traitCollection.preferredContentSizeCategory != previousTraitCollection?.preferredContentSizeCategory else {
             return
         }
-        bucksLabel.font = ConstructionTheme.yardHeaderFont()
-        let segmentFont = ConstructionTheme.yardMetaFont()
-        applySegmentStyle(segmentedControl, font: segmentFont)
-        applySegmentStyle(buyQuantityControl, font: segmentFont)
-        tableView.reloadData()
+        refreshHeader()
     }
 
     @objc private func closeTapped() {
@@ -408,28 +449,22 @@ final class YardViewController: UIViewController {
         refreshHeader()
     }
 
-    private func applySegmentStyle(_ control: UISegmentedControl, font: UIFont) {
-        control.setTitleTextAttributes(
-            [.font: font, .foregroundColor: ConstructionTheme.inkSecondary],
-            for: .normal
-        )
-        control.setTitleTextAttributes(
-            [.font: font, .foregroundColor: ConstructionTheme.ink],
-            for: .selected
-        )
-    }
-
     private func refreshHeader() {
-        var lines = ["Builder Bucks: \(ConstructionTheme.formatBucks(gameModel.state.builderBucks))"]
+        let balance = NSMutableAttributedString(
+            string: "\(ConstructionTheme.formatBucks(gameModel.state.builderBucks)) Builder Bucks",
+            attributes: [.font: DesignTypography.rounded(.title3, weight: .heavy, maximumPointSize: 32), .foregroundColor: DesignPalette.walnut]
+        )
         if gameModel.state.totalBlueprintsEarned > 0 || gameModel.state.blueprints > 0 {
             let pct = Int((gameModel.blueprintMultiplier * 100).rounded())
-            lines.append(
-                "Blueprints: \(gameModel.state.blueprints) unspent · \(gameModel.state.totalBlueprintsEarned) lifetime (\(pct)% production)"
-            )
+            balance.append(NSAttributedString(
+                string: "\nBlueprints: \(gameModel.state.blueprints) unspent · \(gameModel.state.totalBlueprintsEarned) lifetime (\(pct)% production)",
+                attributes: [.font: DesignTypography.rounded(.footnote, weight: .semibold, maximumPointSize: 22), .foregroundColor: DesignPalette.blueprint]
+            ))
         }
-        bucksLabel.text = lines.joined(separator: "\n")
+        bucksLabel.attributedText = balance
         if segmentedControl.numberOfSegments == 3, ProgressionReveal.showsPerksTab(state: gameModel.state) {
             segmentedControl.insertSegment(withTitle: "Perks", at: Segment.perks.rawValue, animated: false)
+            DesignChrome.styleSegmentedControl(segmentedControl)
         }
         updateQuantityControlVisibility()
         tableView.reloadData()
@@ -534,7 +569,7 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
         switch currentSegment {
         case .perks:
             let blueprint = Phase3Chrome.blueprintSectionContainer(
-                title: "BLUEPRINT PERK TREE\nUnspent Blueprints · kept through Renovation"
+                title: "Blueprint Perk Tree\nUnspent Blueprints · kept through Renovation"
             )
             let wrap = UIView()
             blueprint.translatesAutoresizingMaskIntoConstraints = false
@@ -550,29 +585,29 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
             break
         }
 
-        let label = UILabel()
-        label.font = ConstructionTheme.yardSectionFont()
-        label.textColor = ConstructionTheme.ink
-        label.adjustsFontForContentSizeCategory = true
-        label.numberOfLines = 0
+        let heading: String
         switch currentSegment {
         case .handles:
-            label.text = "JOURNEYMAN HANDLES\nMore nails per tap — buy the next grip in order"
+            heading = "Journeyman Handles\nMore nails per tap. Buy the next grip in order."
         case .helpers:
-            label.text = section == HelperSection.synergies.rawValue
-                ? "CREW SYNERGIES\nPermanent pair bonuses once crew sizes match"
-                : "IDLE HELPERS\nHire crew that drive nails while you’re away"
+            heading = section == HelperSection.synergies.rawValue
+                ? "Crew Synergies\nPermanent pair bonuses once crew sizes match"
+                : "Idle Helpers\nHire crew that drive nails while you’re away"
         case .perks:
-            label.text = "BLUEPRINT PERK TREE"
+            heading = "Blueprint Perk Tree"
         case .jobs:
-            label.text = "CONTRACTOR JOB BOARD\nFinish chapters to earn Builder Bucks"
+            heading = "Contractor Job Board\nFinish chapters to earn Builder Bucks"
         }
+        let label = UILabel()
+        label.attributedText = DesignChrome.sectionHeading(heading)
+        label.accessibilityTraits = .header
+        label.numberOfLines = 0
         let container = UIView()
         label.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(label)
         NSLayoutConstraint.activate([
-            label.topAnchor.constraint(equalTo: container.topAnchor, constant: 8),
-            label.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -4),
+            label.topAnchor.constraint(equalTo: container.topAnchor, constant: 6),
+            label.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -8),
             label.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 4),
             label.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -4)
         ])
@@ -584,7 +619,7 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
         let owned = row <= gameModel.state.handleTier
         let isNext = row == gameModel.state.handleTier + 1
         let effect = YardRowCopy.handleEffect(nailsPerHit: handle.nailsPerHit)
-        let icon = UIImage(systemName: "hammer.fill")
+        let icon = DesignArt.tile(.yardPurchase(.handle), size: 52, wash: owned ? DesignPalette.sageWash : (isNext ? DesignPalette.orangeWash : DesignPalette.cream))
 
         if owned {
             cell.configure(
@@ -619,8 +654,8 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
                 title: handle.name,
                 detail: YardRowCopy.handleLockedDetail(previousHandleName: previous),
                 titleColor: ConstructionTheme.inkSecondary,
-                detailColor: ConstructionTheme.steel,
-                accessory: .none,
+                detailColor: DesignPalette.walnutMuted,
+                accessory: .locked,
                 leadingImage: icon,
                 effect: effect
             )
@@ -664,7 +699,7 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
                 target: self,
                 action: #selector(buyHelperTapped(_:))
             ),
-            leadingImage: UIImage(systemName: "person.3.fill"),
+            leadingImage: DesignArt.tile(.yardPurchase(.helper(id: helper.id)), size: 52, wash: DesignPalette.blueprintWash),
             effect: effect,
             progress: milestoneProgress
         )
@@ -699,17 +734,18 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
         let unlocked = row <= gameModel.state.currentJobIndex
         let isCurrent = row == gameModel.state.currentJobIndex && !gameModel.isAllMainJobsComplete
         let done = row < gameModel.state.currentJobIndex
+        let art = CelebrationArtKind.job(jobID: job.id)
 
         if isCurrent {
             let progress = job.nailsRequired > 0
                 ? Float(gameModel.state.currentJobProgress) / Float(job.nailsRequired)
                 : 0
             cell.configure(
-                title: "▶ \(job.name)",
-                detail: ProgressionReveal.jobDetail(job),
+                title: job.name,
+                detail: "In progress · \(ProgressionReveal.jobDetail(job))",
                 titleColor: ConstructionTheme.blueprint,
                 accessory: .none,
-                leadingImage: UIImage(systemName: "list.clipboard.fill"),
+                leadingImage: DesignArt.tile(art, size: 52, wash: DesignPalette.blueprintWash),
                 effect: YardRowCopy.jobCurrentEffect(
                     progress: gameModel.state.currentJobProgress,
                     required: job.nailsRequired,
@@ -719,20 +755,19 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
             )
         } else if done {
             cell.configure(
-                title: "✓ \(job.name)",
+                title: job.name,
                 detail: job.blurb,
-                titleColor: UIColor(red: 0.12, green: 0.45, blue: 0.22, alpha: 1),
-                accessory: .none,
-                leadingImage: UIImage(systemName: "checkmark.seal.fill"),
-                effect: YardRowCopy.jobCompletedDetail(reward: job.builderBucksReward),
-                progress: 1
+                titleColor: DesignPalette.sageInk,
+                accessory: .checkmark,
+                leadingImage: DesignArt.tile(art, size: 52, wash: DesignPalette.sageWash),
+                effect: YardRowCopy.jobCompletedDetail(reward: job.builderBucksReward)
             )
         } else if unlocked {
             cell.configure(
                 title: job.name,
                 detail: job.blurb,
                 accessory: .none,
-                leadingImage: UIImage(systemName: "list.clipboard"),
+                leadingImage: DesignArt.tile(art, size: 52),
                 effect: YardRowCopy.jobUnlockedDetail(
                     required: job.nailsRequired,
                     reward: job.builderBucksReward
@@ -743,9 +778,9 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
                 title: job.name,
                 detail: YardRowCopy.jobLockedDetail(),
                 titleColor: ConstructionTheme.inkSecondary,
-                detailColor: ConstructionTheme.steel,
-                accessory: .none,
-                leadingImage: UIImage(systemName: "lock.fill")
+                detailColor: DesignPalette.walnutMuted,
+                accessory: .locked,
+                leadingImage: DesignArt.tile(art, size: 52, wash: DesignPalette.cream)
             )
         }
     }
@@ -756,7 +791,8 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
             cell.configure(
                 title: "Work Orders",
                 detail: "Locked — complete every job chapter, including \(YardRowCopy.renovationUnlockJobName), to unlock repeatable Work Orders.",
-                accessory: .none
+                accessory: .locked,
+                leadingImage: DesignArt.tile(.job(jobID: nil), size: 52, wash: DesignPalette.cream)
             )
             return
         }
@@ -764,11 +800,11 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
             ? Float(gameModel.state.currentJobProgress) / Float(job.nailsRequired)
             : 0
         cell.configure(
-            title: "▶ \(job.name)",
+            title: job.name,
             detail: ProgressionReveal.jobDetail(job),
             titleColor: ConstructionTheme.blueprint,
             accessory: .none,
-            leadingImage: UIImage(systemName: "arrow.triangle.2.circlepath"),
+            leadingImage: DesignArt.tile(.job(jobID: nil), size: 52, wash: DesignPalette.blueprintWash),
             effect: YardRowCopy.jobCurrentEffect(
                 progress: gameModel.state.currentJobProgress,
                 required: job.nailsRequired,
@@ -785,9 +821,9 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
                 title: "Blueprint Renovation",
                 detail: YardRowCopy.renovationLockedDetail(),
                 titleColor: ConstructionTheme.inkSecondary,
-                detailColor: ConstructionTheme.steel,
-                accessory: .none,
-                leadingImage: UIImage(systemName: "scroll.fill")
+                detailColor: DesignPalette.walnutMuted,
+                accessory: .locked,
+                leadingImage: DesignArt.tile(.renovated, size: 52, wash: DesignPalette.blueprintWash)
             )
             return
         }
@@ -805,11 +841,11 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
                 action: #selector(renovateTapped)
             ),
             chrome: .blueprint,
-            leadingImage: UIImage(systemName: "scroll.fill"),
+            leadingImage: DesignArt.tile(.renovated, size: 52, wash: DesignPalette.blueprintWash),
             effect: YardRowCopy.renovationGainEffect(preview)
         )
         cell.accessibilityIdentifier = "renovationYardRow"
-        cell.accessoryView?.accessibilityIdentifier = "renovationReviewButton"
+        cell.actionButton?.accessibilityIdentifier = "renovationReviewButton"
     }
 
     private func configurePerk(_ cell: YardItemCell, at row: Int) {
@@ -830,7 +866,7 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
                 detail: perk.blurb,
                 accessory: .checkmark,
                 chrome: .blueprint,
-                leadingImage: UIImage(systemName: "star.circle.fill"),
+                leadingImage: DesignArt.tile(.yardPurchase(.perk), size: 52, wash: DesignPalette.blueprintWash),
                 effect: detail,
                 progress: 1
             )
@@ -855,7 +891,7 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
                 action: #selector(buyPerkTapped(_:))
             ),
             chrome: .blueprint,
-            leadingImage: UIImage(systemName: "star.circle"),
+            leadingImage: DesignArt.tile(.yardPurchase(.perk), size: 52, wash: DesignPalette.blueprintWash),
             effect: detail,
             progress: rankProgress
         )
@@ -876,7 +912,7 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
         let icon = Phase3Chrome.synergyPairImage(id: synergy.id)
         if unlocked {
             cell.configure(
-                title: "✓ \(synergy.displayName)",
+                title: synergy.displayName,
                 detail: detail,
                 titleColor: ConstructionTheme.ink,
                 accessory: .checkmark,

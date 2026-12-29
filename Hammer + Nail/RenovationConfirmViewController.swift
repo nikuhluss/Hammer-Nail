@@ -35,19 +35,11 @@ final class RenovationConfirmViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = UIColor.black.withAlphaComponent(0.5)
+        view.backgroundColor = DesignPalette.scrim
         view.accessibilityViewIsModal = true
         view.accessibilityIdentifier = "renovationConfirmScreen"
 
-        card.backgroundColor = ConstructionTheme.cardFill
-        card.layer.cornerRadius = 18
-        card.layer.cornerCurve = .continuous
-        card.layer.borderWidth = 2
-        card.layer.borderColor = Phase3Chrome.blueprintNavy.cgColor
-        card.layer.shadowColor = UIColor.black.cgColor
-        card.layer.shadowOpacity = 0.22
-        card.layer.shadowRadius = 16
-        card.layer.shadowOffset = CGSize(width: 0, height: 8)
+        DesignChrome.styleCard(card, radius: DesignRadius.sheet, borderColor: DesignPalette.blueprintSoft, borderWidth: DesignStroke.bold, shadowed: true)
         card.translatesAutoresizingMaskIntoConstraints = false
         card.accessibilityIdentifier = "renovationConfirmCard"
         card.clipsToBounds = false
@@ -67,19 +59,21 @@ final class RenovationConfirmViewController: UIViewController {
             makeBlueprintHeader(),
             makeCenteredLabel(
                 summary.pitch,
-                font: UIFont.systemFont(ofSize: 20, weight: .bold),
+                font: DesignTypography.scaled(size: 20, weight: .bold),
                 color: ConstructionTheme.ink
             ),
             comparison,
             timing,
             makeListSection(
                 title: "You reset",
-                tint: ConstructionTheme.safetyOrange,
+                tint: DesignPalette.orangeInk,
+                wash: DesignPalette.orangeWash,
                 items: summary.resets
             ),
             makeListSection(
                 title: "You keep",
-                tint: ConstructionTheme.ownedBadgeFill,
+                tint: DesignPalette.sageInk,
+                wash: DesignPalette.sageWash,
                 items: summary.keeps
             ),
             makeConfirmButton(),
@@ -89,6 +83,8 @@ final class RenovationConfirmViewController: UIViewController {
         content.spacing = 14
         content.alignment = .fill
         content.distribution = .fill
+        content.isLayoutMarginsRelativeArrangement = true
+        content.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 2, leading: 4, bottom: 8, trailing: 4)
         content.translatesAutoresizingMaskIntoConstraints = false
         scrollView.addSubview(content)
         card.addSubview(scrollView)
@@ -150,72 +146,70 @@ final class RenovationConfirmViewController: UIViewController {
 
     private func makeBlueprintHeader() -> UIView {
         let header = UIView()
-        header.backgroundColor = Phase3Chrome.blueprintNavy
-        header.layer.cornerRadius = 10
-        header.layer.cornerCurve = .continuous
-        header.layer.borderWidth = 1
-        header.layer.borderColor = Phase3Chrome.blueprintLine.cgColor
+        DesignChrome.styleCard(header, fill: Phase3Chrome.blueprintNavy, borderColor: Phase3Chrome.blueprintLine)
+        header.clipsToBounds = true
         header.accessibilityIdentifier = "renovationConfirmHeader"
 
         let grid = BlueprintGridView()
-        grid.backgroundColor = .clear
-        grid.isOpaque = false
         grid.isUserInteractionEnabled = false
+        grid.contentMode = .redraw
         grid.translatesAutoresizingMaskIntoConstraints = false
         header.addSubview(grid)
 
-        let label = UILabel()
-        label.text = "BLUEPRINT RENOVATION"
-        label.font = UIFont.systemFont(ofSize: 14, weight: .heavy)
-        label.textColor = .white
-        label.textAlignment = .center
-        label.numberOfLines = 1
-        label.translatesAutoresizingMaskIntoConstraints = false
-        header.addSubview(label)
-        header.bringSubviewToFront(label)
+        let ribbon = CelebrationRibbonView(
+            text: "BLUEPRINT RENOVATION",
+            fill: CelebrationTheme.blueprint.ribbonFill,
+            shade: CelebrationTheme.blueprint.ribbonShade,
+            ink: CelebrationTheme.blueprint.ribbonInk,
+            fontSize: 13
+        )
+        ribbon.label.accessibilityTraits = .header
+        let stack = UIStackView(arrangedSubviews: [ribbon, DesignArt.imageView(.renovated, height: 96)])
+        stack.axis = .vertical
+        stack.alignment = .center
+        stack.spacing = 2
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        header.addSubview(stack)
 
         NSLayoutConstraint.activate([
             grid.topAnchor.constraint(equalTo: header.topAnchor),
             grid.bottomAnchor.constraint(equalTo: header.bottomAnchor),
             grid.leadingAnchor.constraint(equalTo: header.leadingAnchor),
             grid.trailingAnchor.constraint(equalTo: header.trailingAnchor),
-            label.topAnchor.constraint(equalTo: header.topAnchor, constant: 12),
-            label.bottomAnchor.constraint(equalTo: header.bottomAnchor, constant: -12),
-            label.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 12),
-            label.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -12),
-            header.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
+            ribbon.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor),
+            stack.topAnchor.constraint(equalTo: header.topAnchor, constant: 14),
+            stack.bottomAnchor.constraint(equalTo: header.bottomAnchor, constant: -8),
+            stack.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 8),
+            stack.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -8),
         ])
         return header
     }
 
     private func makeComparisonBlock() -> UIView {
         let wrap = UIView()
-        wrap.backgroundColor = Phase3Chrome.clipboard
-        wrap.layer.cornerRadius = 12
-        wrap.layer.cornerCurve = .continuous
-        wrap.layer.borderWidth = 1.5
-        wrap.layer.borderColor = Phase3Chrome.brassDark.withAlphaComponent(0.55).cgColor
+        DesignChrome.styleCard(wrap, fill: DesignPalette.blueprintWash, borderColor: DesignPalette.blueprintSoft)
+        DesignChrome.addStitchBorder(to: wrap, color: DesignPalette.blueprint.withAlphaComponent(0.3))
         wrap.accessibilityIdentifier = "renovationComparison"
 
         let gain = makeCenteredLabel(
             summary.blueprintsGainLine,
-            font: UIFont.systemFont(ofSize: 16, weight: .semibold),
+            font: DesignTypography.scaled(size: 16, weight: .semibold),
             color: ConstructionTheme.ink
         )
         let arrow = makeCenteredLabel(
             summary.beforeAfterHeadline,
-            font: UIFont.systemFont(ofSize: 26, weight: .bold),
+            font: DesignTypography.scaled(size: 28, weight: .heavy),
             color: Phase3Chrome.blueprintNavy
         )
         arrow.accessibilityLabel = "Production \(summary.currentMultiplierPercent) percent to \(summary.resultingMultiplierPercent) percent"
         let faster = makeCenteredLabel(
             summary.productionFasterDescription,
-            font: UIFont.systemFont(ofSize: 14, weight: .regular),
+            font: DesignTypography.scaled(size: 14, weight: .regular),
             color: ConstructionTheme.inkSecondary
         )
         let each = makeCenteredLabel(
             "+\(summary.bonusPerBlueprintPercent)% production per lifetime Blueprint",
-            font: UIFont.systemFont(ofSize: 12, weight: .medium),
+            font: DesignTypography.scaled(size: 12, weight: .medium),
             color: ConstructionTheme.inkSecondary
         )
         let stack = UIStackView(arrangedSubviews: [gain, arrow, faster, each])
@@ -225,69 +219,43 @@ final class RenovationConfirmViewController: UIViewController {
         stack.translatesAutoresizingMaskIntoConstraints = false
         wrap.addSubview(stack)
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: wrap.topAnchor, constant: 14),
-            stack.leadingAnchor.constraint(equalTo: wrap.leadingAnchor, constant: 12),
-            stack.trailingAnchor.constraint(equalTo: wrap.trailingAnchor, constant: -12),
-            stack.bottomAnchor.constraint(equalTo: wrap.bottomAnchor, constant: -14),
+            stack.topAnchor.constraint(equalTo: wrap.topAnchor, constant: 16),
+            stack.leadingAnchor.constraint(equalTo: wrap.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: wrap.trailingAnchor, constant: -16),
+            stack.bottomAnchor.constraint(equalTo: wrap.bottomAnchor, constant: -16),
         ])
         return wrap
     }
 
     private func makeTimingChip() -> UIView {
         let chip = UIView()
-        chip.layer.cornerRadius = 10
-        chip.layer.cornerCurve = .continuous
-        chip.layer.borderWidth = 1.2
         chip.accessibilityIdentifier = "renovationTimingHint"
+        let doodle: DesignDoodle
         switch summary.timingHint.kind {
         case .strong:
-            chip.backgroundColor = UIColor(red: 0.88, green: 0.95, blue: 0.90, alpha: 1)
-            chip.layer.borderColor = ConstructionTheme.ownedBadgeFill.cgColor
+            DesignChrome.styleCard(chip, radius: DesignRadius.pill, fill: DesignPalette.sageWash, borderColor: DesignPalette.sageSoft)
+            doodle = .star
         case .fair:
-            chip.backgroundColor = Phase3Chrome.brass.withAlphaComponent(0.28)
-            chip.layer.borderColor = Phase3Chrome.brassDark.cgColor
+            DesignChrome.styleCard(chip, radius: DesignRadius.pill, fill: DesignPalette.honeyWash, borderColor: DesignPalette.honeyShade)
+            doodle = .check
         case .early:
-            chip.backgroundColor = ConstructionTheme.sawdust
-            chip.layer.borderColor = ConstructionTheme.steel.withAlphaComponent(0.45).cgColor
+            DesignChrome.styleCard(chip, radius: DesignRadius.pill, fill: DesignPalette.cream, borderColor: DesignPalette.borderStrong)
+            doodle = .clock
         }
+        let icon = DesignArt.imageView(doodle, size: 32)
 
-        let iconName: String
-        switch summary.timingHint.kind {
-        case .strong: iconName = "hand.thumbsup.fill"
-        case .fair: iconName = "checkmark.circle.fill"
-        case .early: iconName = "clock.fill"
-        }
-        let icon = UIImageView(image: UIImage(systemName: iconName))
-        icon.tintColor = ConstructionTheme.ink
-        icon.contentMode = .scaleAspectFit
-        icon.setContentHuggingPriority(.required, for: .horizontal)
-        icon.setContentCompressionResistancePriority(.required, for: .horizontal)
-        NSLayoutConstraint.activate([
-            icon.widthAnchor.constraint(equalToConstant: 20),
-            icon.heightAnchor.constraint(equalToConstant: 20),
-        ])
-
-        let text = UILabel()
-        text.numberOfLines = 0
-        text.setContentHuggingPriority(.required, for: .vertical)
-        text.attributedText = {
-            let titleAttrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.systemFont(ofSize: 16, weight: .semibold),
-                .foregroundColor: ConstructionTheme.ink
-            ]
-            let bodyAttrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.systemFont(ofSize: 14, weight: .regular),
-                .foregroundColor: ConstructionTheme.inkSecondary
-            ]
-            let result = NSMutableAttributedString(string: "Is now a good time?\n", attributes: titleAttrs)
-            result.append(NSAttributedString(string: summary.timingHint.text, attributes: bodyAttrs))
-            return result
-        }()
+        let heading = makeCenteredLabel("Is now a good time?", font: DesignTypography.scaled(size: 16, weight: .bold), color: ConstructionTheme.ink)
+        let body = makeCenteredLabel(summary.timingHint.text, font: DesignTypography.scaled(size: 14, weight: .regular), color: ConstructionTheme.inkSecondary)
+        heading.textAlignment = .natural
+        body.textAlignment = .natural
+        let text = UIStackView(arrangedSubviews: [heading, body])
+        text.axis = .vertical
+        text.spacing = 2
 
         let row = UIStackView(arrangedSubviews: [icon, text])
         row.axis = .horizontal
-        row.alignment = .top
-        row.spacing = 10
+        row.alignment = .center
+        row.spacing = 12
         row.isLayoutMarginsRelativeArrangement = true
         row.layoutMargins = UIEdgeInsets(top: 10, left: 12, bottom: 10, right: 12)
         row.translatesAutoresizingMaskIntoConstraints = false
@@ -302,43 +270,32 @@ final class RenovationConfirmViewController: UIViewController {
         return chip
     }
 
-    private func makeListSection(title: String, tint: UIColor, items: [RenovationListItem]) -> UIView {
-        let header = UILabel()
-        header.text = title.uppercased()
-        header.font = UIFont.systemFont(ofSize: 13, weight: .heavy)
-        header.textColor = tint
-        header.numberOfLines = 1
-        header.setContentHuggingPriority(.required, for: .vertical)
-        header.setContentCompressionResistancePriority(.required, for: .vertical)
+    private func makeListSection(title: String, tint: UIColor, wash: UIColor, items: [RenovationListItem]) -> UIView {
+        let header = makeCenteredLabel(title, font: DesignTypography.headline(), color: tint)
+        header.textAlignment = .natural
+        header.accessibilityTraits = .header
 
-        let rows = UIStackView()
-        rows.axis = .vertical
-        rows.spacing = 8
-        for item in items {
-            rows.addArrangedSubview(makeListRow(item: item, tint: tint))
-        }
-
-        let stack = UIStackView(arrangedSubviews: [header, rows])
+        let stack = UIStackView(arrangedSubviews: [header] + items.map(makeListRow))
         stack.axis = .vertical
         stack.spacing = 8
         stack.alignment = .fill
+        stack.isLayoutMarginsRelativeArrangement = true
+        stack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 12, leading: 14, bottom: 14, trailing: 14)
+        DesignChrome.styleCard(stack, fill: wash, borderColor: tint.withAlphaComponent(0.25))
         stack.setContentHuggingPriority(.required, for: .vertical)
-        stack.accessibilityLabel = "\(title). " + items.map(\.title).joined(separator: ". ")
         return stack
     }
 
-    private func makeListRow(item: RenovationListItem, tint: UIColor) -> UIView {
-        let badge = UIImageView(image: UIImage(systemName: item.symbolName))
-        badge.tintColor = tint
+    private func makeListRow(item: RenovationListItem) -> UIView {
+        let badge = UIImageView(image: Self.icon(for: item.symbolName))
         badge.contentMode = .scaleAspectFit
         badge.translatesAutoresizingMaskIntoConstraints = false
-        badge.widthAnchor.constraint(equalToConstant: 22).isActive = true
-        badge.heightAnchor.constraint(equalToConstant: 22).isActive = true
-        badge.setContentHuggingPriority(.required, for: .horizontal)
+        badge.widthAnchor.constraint(equalToConstant: 28).isActive = true
+        badge.heightAnchor.constraint(equalToConstant: 28).isActive = true
 
         let label = UILabel()
         label.text = item.title
-        label.font = UIFont.systemFont(ofSize: 15, weight: .regular)
+        label.font = DesignTypography.scaled(size: 15, weight: .medium)
         label.textColor = ConstructionTheme.ink
         label.numberOfLines = 0
         label.lineBreakMode = .byWordWrapping
@@ -348,25 +305,33 @@ final class RenovationConfirmViewController: UIViewController {
         let row = UIStackView(arrangedSubviews: [badge, label])
         row.axis = .horizontal
         row.spacing = 10
-        row.alignment = .top
+        row.alignment = .center
         return row
     }
 
-    private func makeConfirmButton() -> UIButton {
-        var config = UIButton.Configuration.filled()
-        config.title = summary.confirmButtonTitle
-        config.baseBackgroundColor = Phase3Chrome.blueprintNavy
-        config.baseForegroundColor = Phase3Chrome.brassLight
-        config.cornerStyle = .medium
-        config.contentInsets = NSDirectionalEdgeInsets(top: 14, leading: 18, bottom: 14, trailing: 18)
-        config.image = UIImage(systemName: "arrow.triangle.2.circlepath")
-        config.imagePadding = 8
-        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var outgoing = incoming
-            outgoing.font = ConstructionTheme.yardBuyFont()
-            return outgoing
+    private static func icon(for symbol: String) -> UIImage {
+        func art(_ kind: CelebrationArtKind) -> UIImage { DesignArt.tile(kind, size: 28, wash: nil) }
+        switch symbol {
+        case "list.bullet.clipboard": return art(.job(jobID: nil))
+        case "person.3": return art(.yardPurchase(.helper(id: "apprentice")))
+        case "dollarsign.circle": return DesignArt.icon(.coin)
+        case "hammer": return DesignArt.icon(.hammer)
+        case "hand.raised.fill": return art(.yardPurchase(.handle))
+        case "star.circle.fill": return art(.yardPurchase(.perk))
+        case "person.line.dotted.person.fill": return art(.yardPurchase(.synergy))
+        case "paintpalette.fill": return DesignArt.icon(.palette)
+        case "trophy.fill": return art(.achievement)
+        case "bolt.badge.checkmark.fill": return art(.foremanRush)
+        case "sum": return art(.goldenNail)
+        case "shippingbox.fill": return art(.supplyCrate)
+        case "toolbox.fill": return art(.toolboxStamp)
+        default: return DesignArt.icon(.sparkle)
         }
-        let button = UIButton(configuration: config)
+    }
+
+    private func makeConfirmButton() -> UIButton {
+        let button = UIButton(type: .system)
+        DesignChrome.styleButton(button, .blueprint, title: summary.confirmButtonTitle, image: DesignArt.icon(.restore, size: 26), font: DesignTypography.buttonPrimary())
         button.accessibilityIdentifier = "renovationConfirmButton"
         button.accessibilityLabel = summary.confirmButtonTitle
         button.accessibilityHint = "Shows a second confirmation, then starts a fresh job site with permanent Blueprint bonus"
@@ -375,14 +340,7 @@ final class RenovationConfirmViewController: UIViewController {
     }
 
     private func makeCancelButton() -> UIButton {
-        var config = UIButton.Configuration.bordered()
-        config.title = "Not yet"
-        config.baseForegroundColor = ConstructionTheme.darkWood
-        config.background.strokeColor = Phase3Chrome.clipboardEdge
-        config.background.strokeWidth = 1.5
-        config.cornerStyle = .medium
-        config.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16)
-        let button = UIButton(configuration: config)
+        let button = DesignChrome.makeButton(.quiet, title: "Not yet")
         button.accessibilityLabel = "Not yet"
         button.accessibilityHint = "Dismiss without renovating"
         button.addTarget(self, action: #selector(cancelTapped), for: .touchUpInside)
@@ -396,8 +354,8 @@ final class RenovationConfirmViewController: UIViewController {
         label.textColor = color
         label.textAlignment = .center
         label.numberOfLines = 0
-        // Fixed system fonts here — Dynamic Type scaling on nested stretched stack
-        // views was producing empty chrome boxes during layout.
+        // Fonts are scaled once when built. Live adjustment inside these nested
+        // stacks was producing empty chrome boxes during layout.
         label.adjustsFontForContentSizeCategory = false
         label.setContentHuggingPriority(.required, for: .vertical)
         label.setContentCompressionResistancePriority(.required, for: .vertical)

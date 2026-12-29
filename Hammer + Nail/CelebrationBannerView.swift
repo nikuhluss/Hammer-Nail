@@ -333,7 +333,7 @@ final class CelebrationBannerView: UIView {
     }
 
     static func stampText(_ text: String, size: CGFloat, color: UIColor) -> NSAttributedString {
-        let base = UIFont.systemFont(ofSize: size, weight: .black)
+        let base = DesignTypography.roundedFixed(size: size, weight: .black)
         let font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: base, maximumPointSize: size * 1.5)
         return NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color, .kern: 1.4])
     }

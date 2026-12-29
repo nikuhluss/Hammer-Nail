@@ -11,184 +11,38 @@ import UIKit
 enum Phase3Chrome {
     // MARK: - Palette
 
-    /// Deep architect's blueprint navy.
-    static let blueprintNavy = UIColor(red: 0.08, green: 0.22, blue: 0.42, alpha: 1)
-    static let blueprintLine = UIColor(red: 0.55, green: 0.72, blue: 0.92, alpha: 0.55)
-    static let blueprintInk = UIColor(red: 0.92, green: 0.96, blue: 1.0, alpha: 1)
+    /// Softened architect's blueprint blue.
+    static let blueprintNavy = DesignPalette.hex(0x2A4A73)
+    static let blueprintLine = UIColor(red: 0.62, green: 0.77, blue: 0.94, alpha: 0.55)
+    static let blueprintInk = UIColor(red: 0.95, green: 0.97, blue: 1.0, alpha: 1)
 
-    /// Brass / gold carpentry nail.
-    static let brass = UIColor(red: 0.86, green: 0.68, blue: 0.28, alpha: 1)
-    static let brassDark = UIColor(red: 0.62, green: 0.42, blue: 0.12, alpha: 1)
-    static let brassLight = UIColor(red: 0.98, green: 0.90, blue: 0.55, alpha: 1)
-    static let brassInk = UIColor(red: 0.32, green: 0.20, blue: 0.05, alpha: 1)
+    /// Honey brass.
+    static let brass = DesignPalette.honey
+    static let brassDark = UIColor(red: 0.70, green: 0.48, blue: 0.14, alpha: 1)
+    static let brassLight = DesignPalette.hex(0xFFE9A8)
+    static let brassInk = DesignPalette.walnut
 
-    /// Clipboard / cardstock kraft.
-    static let clipboard = UIColor(red: 0.96, green: 0.92, blue: 0.82, alpha: 1)
-    static let clipboardEdge = UIColor(red: 0.62, green: 0.48, blue: 0.28, alpha: 1)
-    static let clipboardClip = UIColor(red: 0.55, green: 0.58, blue: 0.62, alpha: 1)
+    /// Clipboard / cardstock.
+    static let clipboard = DesignPalette.cream
+    static let clipboardEdge = DesignPalette.wood
+    static let clipboardClip = DesignPalette.hex(0xB9C3CC)
 
     /// Punch-card stamp green.
-    static let stampFill = UIColor(red: 0.18, green: 0.42, blue: 0.28, alpha: 1)
+    static let stampFill = UIColor(red: 0.20, green: 0.44, blue: 0.29, alpha: 1)
 
-    // MARK: - Golden Nail artwork
-
-    static func goldenNailImage(pointSize: CGFloat = 36) -> UIImage {
-        let size = CGSize(width: pointSize, height: pointSize)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = UIScreen.main.scale
-        format.opaque = false
-        return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
-            let cg = ctx.cgContext
-            let mid = CGPoint(x: size.width * 0.5, y: size.height * 0.48)
-
-            // Soft warm glow disc
-            let glow = UIBezierPath(ovalIn: CGRect(x: mid.x - pointSize * 0.38, y: mid.y - pointSize * 0.28, width: pointSize * 0.76, height: pointSize * 0.56))
-            cg.setFillColor(brassLight.withAlphaComponent(0.35).cgColor)
-            cg.addPath(glow.cgPath)
-            cg.fillPath()
-
-            // Nail head (brass disc with rim)
-            let headR = pointSize * 0.16
-            let head = UIBezierPath(ovalIn: CGRect(x: mid.x - headR, y: mid.y - headR * 1.35, width: headR * 2, height: headR * 2))
-            cg.setFillColor(brass.cgColor)
-            cg.addPath(head.cgPath)
-            cg.fillPath()
-            cg.setStrokeColor(brassDark.cgColor)
-            cg.setLineWidth(max(1.2, pointSize * 0.04))
-            cg.addPath(head.cgPath)
-            cg.strokePath()
-
-            // Highlight arc on head
-            cg.setStrokeColor(brassLight.cgColor)
-            cg.setLineWidth(max(1, pointSize * 0.03))
-            cg.addArc(
-                center: CGPoint(x: mid.x - headR * 0.25, y: mid.y - headR * 1.05),
-                radius: headR * 0.55,
-                startAngle: .pi * 1.1,
-                endAngle: .pi * 1.75,
-                clockwise: false
-            )
-            cg.strokePath()
-
-            // Shaft tapering to a point
-            let shaft = UIBezierPath()
-            let top = mid.y - headR * 0.15
-            shaft.move(to: CGPoint(x: mid.x - headR * 0.32, y: top))
-            shaft.addLine(to: CGPoint(x: mid.x + headR * 0.32, y: top))
-            shaft.addLine(to: CGPoint(x: mid.x + headR * 0.12, y: mid.y + pointSize * 0.32))
-            shaft.addLine(to: CGPoint(x: mid.x, y: mid.y + pointSize * 0.42))
-            shaft.addLine(to: CGPoint(x: mid.x - headR * 0.12, y: mid.y + pointSize * 0.32))
-            shaft.close()
-            cg.setFillColor(brass.cgColor)
-            cg.addPath(shaft.cgPath)
-            cg.fillPath()
-            cg.setStrokeColor(brassDark.cgColor)
-            cg.setLineWidth(max(1, pointSize * 0.03))
-            cg.addPath(shaft.cgPath)
-            cg.strokePath()
-
-            // Center shine line
-            cg.setStrokeColor(brassLight.withAlphaComponent(0.85).cgColor)
-            cg.setLineWidth(max(1, pointSize * 0.025))
-            cg.move(to: CGPoint(x: mid.x - headR * 0.05, y: top + 2))
-            cg.addLine(to: CGPoint(x: mid.x - headR * 0.02, y: mid.y + pointSize * 0.28))
-            cg.strokePath()
-        }
-    }
-
-    /// Two overlapping workshop badges showing the helpers a synergy pairs.
-    static func synergyPairImage(id: CrewSynergyID, pointSize: CGFloat = 40) -> UIImage {
-        let pair: (ToolGlyph, ToolGlyph)
-        switch id {
-        case .apprenticeFraming: pair = (.symbol("person.fill"), .symbol("person.3.fill"))
-        case .nailgunTapAssist: pair = (.nailGun, .symbol("hammer.fill"))
-        case .pneumaticCrane: pair = (.compressor, .crane)
-        }
-        let format = UIGraphicsImageRendererFormat()
-        format.opaque = false
-        let size = CGSize(width: pointSize, height: pointSize)
-        return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
-            let side = pointSize * 0.58
-            let first = CGRect(x: 1, y: 1, width: side, height: side)
-            let second = CGRect(x: pointSize - side - 1, y: pointSize - side - 1, width: side, height: side)
-            drawToolBadge(pair.0, in: first, fill: ConstructionTheme.hardHat, ink: ConstructionTheme.ink, context: ctx.cgContext)
-            drawToolBadge(pair.1, in: second, fill: ConstructionTheme.safetyOrange, ink: .white, context: ctx.cgContext)
-        }
-    }
-
-    private enum ToolGlyph {
-        case symbol(String)
-        case nailGun
-        case compressor
-        case crane
-    }
-
-    private static func drawToolBadge(
-        _ glyph: ToolGlyph,
-        in rect: CGRect,
-        fill: UIColor,
-        ink: UIColor,
-        context: CGContext
-    ) {
-        let badge = UIBezierPath(roundedRect: rect, cornerRadius: 6)
-        fill.setFill()
-        badge.fill()
-        ConstructionTheme.darkWood.setStroke()
-        badge.lineWidth = 1
-        badge.stroke()
-
-        let box = rect.insetBy(dx: rect.width * 0.16, dy: rect.height * 0.16)
-        if case .symbol(let name) = glyph {
-            guard let image = UIImage(systemName: name)?.withTintColor(ink, renderingMode: .alwaysOriginal) else { return }
-            let scale = min(box.width / image.size.width, box.height / image.size.height)
-            let fitted = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-            image.draw(in: CGRect(
-                x: box.midX - fitted.width / 2,
-                y: box.midY - fitted.height / 2,
-                width: fitted.width,
-                height: fitted.height
-            ))
-            return
-        }
-
-        // Custom tools are drawn on a unit square, then scaled into the badge.
-        context.saveGState()
-        context.translateBy(x: box.minX, y: box.minY)
-        context.scaleBy(x: box.width, y: box.height)
-        ink.setFill()
-        ink.setStroke()
-        func bar(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) {
-            UIBezierPath(rect: CGRect(x: x, y: y, width: width, height: height)).fill()
-        }
-        func disc(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat) {
-            UIBezierPath(ovalIn: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)).fill()
-        }
-        switch glyph {
-        case .symbol:
-            break
-        case .nailGun:
-            bar(0.0, 0.12, 0.72, 0.28)
-            bar(0.72, 0.18, 0.12, 0.16)
-            bar(0.84, 0.24, 0.16, 0.05)
-            bar(0.08, 0.40, 0.22, 0.52)
-            bar(0.52, 0.40, 0.14, 0.42)
-            bar(0.30, 0.56, 0.22, 0.08)
-        case .compressor:
-            UIBezierPath(roundedRect: CGRect(x: 0, y: 0.42, width: 1, height: 0.36), cornerRadius: 0.18).fill()
-            bar(0.18, 0.20, 0.34, 0.22)
-            bar(0.70, 0.28, 0.06, 0.16)
-            disc(0.73, 0.22, 0.12)
-            disc(0.22, 0.86, 0.12)
-            disc(0.78, 0.86, 0.12)
-        case .crane:
-            bar(0.24, 0.06, 0.12, 0.84)
-            bar(0.0, 0.18, 1.0, 0.10)
-            bar(0.0, 0.28, 0.16, 0.16)
-            bar(0.80, 0.28, 0.05, 0.28)
-            bar(0.70, 0.56, 0.25, 0.18)
-            bar(0.08, 0.88, 0.44, 0.10)
-        }
-        context.restoreGState()
+    /// Two overlapping illustrated badges showing the helpers a synergy pairs.
+    static func synergyPairImage(id: CrewSynergyID, pointSize: CGFloat = 52) -> UIImage {
+        let helpers = Phase3Catalog.crewSynergies.first { $0.id == id }?.prerequisites.map(\.helperID) ?? []
+        let first: CelebrationArtKind = helpers.first.map { .yardPurchase(.helper(id: $0)) } ?? .yardPurchase(.synergy)
+        let second: CelebrationArtKind = helpers.count > 1 ? .yardPurchase(.helper(id: helpers[1])) : .yardPurchase(.handle)
+        let side = (pointSize * 0.64).rounded()
+        return UIGraphicsImageRenderer(size: CGSize(width: pointSize, height: pointSize)).image { _ in
+            DesignArt.tile(first, size: side, wash: DesignPalette.honeyWash).draw(at: .zero)
+            let origin = CGPoint(x: pointSize - side, y: pointSize - side)
+            DesignPalette.card.setFill()
+            UIBezierPath(roundedRect: CGRect(origin: origin, size: CGSize(width: side, height: side)).insetBy(dx: -2, dy: -2), cornerRadius: side * 0.36).fill()
+            DesignArt.tile(second, size: side, wash: DesignPalette.orangeWash).draw(at: origin)
+        }.withRenderingMode(.alwaysOriginal)
     }
 
     // MARK: - Workshop toast
@@ -237,8 +91,10 @@ enum Phase3Chrome {
             let day = index + 1
             let chip = UILabel()
             chip.textAlignment = .center
-            chip.font = UIFont.systemFont(ofSize: 11, weight: .bold)
-            chip.layer.cornerRadius = 8
+            chip.font = DesignTypography.roundedFixed(size: 12, weight: .heavy)
+            DesignChrome.applyContinuousCorners(chip, radius: 13)
+            chip.adjustsFontSizeToFitWidth = true
+            chip.minimumScaleFactor = 0.7
             chip.clipsToBounds = true
             chip.adjustsFontForContentSizeCategory = false
             switch state {
@@ -246,18 +102,19 @@ enum Phase3Chrome {
                 chip.text = "✓\(day)"
                 chip.textColor = .white
                 chip.backgroundColor = stampFill
+                chip.accessibilityLabel = "Day \(day), claimed"
             case .today:
                 chip.text = "\(day)"
                 chip.textColor = brassInk
                 chip.backgroundColor = brass
                 chip.layer.borderWidth = 1.5
-                chip.layer.borderColor = brassDark.cgColor
+                chip.layer.borderColor = DesignPalette.honeyShade.cgColor
+                chip.accessibilityLabel = "Day \(day), today"
             case .upcoming:
                 chip.text = "\(day)"
                 chip.textColor = ConstructionTheme.inkSecondary
-                chip.backgroundColor = ConstructionTheme.sawdust
-                chip.layer.borderWidth = 1
-                chip.layer.borderColor = ConstructionTheme.steel.withAlphaComponent(0.35).cgColor
+                chip.backgroundColor = DesignPalette.parchment
+                chip.accessibilityLabel = "Day \(day), upcoming"
             }
             chip.heightAnchor.constraint(equalToConstant: 26).isActive = true
             row.addArrangedSubview(chip)
@@ -280,15 +137,20 @@ enum Phase3Chrome {
 
     static func makeStatTile(title: String, value: String) -> UIView {
         let tile = UIView()
-        tile.backgroundColor = ConstructionTheme.cardFill
-        tile.layer.cornerRadius = 10
-        tile.layer.borderWidth = 1
-        tile.layer.borderColor = clipboardEdge.withAlphaComponent(0.45).cgColor
+        DesignChrome.styleCard(
+            tile,
+            radius: DesignRadius.pill,
+            fill: DesignPalette.card
+        )
+        tile.isAccessibilityElement = true
+        tile.accessibilityLabel = "\(title), \(value)"
         tile.translatesAutoresizingMaskIntoConstraints = false
 
         let titleLabel = UILabel()
-        titleLabel.text = title.uppercased()
-        titleLabel.font = UIFont.systemFont(ofSize: 10, weight: .semibold)
+        titleLabel.text = title
+        titleLabel.font = DesignTypography.rounded(.caption1, weight: .semibold, maximumPointSize: 18)
+        titleLabel.adjustsFontSizeToFitWidth = true
+        titleLabel.minimumScaleFactor = 0.7
         titleLabel.textColor = ConstructionTheme.inkSecondary
         titleLabel.textAlignment = .center
         titleLabel.adjustsFontForContentSizeCategory = true
@@ -296,7 +158,7 @@ enum Phase3Chrome {
 
         let valueLabel = UILabel()
         valueLabel.text = value
-        valueLabel.font = ConstructionTheme.yardTitleFont()
+        valueLabel.font = DesignTypography.rounded(.headline, weight: .heavy, maximumPointSize: 24)
         valueLabel.textColor = ConstructionTheme.ink
         valueLabel.textAlignment = .center
         valueLabel.adjustsFontSizeToFitWidth = true
@@ -328,9 +190,9 @@ enum Phase3Chrome {
     static func blueprintSectionContainer(title: String) -> UIView {
         let container = UIView()
         container.backgroundColor = blueprintNavy
-        container.layer.cornerRadius = 10
+        DesignChrome.applyContinuousCorners(container, radius: DesignRadius.card)
         container.clipsToBounds = true
-        container.layer.borderWidth = 1
+        container.layer.borderWidth = DesignStroke.soft
         container.layer.borderColor = blueprintLine.cgColor
 
         // Subtle drafting grid — clear, non-opaque so navy shows through.
@@ -342,10 +204,9 @@ enum Phase3Chrome {
         container.addSubview(grid)
 
         let label = UILabel()
-        label.text = title
-        label.font = ConstructionTheme.yardSectionFont()
-        label.textColor = blueprintInk
-        label.numberOfLines = 2
+        label.attributedText = DesignChrome.sectionHeading(title, ink: blueprintInk, detailInk: blueprintInk)
+        label.accessibilityTraits = .header
+        label.numberOfLines = 0
         label.adjustsFontForContentSizeCategory = true
         label.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(label)
@@ -355,10 +216,10 @@ enum Phase3Chrome {
             grid.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             grid.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             grid.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            label.topAnchor.constraint(equalTo: container.topAnchor, constant: 10),
-            label.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -10),
-            label.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
-            label.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
+            label.topAnchor.constraint(equalTo: container.topAnchor, constant: 12),
+            label.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -12),
+            label.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 16),
+            label.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -16),
         ])
         return container
     }
@@ -381,7 +242,7 @@ final class BlueprintGridView: UIView {
     override func draw(_ rect: CGRect) {
         guard let ctx = UIGraphicsGetCurrentContext() else { return }
         ctx.clear(rect)
-        ctx.setStrokeColor(Phase3Chrome.blueprintLine.withAlphaComponent(0.35).cgColor)
+        ctx.setStrokeColor(Phase3Chrome.blueprintLine.withAlphaComponent(0.22).cgColor)
         ctx.setLineWidth(0.5)
         let step: CGFloat = 14
         var x: CGFloat = 0

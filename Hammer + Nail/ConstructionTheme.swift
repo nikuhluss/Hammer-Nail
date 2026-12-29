@@ -8,106 +8,73 @@
 import UIKit
 
 enum ConstructionTheme {
-    static let wood = UIColor(red: 0.55, green: 0.36, blue: 0.20, alpha: 1)
-    static let darkWood = UIColor(red: 0.32, green: 0.20, blue: 0.10, alpha: 1)
-    /// Near-black wood ink for primary body text on light cards (high contrast).
-    static let ink = UIColor(red: 0.14, green: 0.09, blue: 0.05, alpha: 1)
-    /// Secondary copy that stays readable on sawdust / white cards (~7:1 on white).
-    static let inkSecondary = UIColor(red: 0.28, green: 0.20, blue: 0.14, alpha: 1)
-    static let hardHat = UIColor(red: 0.95, green: 0.72, blue: 0.12, alpha: 1)
-    static let safetyOrange = UIColor(red: 0.93, green: 0.45, blue: 0.12, alpha: 1)
-    static let blueprint = UIColor(red: 0.10, green: 0.28, blue: 0.48, alpha: 1)
-    static let sawdust = UIColor(red: 0.93, green: 0.88, blue: 0.78, alpha: 1)
-    static let steel = UIColor(red: 0.45, green: 0.48, blue: 0.52, alpha: 1)
-    /// Opaque card fill — translucent white washed out secondary text.
-    static let cardFill = UIColor(red: 0.99, green: 0.97, blue: 0.93, alpha: 1)
-    /// Deep jobsite green for Owned badges — pairs with near-white label for WCAG AAA contrast.
-    static let ownedBadgeFill = UIColor(red: 0.06, green: 0.33, blue: 0.22, alpha: 1)
-    /// Near-white mint on `ownedBadgeFill` (not dimmed gray-on-gray).
-    static let ownedBadgeLabel = UIColor(red: 0.94, green: 0.99, blue: 0.95, alpha: 1)
-    /// Shop Buy pill — slightly deeper than `safetyOrange` so white label clears large-text AA (3:1).
-    static let shopBuyFill = UIColor(red: 0.85, green: 0.38, blue: 0.08, alpha: 1)
+    // Aliases kept for existing call sites. Values live in `DesignPalette`.
+    static let wood = DesignPalette.wood
+    static let darkWood = DesignPalette.outline
+    static let ink = DesignPalette.walnut
+    static let inkSecondary = DesignPalette.walnutSoft
+    static let hardHat = DesignPalette.honey
+    /// Decorative orange. Use `DesignPalette.warmOrange` behind white text.
+    static let safetyOrange = DesignPalette.tangerine
+    static let blueprint = DesignPalette.blueprint
+    static let sawdust = DesignPalette.cream
+    static let steel = DesignPalette.mist
+    static let cardFill = DesignPalette.card
+    static let ownedBadgeFill = DesignPalette.ownedFill
+    static let ownedBadgeLabel = DesignPalette.ownedLabel
+    static let shopBuyFill = DesignPalette.warmOrange
 
-    // MARK: - Dynamic Type (Contractor Yard / Shop readability)
+    // MARK: - Dynamic Type (SF Pro Rounded — matches illustrated banners)
 
     static func yardTitleFont() -> UIFont {
-        preferredFont(textStyle: .headline, weight: .semibold)
+        DesignTypography.headline()
     }
 
     static func yardBodyFont() -> UIFont {
-        preferredFont(textStyle: .subheadline, weight: .regular)
+        DesignTypography.subheadline()
     }
 
     static func yardMetaFont() -> UIFont {
-        preferredFont(textStyle: .footnote, weight: .medium)
+        DesignTypography.footnote()
     }
 
     static func yardHeaderFont() -> UIFont {
-        preferredFont(textStyle: .title3, weight: .bold)
+        DesignTypography.title3()
     }
 
     static func yardSectionFont() -> UIFont {
-        preferredFont(textStyle: .footnote, weight: .semibold)
+        DesignTypography.footnoteSemibold()
     }
 
     static func yardBuyFont() -> UIFont {
-        preferredFont(textStyle: .subheadline, weight: .bold)
+        DesignTypography.subheadlineBold()
     }
 
-    /// Bold modal / overlay titles (Menu, Customize) — stays dark on light panels in Dark Mode.
+    /// Bold modal / overlay titles (Menu, Customize) — rounded display weight.
     static func menuTitleFont() -> UIFont {
-        preferredFont(textStyle: .title2, weight: .bold)
+        DesignTypography.title()
     }
 
     static func menuOptionFont() -> UIFont {
-        preferredFont(textStyle: .body, weight: .semibold)
+        DesignTypography.bodySemibold()
     }
 
     static func navigationTitleFont() -> UIFont {
-        preferredFont(textStyle: .headline, weight: .bold)
+        DesignTypography.headline()
     }
 
     static func shopPriceFont() -> UIFont {
-        preferredFont(textStyle: .headline, weight: .bold)
-    }
-
-    private static func preferredFont(textStyle: UIFont.TextStyle, weight: UIFont.Weight) -> UIFont {
-        let base = UIFont.preferredFont(forTextStyle: textStyle)
-        let descriptor = base.fontDescriptor.addingAttributes([
-            .traits: [UIFontDescriptor.TraitKey.weight: weight]
-        ])
-        return UIFont(descriptor: descriptor, size: base.pointSize)
+        DesignTypography.headline()
     }
 
     /// Opaque high-contrast bar chrome shared by Shop / Yard / Settings modals.
     static func makeReadableNavigationBarAppearance() -> UINavigationBarAppearance {
-        let appearance = UINavigationBarAppearance()
-        appearance.configureWithOpaqueBackground()
-        appearance.backgroundColor = cardFill
-        appearance.backgroundEffect = nil
-        appearance.shadowColor = UIColor(white: 0.75, alpha: 1)
-        let titleAttributes: [NSAttributedString.Key: Any] = [
-            .foregroundColor: ink,
-            .font: navigationTitleFont()
-        ]
-        appearance.titleTextAttributes = titleAttributes
-        appearance.largeTitleTextAttributes = titleAttributes
-        return appearance
+        DesignChrome.makeReadableNavigationBarAppearance()
     }
 
     /// Applies opaque high-contrast navigation bar styling for modal sheets.
     static func applyReadableNavigationBar(to navigationController: UINavigationController) {
-        let appearance = makeReadableNavigationBarAppearance()
-        let bar = navigationController.navigationBar
-        bar.standardAppearance = appearance
-        bar.scrollEdgeAppearance = appearance
-        bar.compactAppearance = appearance
-        if #available(iOS 15.0, *) {
-            bar.compactScrollEdgeAppearance = appearance
-        }
-        bar.tintColor = blueprint
-        bar.isTranslucent = false
-        bar.prefersLargeTitles = false
+        DesignChrome.applyReadableNavigationBar(to: navigationController)
     }
 
     static func formatBucks(_ value: Int) -> String {

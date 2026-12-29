@@ -35,7 +35,7 @@ final class CosmeticPickerViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = ConstructionTheme.sawdust
+        view.backgroundColor = DesignArt.paperBackground
         title = "Nail Finishes & Board Stains"
 
         navigationItem.rightBarButtonItem = UIBarButtonItem(
@@ -51,13 +51,13 @@ final class CosmeticPickerViewController: UIViewController {
         view.addSubview(scrollView)
 
         stack.axis = .vertical
-        stack.spacing = 16
+        stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
         scrollView.addSubview(stack)
 
         previewView.translatesAutoresizingMaskIntoConstraints = false
-        previewView.backgroundColor = ConstructionTheme.cardFill
-        previewView.layer.cornerRadius = 14
+        DesignChrome.styleCard(previewView, fill: DesignPalette.blueprintWash, borderColor: DesignPalette.blueprintSoft)
+        previewScene.background.contents = DesignPalette.blueprintWash
         previewView.clipsToBounds = true
         previewView.scene = previewScene
         previewView.allowsCameraControl = false
@@ -120,13 +120,15 @@ final class CosmeticPickerViewController: UIViewController {
             equipped = gameModel.state.equippedBoardStainID == cosmetic.id
         }
 
-        let card = UIButton(type: .system)
-        card.backgroundColor = ConstructionTheme.cardFill
-        card.layer.cornerRadius = 12
-        card.layer.borderWidth = equipped ? 2 : 1
-        card.layer.borderColor = equipped
-            ? ConstructionTheme.blueprint.cgColor
-            : ConstructionTheme.steel.withAlphaComponent(0.28).cgColor
+        let card = UIButton(type: .custom)
+        DesignChrome.styleCard(
+            card,
+            fill: unlocked ? DesignPalette.card : DesignPalette.parchment,
+            borderColor: equipped ? DesignPalette.sage : DesignPalette.border,
+            borderWidth: equipped ? DesignStroke.bold : DesignStroke.soft
+        )
+        DesignMotion.attachPressAnimation(to: card)
+        if equipped { card.accessibilityTraits.insert(.selected) }
         card.contentHorizontalAlignment = .left
         card.tag = index
         card.accessibilityIdentifier = "cosmetic.\(cosmetic.id)"
@@ -136,7 +138,9 @@ final class CosmeticPickerViewController: UIViewController {
 
         let swatch = UIView()
         swatch.backgroundColor = cosmetic.color
-        swatch.layer.cornerRadius = 10
+        swatch.layer.cornerRadius = 20
+        swatch.layer.borderWidth = DesignStroke.soft
+        swatch.layer.borderColor = DesignPalette.borderStrong.cgColor
         swatch.translatesAutoresizingMaskIntoConstraints = false
         swatch.isUserInteractionEnabled = false
 
@@ -144,6 +148,7 @@ final class CosmeticPickerViewController: UIViewController {
         title.text = cosmetic.name
         title.font = ConstructionTheme.yardTitleFont()
         title.textColor = ConstructionTheme.ink
+        title.numberOfLines = 0
         title.adjustsFontForContentSizeCategory = true
         title.translatesAutoresizingMaskIntoConstraints = false
         title.isUserInteractionEnabled = false
@@ -179,22 +184,32 @@ final class CosmeticPickerViewController: UIViewController {
         card.addSubview(swatch)
         card.addSubview(title)
         card.addSubview(detail)
+        var textInset: CGFloat = -16
+        if equipped || !unlocked {
+            let badge = DesignArt.imageView(equipped ? .check : .lock, size: 28)
+            card.addSubview(badge)
+            NSLayoutConstraint.activate([
+                badge.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -14),
+                badge.centerYAnchor.constraint(equalTo: card.centerYAnchor)
+            ])
+            textInset = -52
+        }
 
         NSLayoutConstraint.activate([
             card.heightAnchor.constraint(greaterThanOrEqualToConstant: 76),
 
             swatch.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 14),
             swatch.centerYAnchor.constraint(equalTo: card.centerYAnchor),
-            swatch.widthAnchor.constraint(equalToConstant: 36),
-            swatch.heightAnchor.constraint(equalToConstant: 36),
+            swatch.widthAnchor.constraint(equalToConstant: 40),
+            swatch.heightAnchor.constraint(equalToConstant: 40),
 
             title.topAnchor.constraint(equalTo: card.topAnchor, constant: 12),
             title.leadingAnchor.constraint(equalTo: swatch.trailingAnchor, constant: 12),
-            title.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16),
+            title.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: textInset),
 
             detail.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 4),
             detail.leadingAnchor.constraint(equalTo: title.leadingAnchor),
-            detail.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16),
+            detail.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: textInset),
             detail.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -14)
         ])
 
@@ -274,7 +289,7 @@ final class CosmeticPickerViewController: UIViewController {
         let finish = EarnableCosmeticCatalog.nailFinish(id: gameModel.state.equippedNailFinishID)
         let species = gameModel.displayWoodSpecies
 
-        let boardGeo = SCNBox(width: 2.4, height: 0.9, length: 1.4, chamferRadius: 0.04)
+        let boardGeo = SCNBox(width: 2.4, height: 0.9, length: 1.4, chamferRadius: 0.1)
         boardGeo.materials = MapleWoodStyle.boxMaterials(for: species)
         let board = SCNNode(geometry: boardGeo)
         board.position = SCNVector3(0, -0.55, 0)
