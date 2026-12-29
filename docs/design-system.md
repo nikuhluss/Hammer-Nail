@@ -1,94 +1,118 @@
 # Hammer! design system
 
-Soft, whimsical woodshop chrome that matches the illustrated celebration banners
-(`docs/screenshots/banners/`). Currency is always **Builder Bucks**. Brand is **Hammer!**.
+The whole game shares the soft, playful look of the illustrated celebration banners
+([`screenshots/banners/`](screenshots/banners/)): cream paper, walnut ink, rounded type,
+and small outlined illustrations. The currency is always written **Builder Bucks**.
 
-## Goals
+## Where things live
 
-- One cohesive look: cream parchment, soft walnut ink, honey secondary, warm orange primary, soft blueprint blue, sage owned.
-- Rounded, friendly type (SF Pro Rounded via `UIFontDescriptor.SystemDesign.rounded`) with Dynamic Type.
-- Continuous corner curves, soft shadows, consistent stroke widths and spacing.
-- Illustrated touches (soft padlock, stitch borders, twinkles) without clutter.
-- Accessibility: WCAG AA text contrast, VoiceOver labels, Reduce Motion press/celebration paths, soft dark-mode palette variants.
-
-## Source of truth
-
-| Piece | File |
+| Piece | Location |
 | --- | --- |
-| Palette, type, spacing, radii, shadows, chrome helpers, doodle art | `Hammer + Nail/DesignSystem.swift` |
-| Legacy bridge (Yard / Shop / format helpers still call these) | `Hammer + Nail/ConstructionTheme.swift` |
-| Celebration ribbon / kraft / brass themes | `CelebrationStyle.swift`, `CelebrationBannerView.swift` |
-| Blueprint / brass Phase 3 chrome | `Phase3Chrome.swift` |
+| Colors, type, spacing, radii, strokes, shadows, motion, buttons, art helpers | `Hammer + Nail/DesignSystem.swift` |
+| Older color and font names, now aliases of the tokens above | `Hammer + Nail/ConstructionTheme.swift` |
+| Blueprint and brass colors, stat tiles, punch strip | `Hammer + Nail/Phase3Chrome.swift` |
+| Small icons | `Assets.xcassets/Doodles` (`DesignDoodle`) |
+| Illustrations for jobs, helpers, perks, and rewards | `Assets.xcassets/Celebrations` (`CelebrationArtKind`) |
+| Tests | `Hammer + NailTests/DesignSystemTests.swift` |
 
-`ConstructionTheme` fonts and nav-bar helpers now forward to `DesignTypography` / `DesignChrome` so existing call sites pick up rounded type automatically.
+## Color
 
-## Tokens
-
-### Palette (`DesignPalette` / `ConstructionTheme`)
-
-| Token | Role |
-| --- | --- |
-| Cream / parchment / sawdust | Screen backgrounds |
-| Walnut / ink | Primary text |
-| Walnut soft / inkSecondary | Secondary text |
-| Honey / hardHat | Secondary buttons (Contractor Yard) |
-| Warm orange / safetyOrange / shopBuyFill | Primary CTAs |
-| Soft blueprint | Links, job accents, About actions |
-| Sage / ownedBadgeFill | Owned / success |
-| Mist / steel | Borders only (never sole affordability cue) |
-
-Dark Mode uses softer cream-on-walnut surfaces via dynamic `DesignPalette` colors; opaque light cards remain the default modal fill for contrast.
-
-### Typography (`DesignTypography`)
-
-All UI fonts prefer **SF Pro Rounded** + Dynamic Type:
-
-- HUD: `hudStat`, `hudSecondary`, `hudMeta`
-- Lists: `headline`, `subheadline`, `footnote`
-- Buttons: `buttonPrimary`, `buttonSecondary`, `buttonPill`
-- Fixed Core Graphics (Build Card): `roundedFixed(size:weight:)`
-
-### Shape & motion
-
-- Radii: chip 8 · pill 14 · card 16 · sheet 20 · button 14 (`DesignRadius`)
-- `cornerCurve = .continuous` via `DesignChrome.applyContinuousCorners`
-- Soft card / button / pill shadows (`DesignShadow`)
-- Gentle press scale (skipped when Reduce Motion is on)
-
-### Buttons
-
-| Style | Helper | Look |
+| Token | Hex | Use |
 | --- | --- | --- |
-| Primary | `DesignChrome.stylePrimaryButton` | Warm orange, white label |
-| Secondary | `DesignChrome.styleSecondaryButton` | Honey, walnut label |
-| Pill | `DesignChrome.stylePillButton` | Compact cost / Ready cues |
+| `cream` | `#F8EEDB` | Screen background |
+| `card` | `#FFF9EE` | Cards and panels |
+| `parchment` | `#F1E4CC` | Locked rows, unavailable pills, tracks |
+| `walnut` | `#2E1A0E` | Primary text |
+| `walnutSoft` / `walnutMuted` | `#5E3F29` / `#7A4E2C` | Secondary text |
+| `honey` | `#F6C65B` | Secondary actions, with walnut text |
+| `warmOrange` | `#B84C10` | Primary actions, with white text |
+| `orangeInk` | `#A8460F` | Orange text and links |
+| `tangerine` | `#ED731F` | Decoration only, such as progress bars |
+| `blueprint` | `#2C5684` | Blueprint text and fills |
+| `sage` / `sageInk` | `#3B7A50` / `#2F5E3C` | Switches and success text |
+| `ownedFill` | `#24573A` | Owned badges |
+| `outline` | `#4A2C17` | Illustration outlines, borders, shadows |
 
-## Settings layout (HIG)
+Each accent also has a pale `…Wash` surface. Every text color clears 4.5:1 on every light
+surface, and every button style clears 4.5:1. `DesignSystemTests` enforces both.
 
-Canonical order in `SettingsSectionID.displayOrder`:
+The game has always used one fixed light palette. `DesignChrome.applyAppAppearance(to:)`
+pins the window to light mode, so system controls and alerts match it in Dark Mode too.
+The same call and the `AccentColor` asset tint system alerts.
 
-1. Sound & Haptics  
-2. Hammer Side  
-3. **Game Center**  
-4. iCloud  
-5. **Purchases** — Restore Purchases (+ short note)  
-6. **About** — Privacy Policy, Support, version/build, credits  
+## Type
 
-Game Center stays above Purchases. Privacy Policy and Restore Purchases are no longer free-floating at the bottom without section context. Shop may still offer Restore for the IAP flow.
+`DesignTypography` builds SF Pro Rounded with `UIFontDescriptor.withDesign(.rounded)` and
+scales it through `UIFontMetrics`. Use `rounded(_:weight:)` for a text style or
+`scaled(size:weight:)` for a custom base size. The HUD, menu, and buttons cap their growth
+so they stay on screen. `roundedFixed` is reserved for rendered images, the navigation bar,
+and segmented controls, which offer the Large Content Viewer.
 
-## Where it applies
+## Shape, spacing, and motion
 
-HUD stats, Ready pill, HAMMER / CONTRACTOR YARD, Jobsite menu, Contractor Yard rows (incl. soft padlock locked state), Customize, Blueprint Renovation, Welcome Back, Trophy Shelf, Build Card, Shop, Settings, alerts, empty states. SceneKit key/fill lighting and helper materials are warmed slightly to match parchment without changing gameplay.
+- Spacing: 4, 8, 12, 16, 24, 32.
+- Radii: chip 10, pill 16, button 18, card 20, sheet 28, all with `.continuous` corners.
+- Strokes: 1, 1.5 (default), 2.5.
+- Shadows are tinted walnut and kept soft.
+- Buttons shrink slightly when pressed. With Reduce Motion on, presses, panel entrances,
+  and the Customize preview spin are skipped.
+
+## Components
+
+```swift
+let button = DesignChrome.makeButton(.primary, title: "Back to the Board")
+DesignChrome.styleCard(card, shadowed: true)
+DesignChrome.addStitchBorder(to: card)
+let icon = DesignArt.imageView(.lock)
+let art = DesignArt.tile(.job(jobID: job.id))
+```
+
+| Style | Look | Use |
+| --- | --- | --- |
+| `.primary` | Orange, white text | The main action on a screen |
+| `.secondary` | Honey, walnut text | Supporting actions |
+| `.blueprint` | Blue, white text | Renovation |
+| `.quiet` | Cream with border | Cancel and utility actions |
+| `.pill`, `.pillUnavailable`, `.pillSuccess` | Capsule | Cost and status pills |
+
+Use `styleLegacyButton` only where code changes a button's fill in place.
+
+## Illustrations
+
+Doodles are 48-point SVGs drawn like the banner art: a `#4A2C17` outline about 2.6 wide,
+round caps and joins, and flat warm fills. To add one, add an imageset named
+`doodle-<name>` and a matching `DesignDoodle` case. Locked items use the doodle padlock
+and owned items use the doodle check. Keep stitched borders for one or two focal panels
+per screen.
+
+In the 3D scene, lighting is warmer and softer, the hammer and board have rounder edges,
+and helper figures are rounded with small faces. Geometry counts stay low.
+
+## Settings
+
+`SettingsSectionID.displayOrder` sets the order of the grouped list:
+
+1. Sound & Haptics
+2. Hammer Side
+3. Game Center
+4. iCloud
+5. Purchases, with Restore Purchases
+6. About, with Privacy Policy, Support, Credits, and Version
+
+Support and Credits open in-app pages, so they work offline. Keep the Support answers in
+`SettingsAboutCopy` consistent with `site/support.md`. The Jobsite Shop repeats Restore
+Purchases and Privacy Policy in a footer below its catalog.
 
 ## Screenshots
 
-Committed samples: `docs/screenshots/design-system/`.  
-Banner reference: `docs/screenshots/banners/`.
+Each image shows the previous look on the left and the new look on the right.
 
-## Tests
+![HUD](screenshots/design-system/hud.png)
+![Contractor Yard](screenshots/design-system/yard.png)
+![Customize](screenshots/design-system/customize.png)
+![Settings](screenshots/design-system/settings.png)
+![Renovation](screenshots/design-system/renovation.png)
+![Welcome Back](screenshots/design-system/welcome_back.png)
 
-`Hammer + NailTests/DesignSystemTests.swift` — section order, contrast, rounded design, tokens, soft padlock.
-
-## Out of scope
-
-No changes to Builder Bucks economy formulas, prices, IAP IDs, Game Center IDs, bundle ID, or save keys (parallel balance pass owns those).
+`ASCScreenshotUITests/testCaptureDesignSystemExtras` captures the menu, Settings, and
+Welcome Back. `ci_scripts/capture_asc_screenshots.sh` captures the App Store set.
