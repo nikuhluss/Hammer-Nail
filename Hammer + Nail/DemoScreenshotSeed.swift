@@ -10,7 +10,7 @@ import Foundation
 
 enum DemoScreenshotSeed {
     static let launchArgument = "-ASCScreenshots"
-    /// Holds one celebration on screen for banner screenshot capture (`-CelebrationBannerPreview=job|mark|golden|renovated`).
+    /// Debug builds only: `-CelebrationBannerPreview=<kind>` pins one celebration on screen.
     static let celebrationBannerPreviewArgument = "-CelebrationBannerPreview"
     static let outputDirectoryEnv = "ASC_SCREENSHOT_OUTPUT"
     static let isolatedDirectoryName = "HammerNailASCScreenshots"
@@ -20,20 +20,17 @@ enum DemoScreenshotSeed {
             || celebrationBannerPreviewKind != nil
     }
 
-    /// When set, the game freezes like ASC mode and presents one long-lived celebration.
-    static var celebrationBannerPreviewKind: String? {
+    /// When set, the game uses the isolated demo save and pins one celebration.
+    static let celebrationBannerPreviewKind: String? = {
+        #if DEBUG
         let prefix = "\(celebrationBannerPreviewArgument)="
-        for arg in ProcessInfo.processInfo.arguments {
-            if arg.hasPrefix(prefix) {
-                let kind = String(arg.dropFirst(prefix.count)).lowercased()
-                return kind.isEmpty ? nil : kind
-            }
-            if arg == celebrationBannerPreviewArgument {
-                return "job"
-            }
-        }
+        guard let arg = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix(prefix) }) else { return nil }
+        let kind = String(arg.dropFirst(prefix.count)).lowercased()
+        return kind.isEmpty ? nil : kind
+        #else
         return nil
-    }
+        #endif
+    }()
 
     /// Isolated save directory under Application Support — never the production folder.
     static var isolatedDirectory: URL {

@@ -873,7 +873,7 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
 
     @objc private func buyHandleTapped(_ sender: UIButton) {
         let result = gameModel.buyNextHandle()
-        showPurchaseToast(result)
+        showPurchaseToast(result, kind: .handle)
         refreshHeader()
         delegate?.yardDidChangeGameState()
     }
@@ -881,7 +881,7 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
     @objc private func buyHelperTapped(_ sender: UIButton) {
         let helper = GameCatalog.helpers[sender.tag]
         let result = gameModel.buyHelper(id: helper.id, quantity: buyQuantity)
-        showPurchaseToast(result)
+        showPurchaseToast(result, kind: .helper(id: helper.id))
         refreshHeader()
         delegate?.yardDidChangeGameState()
     }
@@ -889,7 +889,7 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
     @objc private func buyPerkTapped(_ sender: UIButton) {
         let perk = Phase3Catalog.blueprintPerks[sender.tag]
         let result = gameModel.buyBlueprintPerkRank(perk.id)
-        showPurchaseToast(result)
+        showPurchaseToast(result, kind: .perk)
         refreshHeader()
         delegate?.yardDidChangeGameState()
     }
@@ -897,7 +897,7 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
     @objc private func buySynergyTapped(_ sender: UIButton) {
         let synergy = Phase3Catalog.crewSynergies[sender.tag]
         let result = gameModel.buyCrewSynergy(synergy.id)
-        showPurchaseToast(result)
+        showPurchaseToast(result, kind: .synergy)
         refreshHeader()
         delegate?.yardDidChangeGameState()
     }
@@ -909,9 +909,9 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
         present(controller, animated: true)
     }
 
-    private func showPurchaseToast(_ result: PurchaseResult) {
+    private func showPurchaseToast(_ result: PurchaseResult, kind: YardPurchaseKind) {
         Phase3Chrome.showCelebration(
-            .yardPurchase(message: result.message, success: result.success),
+            .yardPurchase(message: result.message, success: result.success, kind: kind),
             in: view
         ) {
             $0.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -16)
@@ -927,7 +927,13 @@ extension YardViewController: RenovationConfirmViewControllerDelegate {
         if result.success {
             // Major flourish on the Yard first; jobsite HUD refreshes via delegate.
             CelebrationPresenter.presentFlourish(
-                .renovationComplete(blueprintsEarned: result.blueprintsEarned, message: result.message),
+                .renovationComplete(
+                    blueprintsEarned: result.blueprintsEarned,
+                    message: result.message,
+                    starterToolboxBucks: Phase3Catalog.starterToolboxBuilderBucks(
+                        rank: gameModel.blueprintPerkRank(.starterToolbox)
+                    )
+                ),
                 in: view
             )
         } else {

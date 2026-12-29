@@ -14,10 +14,10 @@ struct JobCompletionBannerItem: Equatable {
     let blurb: String
     let builderBucksEarned: Int
     let completedJobCount: Int
-    /// Catalog id of the featured job (nil for Work Orders) — drives celebration art.
-    let jobID: String?
     /// False when a batch also finished a main chapter, so that chapter isn't announced as a Work Order.
     let isWorkOrdersOnly: Bool
+    /// Catalog id of the latest main job in the batch (nil for Work Orders). Picks the banner art.
+    var jobID: String? = nil
 
     var title: String {
         if isWorkOrdersOnly {
@@ -36,14 +36,14 @@ struct JobCompletionBannerItem: Equatable {
 
     static func from(jobs: [JobDefinition], bucks: Int) -> JobCompletionBannerItem? {
         guard let last = jobs.last else { return nil }
-        let isWorkOrdersOnly = !jobs.contains { job in GameCatalog.jobs.contains { $0.id == job.id } }
+        let featured = jobs.last { job in GameCatalog.jobs.contains { $0.id == job.id } }
         return JobCompletionBannerItem(
             jobName: jobs.count == 1 ? last.name : jobs.map(\.name).joined(separator: ", "),
             blurb: last.blurb,
             builderBucksEarned: bucks,
             completedJobCount: jobs.count,
-            jobID: isWorkOrdersOnly ? nil : last.id,
-            isWorkOrdersOnly: isWorkOrdersOnly
+            isWorkOrdersOnly: featured == nil,
+            jobID: featured?.id
         )
     }
 }

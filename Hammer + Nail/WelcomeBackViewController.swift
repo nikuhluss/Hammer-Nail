@@ -47,7 +47,7 @@ final class WelcomeBackViewController: UIViewController {
         clipboard.layer.shadowColor = UIColor.black.cgColor
         clipboard.layer.shadowOpacity = 0.18
         clipboard.layer.shadowRadius = 14
-        clipboard.layer.shadowOffset = CGSize(width: 0, height: 5)
+        clipboard.layer.shadowOffset = CGSize(width: 0, height: 6)
         clipboard.translatesAutoresizingMaskIntoConstraints = false
         clipboard.accessibilityIdentifier = "welcomeBackCard"
 
@@ -55,28 +55,14 @@ final class WelcomeBackViewController: UIViewController {
         clipBar.layer.cornerRadius = 5
         clipBar.translatesAutoresizingMaskIntoConstraints = false
 
-        let stampRibbon = UIView()
-        stampRibbon.backgroundColor = ConstructionTheme.darkWood
-        stampRibbon.layer.cornerRadius = 8
-        stampRibbon.layer.cornerCurve = .continuous
-        stampRibbon.translatesAutoresizingMaskIntoConstraints = false
-        let stampLabel = UILabel()
-        stampLabel.attributedText = NSAttributedString(
-            string: "SHIFT REPORT",
-            attributes: [
-                .font: UIFont.systemFont(ofSize: 12, weight: .heavy),
-                .foregroundColor: UIColor.white,
-                .kern: 1.8
-            ]
+        let stampRibbon = CelebrationRibbonView(
+            text: "SHIFT REPORT",
+            fill: CelebrationTheme.kraft.ribbonFill,
+            shade: CelebrationTheme.kraft.ribbonShade,
+            ink: CelebrationTheme.kraft.ribbonInk
         )
-        stampLabel.textAlignment = .center
-        stampLabel.translatesAutoresizingMaskIntoConstraints = false
-        stampRibbon.addSubview(stampLabel)
-
-        let shiftArt = CelebrationIllustrationView()
-        shiftArt.artKind = .welcomeBack
-        shiftArt.theme = .kraft
-        shiftArt.translatesAutoresizingMaskIntoConstraints = false
+        let shiftArt = CelebrationIllustrationView(artKind: .welcomeBack)
+        shiftArt.heightAnchor.constraint(equalToConstant: 120).isActive = true
 
         titleLabel.text = "While You Were Away"
         titleLabel.font = ConstructionTheme.yardHeaderFont()
@@ -87,7 +73,7 @@ final class WelcomeBackViewController: UIViewController {
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         titleLabel.accessibilityTraits = .header
 
-        subtitleLabel.text = "Foreman’s Shift Report — offline earnings from your helpers and jobs."
+        subtitleLabel.text = "Your crew kept busy while you were gone."
         subtitleLabel.font = ConstructionTheme.yardBodyFont()
         subtitleLabel.textColor = ConstructionTheme.inkSecondary
         subtitleLabel.textAlignment = .center
@@ -176,8 +162,6 @@ final class WelcomeBackViewController: UIViewController {
         stack.axis = .vertical
         stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
-        shiftArt.heightAnchor.constraint(equalToConstant: 88).isActive = true
-        shiftArt.widthAnchor.constraint(equalToConstant: 120).isActive = true
         let scroll = UIScrollView()
         scroll.alwaysBounceVertical = false
         scroll.translatesAutoresizingMaskIntoConstraints = false
@@ -185,13 +169,6 @@ final class WelcomeBackViewController: UIViewController {
         clipboard.addSubview(scroll)
         clipboard.addSubview(clipBar)
         view.addSubview(clipboard)
-
-        NSLayoutConstraint.activate([
-            stampLabel.topAnchor.constraint(equalTo: stampRibbon.topAnchor, constant: 7),
-            stampLabel.bottomAnchor.constraint(equalTo: stampRibbon.bottomAnchor, constant: -7),
-            stampLabel.leadingAnchor.constraint(equalTo: stampRibbon.leadingAnchor, constant: 12),
-            stampLabel.trailingAnchor.constraint(equalTo: stampRibbon.trailingAnchor, constant: -12),
-        ])
 
         let fillWidth = clipboard.widthAnchor.constraint(equalTo: view.widthAnchor, constant: -48)
         fillWidth.priority = .defaultHigh

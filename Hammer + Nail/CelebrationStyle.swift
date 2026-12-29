@@ -31,25 +31,9 @@ enum CelebrationIntensity: Equatable {
         case .major: return 72
         }
     }
-
-    var entranceScale: CGFloat {
-        switch self {
-        case .minor: return 0.94
-        case .medium: return 0.88
-        case .major: return 0.82
-        }
-    }
-
-    var artSize: CGFloat {
-        switch self {
-        case .minor: return 64
-        case .medium: return 88
-        case .major: return 112
-        }
-    }
 }
 
-enum CelebrationTheme: Equatable {
+enum CelebrationTheme: Equatable, CaseIterable {
     case kraft
     case brass
     case blueprint
@@ -57,35 +41,44 @@ enum CelebrationTheme: Equatable {
 
     var cardFill: UIColor {
         switch self {
-        case .kraft: return Phase3Chrome.clipboard
-        case .brass: return ConstructionTheme.cardFill
+        case .kraft: return UIColor(red: 0.99, green: 0.93, blue: 0.80, alpha: 1)
+        case .brass: return UIColor(red: 1.0, green: 0.96, blue: 0.82, alpha: 1)
         case .blueprint: return Phase3Chrome.blueprintNavy
-        case .stampGreen: return Phase3Chrome.clipboard
+        case .stampGreen: return UIColor(red: 0.92, green: 0.97, blue: 0.90, alpha: 1)
         }
     }
 
     var border: UIColor {
         switch self {
-        case .kraft: return ConstructionTheme.safetyOrange
+        case .kraft: return ConstructionTheme.shopBuyFill
         case .brass: return Phase3Chrome.brassDark
         case .blueprint: return Phase3Chrome.brass
         case .stampGreen: return Phase3Chrome.stampFill
         }
     }
 
+    /// Folded ribbon tails and the stamp label.
     var ribbonFill: UIColor {
         switch self {
-        case .kraft: return ConstructionTheme.darkWood
+        case .kraft: return UIColor(red: 0.72, green: 0.29, blue: 0.05, alpha: 1)
         case .brass: return Phase3Chrome.brass
-        case .blueprint: return Phase3Chrome.brassDark
+        case .blueprint: return Phase3Chrome.brass
         case .stampGreen: return Phase3Chrome.stampFill
+        }
+    }
+
+    var ribbonShade: UIColor {
+        switch self {
+        case .kraft: return UIColor(red: 0.48, green: 0.18, blue: 0.04, alpha: 1)
+        case .brass, .blueprint: return Phase3Chrome.brassDark
+        case .stampGreen: return ConstructionTheme.ownedBadgeFill
         }
     }
 
     var ribbonInk: UIColor {
         switch self {
-        case .kraft, .blueprint, .stampGreen: return .white
-        case .brass: return Phase3Chrome.brassInk
+        case .kraft, .stampGreen: return .white
+        case .brass, .blueprint: return Phase3Chrome.brassInk
         }
     }
 
@@ -98,24 +91,8 @@ enum CelebrationTheme: Equatable {
 
     var bodyColor: UIColor {
         switch self {
-        case .blueprint: return Phase3Chrome.blueprintInk.withAlphaComponent(0.88)
+        case .blueprint: return Phase3Chrome.blueprintInk.withAlphaComponent(0.92)
         default: return ConstructionTheme.inkSecondary
-        }
-    }
-
-    var badgeFill: UIColor {
-        switch self {
-        case .kraft: return ConstructionTheme.hardHat
-        case .brass: return Phase3Chrome.brassLight
-        case .blueprint: return Phase3Chrome.brass
-        case .stampGreen: return Phase3Chrome.stampFill
-        }
-    }
-
-    var badgeInk: UIColor {
-        switch self {
-        case .stampGreen: return .white
-        default: return ConstructionTheme.ink
         }
     }
 }
@@ -124,57 +101,64 @@ struct CelebrationContent: Equatable {
     let stamp: String
     let title: String
     let message: String
-    let symbolName: String
     let intensity: CelebrationIntensity
     let theme: CelebrationTheme
     let artKind: CelebrationArtKind
+    /// Fuller wording for VoiceOver when the visible copy is shortened.
+    var spokenMessage: String? = nil
 
     var accessibilityAnnouncement: String {
-        [stamp, title, message].joined(separator: ". ")
+        [stamp, title, spokenMessage ?? message].joined(separator: ". ")
     }
 
     // MARK: - Factories
 
     static func jobComplete(_ item: JobCompletionBannerItem) -> CelebrationContent {
-        let shortMessage: String
+        let reward = "+\(ConstructionTheme.formatBucks(item.builderBucksEarned)) Builder Bucks"
+        let title: String
         if item.completedJobCount == 1 {
-            shortMessage = "\(item.jobName)\n+\(item.builderBucksEarned) Builder Bucks"
+            title = item.jobName
         } else {
-            let noun = item.isWorkOrdersOnly ? "work orders" : "jobs"
-            shortMessage = "\(item.completedJobCount) \(noun) · +\(item.builderBucksEarned) Builder Bucks"
+            title = "\(item.completedJobCount) \(item.isWorkOrdersOnly ? "Work Orders" : "Jobs") Finished!"
         }
         return CelebrationContent(
             stamp: item.completedJobCount > 1 ? "BOARD CLEAR!" : "JOB DONE!",
-            title: item.title,
-            message: shortMessage,
-            symbolName: item.isWorkOrdersOnly ? "list.clipboard.fill" : "checkmark.seal.fill",
+            title: title,
+            message: reward,
             intensity: .medium,
             theme: .kraft,
-            artKind: item.isWorkOrdersOnly ? .job(jobID: nil) : .job(jobID: item.jobID)
+            artKind: .job(jobID: item.isWorkOrdersOnly ? nil : item.jobID),
+            spokenMessage: "\(item.title) \(item.body)"
         )
     }
 
     static func craftsmanshipMark(title: String) -> CelebrationContent {
         CelebrationContent(
             stamp: "MARKED!",
-            title: "Craftsmanship Mark",
-            message: title,
-            symbolName: "rosette",
+            title: title,
+            message: "Craftsmanship Mark earned",
             intensity: .medium,
             theme: .brass,
             artKind: .achievement
         )
     }
 
-    static func yardPurchase(message: String, success: Bool) -> CelebrationContent {
-        CelebrationContent(
+    static func yardPurchase(message: String, success: Bool, kind: YardPurchaseKind = .handle) -> CelebrationContent {
+        let title: String
+        switch kind {
+        case _ where !success: title = "Can't Buy Yet"
+        case .handle: title = "New Handle!"
+        case .helper: title = "Crew Hired!"
+        case .perk: title = "Perk Unlocked!"
+        case .synergy: title = "Synergy Unlocked!"
+        }
+        return CelebrationContent(
             stamp: success ? "EQUIPPED" : "HOLD UP",
-            title: success ? "Yard Update" : "Can't Buy Yet",
+            title: title,
             message: message,
-            symbolName: success ? "hammer.fill" : "exclamationmark.triangle.fill",
             intensity: .minor,
             theme: success ? .kraft : .brass,
-            artKind: .yardPurchase(success: success)
+            artKind: success ? .yardPurchase(kind) : .yardHoldUp
         )
     }
 
@@ -182,68 +166,68 @@ struct CelebrationContent: Equatable {
         CelebrationContent(
             stamp: "RUSH!",
             title: "Foreman Rush!",
-            message: "×\(multiplier) for \(duration)s",
-            symbolName: "bolt.fill",
+            message: "×\(multiplier) production for \(duration)s",
             intensity: .medium,
             theme: .brass,
-            artKind: .foremanRush
+            artKind: .foremanRush,
+            spokenMessage: "×\(multiplier) production for \(duration)s — taps and helpers."
         )
     }
 
     static func brassBurst(amount: Int) -> CelebrationContent {
-        CelebrationContent(
+        let reward = "+\(ConstructionTheme.formatBucks(amount)) Builder Bucks"
+        return CelebrationContent(
             stamp: "BRASS!",
             title: "Brass Burst!",
-            message: "+\(ConstructionTheme.formatBucks(amount)) Builder Bucks",
-            symbolName: "sparkles",
+            message: reward,
             intensity: .medium,
             theme: .brass,
-            artKind: .goldenNail
+            artKind: .goldenNail,
+            spokenMessage: "\(reward) from the Golden Nail."
         )
     }
 
     static func toolboxStamped(streakDay: Int, bucks: Int, jobSharePercent: Int) -> CelebrationContent {
-        CelebrationContent(
+        let line = "Day \(streakDay)/7 · +\(ConstructionTheme.formatBucks(bucks)) Builder Bucks"
+        return CelebrationContent(
             stamp: "STAMPED!",
             title: "Toolbox Stamped",
-            message: "Day \(streakDay)/7 · +\(ConstructionTheme.formatBucks(bucks)) Builder Bucks",
-            symbolName: "checkmark.rectangle.portrait.fill",
+            message: line,
             intensity: .medium,
             theme: .stampGreen,
-            artKind: .toolboxStamp
+            artKind: .toolboxStamp,
+            spokenMessage: "\(line) (\(jobSharePercent)% of job)."
         )
     }
 
     static func supplyCrateOpened(bucks: Int) -> CelebrationContent {
         CelebrationContent(
             stamp: "OPENED!",
-            title: "Supply Crate",
+            title: "Supply Crate Opened",
             message: "+\(ShopProductCopy.formatExactCount(bucks)) Builder Bucks",
-            symbolName: "shippingbox.fill",
             intensity: .medium,
             theme: .kraft,
             artKind: .supplyCrate
         )
     }
 
-    static func renovationComplete(blueprintsEarned: Int, message: String) -> CelebrationContent {
-        let short: String
-        if message.isEmpty {
-            short = "+\(blueprintsEarned) Blueprints — build faster forever"
-        } else {
-            // Prefer a punchy line when the caller passes a long status string.
-            short = message.count > 90
-                ? "+\(blueprintsEarned) Blueprints locked in"
-                : message
+    static func renovationComplete(
+        blueprintsEarned: Int,
+        message: String,
+        starterToolboxBucks: Int = 0
+    ) -> CelebrationContent {
+        var lines = ["+\(blueprintsEarned) Blueprint\(blueprintsEarned == 1 ? "" : "s") · build faster forever"]
+        if starterToolboxBucks > 0 {
+            lines.append("Starter Toolbox: +\(ConstructionTheme.formatBucks(starterToolboxBucks)) Builder Bucks")
         }
         return CelebrationContent(
             stamp: "RENOVATED!",
             title: "Fresh Job Site!",
-            message: short,
-            symbolName: "building.2.fill",
+            message: lines.joined(separator: "\n"),
             intensity: .major,
             theme: .blueprint,
-            artKind: .renovated
+            artKind: .renovated,
+            spokenMessage: message.isEmpty ? nil : message
         )
     }
 
@@ -252,7 +236,6 @@ struct CelebrationContent: Equatable {
             stamp: "FOREMAN",
             title: title,
             message: message,
-            symbolName: "megaphone.fill",
             intensity: .medium,
             theme: .kraft,
             artKind: .workshop
@@ -264,22 +247,9 @@ struct CelebrationContent: Equatable {
             stamp: "NOTE",
             title: title,
             message: body,
-            symbolName: "info.circle.fill",
             intensity: .minor,
             theme: .kraft,
             artKind: .subtle
-        )
-    }
-
-    static func welcomeBackShift() -> CelebrationContent {
-        CelebrationContent(
-            stamp: "SHIFT REPORT",
-            title: "While You Were Away",
-            message: "Helpers kept the jobsite humming.",
-            symbolName: "sun.horizon.fill",
-            intensity: .medium,
-            theme: .kraft,
-            artKind: .welcomeBack
         )
     }
 }
