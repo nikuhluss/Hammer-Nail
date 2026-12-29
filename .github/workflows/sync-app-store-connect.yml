@@ -7,7 +7,10 @@ on:
       - main
     paths:
       - 'ci_scripts/asc_iap_images/**'
+      - 'ci_scripts/asc_screenshots/**'
       - 'ci_scripts/sync_app_store_connect.py'
+      - 'ci_scripts/asc_presubmission.py'
+      - 'site/**'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -25,6 +28,16 @@ on:
         required: false
         type: boolean
         default: false
+      skip_screenshots:
+        description: "Skip App Store screenshot upload"
+        required: false
+        type: boolean
+        default: false
+      skip_presubmission:
+        description: "Skip age rating, availability, URLs, iCloud, screenshots"
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: sync-app-store-connect
@@ -32,9 +45,9 @@ concurrency:
 
 jobs:
   sync:
-    name: Create/verify IAPs + Game Center + App Store listing
+    name: IAPs + Game Center + pre-submission listing
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -48,6 +61,12 @@ jobs:
         run: |
           python3 -m pip install --upgrade pip
           python3 -m pip install "PyJWT==2.10.1" "cryptography==44.0.2" "requests==2.32.3"
+
+      - name: Unit-test sync scripts
+        run: |
+          set -euo pipefail
+          python3 ci_scripts/test_sync_app_store_connect.py
+          python3 ci_scripts/test_asc_presubmission.py
 
       - name: Verify ASC IAP promotional images
         if: ${{ inputs.skip_images != true }}
@@ -103,11 +122,12 @@ jobs:
 
           echo "All required App Store Connect secrets are present."
 
-      - name: Sync IAPs, promotional images, Game Center, and App Store listing
+      - name: Sync IAPs, Game Center, listing, and pre-submission fields
         env:
           APP_STORE_CONNECT_API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
           APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          SITE_BASE_URL: https://nikuhluss.github.io/Hammer-Nail
         run: |
           set -euo pipefail
           EXTRA_ARGS=()
@@ -125,5 +145,21 @@ jobs:
             EXTRA_ARGS+=(--skip-images)
             echo "Skipping IAP promotional images."
           fi
-          # Also syncs App Store name/subtitle via appInfoLocalizations when editable.
+          if [[ "${{ inputs.skip_screenshots }}" == "true" ]]; then
+            EXTRA_ARGS+=(--skip-screenshots)
+            echo "Skipping App Store screenshots."
+          fi
+          if [[ "${{ inputs.skip_presubmission }}" == "true" ]]; then
+            EXTRA_ARGS+=(--skip-presubmission)
+            echo "Skipping pre-submission steps."
+          fi
+          # Name/subtitle, URLs, age rating, EU availability, Free price, iCloud, screenshots.
           python3 ci_scripts/sync_app_store_connect.py "${EXTRA_ARGS[@]}"
+
+      - name: Upload screenshot artifacts (if present)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: asc-screenshots-${{ github.run_id }}
+          path: ci_scripts/asc_screenshots/
+          if-no-files-found: ignore

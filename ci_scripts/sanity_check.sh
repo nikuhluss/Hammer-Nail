@@ -164,11 +164,23 @@ fi
 [[ -f "ci_scripts/ExportOptions.plist" ]] || fail "Missing ci_scripts/ExportOptions.plist"
 [[ -f "ci_scripts/cleanup_ci_certs.py" ]] || fail "Missing ci_scripts/cleanup_ci_certs.py"
 [[ -f "ci_scripts/gha_auto_rerun.py" ]] || fail "Missing ci_scripts/gha_auto_rerun.py"
+[[ -f "ci_scripts/asc_presubmission.py" ]] || fail "Missing ci_scripts/asc_presubmission.py"
+[[ -f "ci_scripts/capture_asc_screenshots.sh" ]] || fail "Missing capture_asc_screenshots.sh"
 [[ -f "docs/release-pipeline.md" ]] || fail "Missing docs/release-pipeline.md"
+[[ -f "docs/app-store-submission.md" ]] || fail "Missing docs/app-store-submission.md"
+[[ -f "site/privacy.html" ]] || fail "Missing site/privacy.html"
+[[ -f "site/support.html" ]] || fail "Missing site/support.html"
 [[ -f ".github/workflows/ci.yml" ]] || fail "Missing .github/workflows/ci.yml"
 [[ -f ".github/workflows/release.yml" ]] || fail "Missing .github/workflows/release.yml"
+[[ -f ".github/workflows/sync-app-store-connect.yml" ]] || fail "Missing sync-app-store-connect.yml"
+[[ -f ".github/workflows/deploy-pages.yml" ]] || fail "Missing deploy-pages.yml"
+[[ -f ".github/workflows/capture-asc-screenshots.yml" ]] || fail "Missing capture-asc-screenshots.yml"
 [[ -f ".github/workflows/auto-rerun-release.yml" ]] || fail "Missing auto-rerun-release.yml"
 [[ -f ".github/workflows/auto-rerun-ci.yml" ]] || fail "Missing auto-rerun-ci.yml"
+grep -q 'asc_presubmission' ".github/workflows/sync-app-store-connect.yml" \
+  || fail "sync-app-store-connect.yml must reference asc_presubmission"
+grep -q 'Builder Bucks' "docs/app-store-submission.md" \
+  || fail "app-store-submission.md must keep Builder Bucks currency name"
 grep -q 'cleanup_ci_certs.py preflight' ".github/workflows/release.yml" \
   || fail "release.yml must run certificate preflight before Archive"
 grep -q 'cleanup_ci_certs.py cleanup' ".github/workflows/release.yml" \

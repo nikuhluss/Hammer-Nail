@@ -1,0 +1,94 @@
+:root {
+  --sawdust: #f3e6d0;
+  --plank: #c9a66b;
+  --dark-wood: #3b2a1a;
+  --ink: #2a1f14;
+  --ink-secondary: #5c4a38;
+  --steel: #6b7280;
+  --card: #fff8ee;
+  --accent: #c45c26;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: "Avenir Next", "Segoe UI", "Helvetica Neue", sans-serif;
+  color: var(--ink);
+  background:
+    radial-gradient(ellipse at 20% 0%, rgba(196, 92, 38, 0.12), transparent 50%),
+    radial-gradient(ellipse at 90% 10%, rgba(201, 166, 107, 0.35), transparent 45%),
+    linear-gradient(165deg, #efe2c8 0%, var(--sawdust) 45%, #e4d2b0 100%);
+}
+
+.sheet {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 3rem 1.25rem 4rem;
+}
+
+.brand {
+  margin: 0 0 0.35rem;
+  font-size: clamp(2.4rem, 8vw, 3.6rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--dark-wood);
+  line-height: 1;
+}
+
+h1 {
+  margin: 0 0 1rem;
+  font-size: clamp(1.35rem, 4vw, 1.85rem);
+  font-weight: 650;
+  color: var(--ink);
+}
+
+h2 {
+  margin: 2rem 0 0.65rem;
+  font-size: 1.15rem;
+  color: var(--dark-wood);
+}
+
+.lede, p, li {
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}
+
+.lede { font-size: 1.05rem; }
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  margin-top: 1.75rem;
+}
+
+.links a, .back a {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+
+.back {
+  margin-bottom: 1.5rem;
+  font-size: 0.95rem;
+}
+
+ul { padding-left: 1.2rem; }
+li { margin: 0.35rem 0; }
+
+.card {
+  background: var(--card);
+  border: 1px solid rgba(59, 42, 26, 0.12);
+  border-radius: 14px;
+  padding: 1rem 1.1rem;
+  margin: 1rem 0;
+}
+
+.meta {
+  margin-top: 2.5rem;
+  font-size: 0.9rem;
+  color: var(--steel);
+}
