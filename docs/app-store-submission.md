@@ -21,7 +21,7 @@ After merge to `main`, run **Actions → Sync App Store Connect** (also runs on 
 | Age rating | PATCHes `ageRatingDeclaration` with the honest answers below (expect **4+**). |
 | Pricing & availability | App price schedule → **Free** (IAPs unchanged). Availability = all territories **except the 27 EU member states**. `availableInNewTerritories` = **false** (so new storefronts do not auto-enable and reintroduce DSA trader obligations). |
 | iCloud KVS | Ensures bundle ID capability **ICLOUD** with **XCODE_6** setting; project already has `com.apple.developer.ubiquity-kvstore-identifier`. |
-| Screenshots | Uploads PNGs from `ci_scripts/asc_screenshots/{iphone69,ipad13}/` into en-US sets `APP_IPHONE_67` (6.9″) and `APP_IPAD_PRO_3GEN_129` (13″), replacing the set. Generate locally/CI with `ci_scripts/capture_asc_screenshots.sh`. |
+| Screenshots | Uploads PNGs from `ci_scripts/asc_screenshots/{iphone69,ipad13}/` into en-US sets `APP_IPHONE_67` (6.9″) and `APP_IPAD_PRO_3GEN_129` (13″), replacing the set. Generate locally/CI with `ci_scripts/capture_asc_screenshots.sh`. Scenes: main hammering, Contractor Yard, Customize, Blueprint Renovation confirm, RENOVATED! celebration, Workshop Trophy Shelf. |
 | IAPs + Game Center | Existing behavior: 13 IAPs, leaderboard, achievements, promo images. |
 
 ### Age rating answers (API)

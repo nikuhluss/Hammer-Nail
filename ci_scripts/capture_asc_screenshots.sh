@@ -61,7 +61,7 @@ for entry in manifest if isinstance(manifest, list) else []:
         if not (lower.endswith(".png") or lower.endswith(".jpg") or lower.endswith(".jpeg")):
             # Attachments may omit extension; keep screenshot-named ones.
             if ".png" not in lower and "hammer" not in lower and any(
-                k in lower for k in ("01-", "02-", "03-", "04-", "05-", "main", "yard", "customize", "renovation", "workshop", "trophy")
+                k in lower for k in ("01-", "02-", "03-", "04-", "05-", "06-", "main", "yard", "customize", "renovation", "renovated", "workshop", "trophy")
             ):
                 human = human if human.endswith(".png") else f"{human}.png"
             elif not lower.endswith(".png"):
@@ -82,7 +82,7 @@ PY
   local count
   count="$(find "$out_dir" -name '*.png' | wc -l | tr -d ' ')"
   echo "Exported $count PNGs → $out_dir"
-  [[ "$count" -ge 5 ]]
+  [[ "$count" -ge 6 ]]
 }
 
 run_on_device() {

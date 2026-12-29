@@ -10,7 +10,8 @@ final class ASCScreenshotUITests: XCTestCase {
         "02-contractor-yard",
         "03-customize",
         "04-blueprint-renovation",
-        "05-workshop-trophies",
+        "05-renovated-celebration",
+        "06-workshop-trophies",
     ]
 
     override func setUpWithError() throws {
@@ -30,6 +31,11 @@ final class ASCScreenshotUITests: XCTestCase {
 
         openMenu(app)
         tapMenuOption(app, title: "Contractor Yard")
+        XCTAssertTrue(
+            app.navigationBars["Contractor Yard"].waitForExistence(timeout: 8)
+                || app.staticTexts["Contractor Yard"].waitForExistence(timeout: 2),
+            "Contractor Yard did not appear"
+        )
         Thread.sleep(forTimeInterval: 1)
         capture(name: scenes[1])
         dismissSheet(app)
@@ -40,29 +46,77 @@ final class ASCScreenshotUITests: XCTestCase {
         capture(name: scenes[2])
         dismissCustomize(app)
 
-        openMenu(app)
-        tapMenuOption(app, title: "Contractor Yard")
-        Thread.sleep(forTimeInterval: 1)
-        let jobsTab = app.segmentedControls.buttons["Jobs"]
-        if jobsTab.waitForExistence(timeout: 3) {
-            jobsTab.tap()
-            Thread.sleep(forTimeInterval: 1)
-        }
-        let renovation = app.staticTexts.matching(
-            NSPredicate(format: "label CONTAINS[c] %@", "Renovation")
-        ).firstMatch
-        if renovation.waitForExistence(timeout: 3) {
-            renovation.tap()
-            Thread.sleep(forTimeInterval: 1)
-        }
+        openRenovationConfirm(app)
+        let confirmScreen = app.descendants(matching: .any)["renovationConfirmScreen"]
+        XCTAssertTrue(confirmScreen.waitForExistence(timeout: 8), "Renovation confirm screen missing")
+        XCTAssertTrue(
+            app.buttons["Renovate & build faster"].waitForExistence(timeout: 4)
+                || app.buttons["renovationConfirmButton"].waitForExistence(timeout: 1),
+            "Renovate CTA missing on confirm screen"
+        )
+        Thread.sleep(forTimeInterval: 0.8)
         capture(name: scenes[3])
+
+        completeRenovationForCelebration(app)
+        let renovated = app.staticTexts["RENOVATED!"]
+        XCTAssertTrue(renovated.waitForExistence(timeout: 6), "RENOVATED! celebration missing")
+        // Major flourish holds ~3.6s; capture while the stamp is still on screen.
+        Thread.sleep(forTimeInterval: 0.6)
+        capture(name: scenes[4])
+
+        // Wait out the flourish so the Yard sheet can close cleanly.
+        Thread.sleep(forTimeInterval: 3.2)
         dismissSheet(app)
 
         openMenu(app)
         tapMenuOption(app, title: "Workshop Trophy Shelf")
         Thread.sleep(forTimeInterval: 1)
-        capture(name: scenes[4])
+        capture(name: scenes[5])
         dismissSheet(app)
+    }
+
+    @MainActor
+    private func openRenovationConfirm(_ app: XCUIApplication) {
+        openMenu(app)
+        tapMenuOption(app, title: "Contractor Yard")
+        Thread.sleep(forTimeInterval: 1)
+
+        let jobsTab = app.segmentedControls.buttons["Jobs"]
+        XCTAssertTrue(jobsTab.waitForExistence(timeout: 5), "Jobs tab missing")
+        jobsTab.tap()
+        Thread.sleep(forTimeInterval: 0.8)
+
+        let reviewBySpoken = app.buttons[
+            "Open Blueprint Renovation. See what you gain, what resets, and what you keep."
+        ]
+        let reviewByTitle = app.buttons["Review"]
+        var found = reviewBySpoken.waitForExistence(timeout: 2) || reviewByTitle.waitForExistence(timeout: 1)
+        var swipes = 0
+        while !found && swipes < 14 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 0.35)
+            found = reviewBySpoken.exists || reviewByTitle.exists
+            swipes += 1
+        }
+        XCTAssertTrue(found, "Blueprint Renovation Review button not found on Jobs tab")
+
+        let review = reviewBySpoken.exists ? reviewBySpoken : reviewByTitle
+        XCTAssertTrue(review.isHittable || review.waitForExistence(timeout: 2))
+        review.tap()
+        Thread.sleep(forTimeInterval: 1)
+    }
+
+    @MainActor
+    private func completeRenovationForCelebration(_ app: XCUIApplication) {
+        let cta = app.buttons["Renovate & build faster"].exists
+            ? app.buttons["Renovate & build faster"]
+            : app.buttons["renovationConfirmButton"]
+        XCTAssertTrue(cta.waitForExistence(timeout: 4), "Renovate CTA missing")
+        cta.tap()
+
+        let alertCTA = app.alerts.buttons["Renovate & build faster"]
+        XCTAssertTrue(alertCTA.waitForExistence(timeout: 5), "Second renovation confirmation missing")
+        alertCTA.tap()
     }
 
     @MainActor
