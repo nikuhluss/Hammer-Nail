@@ -36,8 +36,6 @@ enum AppLegal {
     Contact
     Use the Support link on the Hammer! App Store page to reach the developer.
     """
-}
-
 
     struct Section {
         let title: String
@@ -247,7 +245,10 @@ final class SettingsRow: UIControl {
     }
 
     override var isEnabled: Bool {
-        didSet { titleLabel.textColor = isEnabled ? actionTitleColor : DesignPalette.walnutMuted }
+        didSet {
+            titleLabel.textColor = isEnabled ? actionTitleColor : DesignPalette.walnutMuted
+            subviews.first?.alpha = isEnabled ? 1 : 0.6
+        }
     }
 
     override func accessibilityActivate() -> Bool {

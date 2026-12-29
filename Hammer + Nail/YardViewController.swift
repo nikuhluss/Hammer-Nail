@@ -33,6 +33,7 @@ final class YardItemCell: UITableViewCell {
     private let textStack = UIStackView()
     private let leadingIcon = UIImageView()
     private let rowStack = UIStackView()
+    private let cardView = UIView()
     private var buyButton: UIButton?
     private var leadingWidth: NSLayoutConstraint?
     private static let iconSide: CGFloat = 52
@@ -41,6 +42,16 @@ final class YardItemCell: UITableViewCell {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         selectionStyle = .none
         backgroundColor = .clear
+        backgroundConfiguration = .clear()
+        cardView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(cardView)
+        sendSubviewToBack(cardView)
+        NSLayoutConstraint.activate([
+            cardView.topAnchor.constraint(equalTo: topAnchor, constant: 4),
+            cardView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
+            cardView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            cardView.trailingAnchor.constraint(equalTo: trailingAnchor)
+        ])
         contentView.preservesSuperviewLayoutMargins = false
         contentView.layoutMargins = UIEdgeInsets(top: 16, left: 14, bottom: 16, right: 12)
 
@@ -104,6 +115,11 @@ final class YardItemCell: UITableViewCell {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        sendSubviewToBack(cardView)
     }
 
     override func prepareForReuse() {
@@ -188,23 +204,15 @@ final class YardItemCell: UITableViewCell {
         leadingIcon.isHidden = leadingImage == nil || isLarge
         leadingIcon.alpha = isLocked ? 0.6 : 1
 
-        var bg = UIBackgroundConfiguration.clear()
-        bg.backgroundInsets = NSDirectionalEdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0)
-        bg.cornerRadius = DesignRadius.card
-        bg.strokeWidth = DesignStroke.soft
         switch chrome {
         case .standard:
-            bg.backgroundColor = isLocked ? DesignPalette.parchment : DesignPalette.card
-            bg.strokeColor = DesignPalette.border
+            DesignChrome.styleCard(cardView, fill: isLocked ? DesignPalette.parchment : DesignPalette.card)
         case .blueprint:
-            bg.backgroundColor = Phase3Chrome.blueprintNavy
-            bg.strokeColor = Phase3Chrome.blueprintLine
+            DesignChrome.styleCard(cardView, fill: Phase3Chrome.blueprintNavy, borderColor: Phase3Chrome.blueprintLine)
         case .synergy:
-            bg.backgroundColor = DesignPalette.card
-            bg.strokeColor = DesignPalette.honeyShade
+            DesignChrome.styleCard(cardView, borderColor: DesignPalette.honeyShade)
             detailLabel.attributedText = Self.boldingNumbers(in: detail, font: ConstructionTheme.yardMetaFont(), color: detailColor, numberColor: DesignPalette.walnut)
         }
-        backgroundConfiguration = bg
 
         switch accessory {
         case .none:
@@ -338,7 +346,7 @@ final class YardViewController: UIViewController {
 
         bucksLabel.font = ConstructionTheme.yardHeaderFont()
         bucksLabel.textColor = ConstructionTheme.ink
-        bucksLabel.textAlignment = .center
+        bucksLabel.textAlignment = .natural
         bucksLabel.adjustsFontForContentSizeCategory = true
         bucksLabel.numberOfLines = 0
         bucksLabel.accessibilityTraits = .header
@@ -350,7 +358,7 @@ final class YardViewController: UIViewController {
         walletStack.isLayoutMarginsRelativeArrangement = true
         walletStack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 18)
         walletStack.translatesAutoresizingMaskIntoConstraints = false
-        DesignChrome.styleCard(walletStack, radius: DesignRadius.sheet, fill: DesignPalette.honeyWash, borderColor: DesignPalette.honeyShade, shadowed: true)
+        DesignChrome.styleCard(walletStack, radius: DesignRadius.card, fill: DesignPalette.honeyWash, borderColor: DesignPalette.honeyShade, shadowed: true)
 
         DesignChrome.styleSegmentedControl(segmentedControl)
         segmentedControl.selectedSegmentIndex = 0
@@ -382,9 +390,8 @@ final class YardViewController: UIViewController {
 
         NSLayoutConstraint.activate([
             walletStack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
-            walletStack.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            walletStack.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 16),
-            walletStack.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -16),
+            walletStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
+            walletStack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
 
             segmentedControl.topAnchor.constraint(equalTo: walletStack.bottomAnchor, constant: 14),
             segmentedControl.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),

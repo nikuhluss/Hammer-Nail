@@ -147,7 +147,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
         let headingText = UIStackView(arrangedSubviews: [menuTitleLabel, menuSubtitle])
         headingText.axis = .vertical
-        let heading = UIStackView(arrangedSubviews: [DesignArt.imageView(.workshop, height: 56), headingText])
+        let heading = UIStackView(arrangedSubviews: [DesignArt.imageView(.hammer, size: 52), headingText])
         heading.alignment = .center
         heading.spacing = DesignSpacing.sm
         heading.isLayoutMarginsRelativeArrangement = true
@@ -660,7 +660,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
     func setupHammerButton() {
         hammerButton = UIButton(type: .custom)
-        hammerButton.setTitle("Hammer", for: .normal)
+        hammerButton.setTitle("  Hammer", for: .normal)
         hammerButton.setImage(DesignArt.icon(.hammer, size: 40), for: .normal)
         hammerButton.setImage(DesignArt.icon(.hammer, size: 40), for: .highlighted)
         DesignChrome.styleLegacyButton(hammerButton, .primary, font: DesignTypography.rounded(.title2, weight: .heavy, maximumPointSize: 28))
@@ -811,7 +811,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
         let titleLabel = UILabel()
         titleLabel.text = "Customize Workshop"
-        titleLabel.font = ConstructionTheme.menuTitleFont()
+        titleLabel.font = DesignTypography.rounded(.title3, weight: .heavy, maximumPointSize: 24)
         titleLabel.textColor = ConstructionTheme.ink
         titleLabel.textAlignment = .center
         titleLabel.adjustsFontForContentSizeCategory = true
@@ -922,6 +922,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         customizationContainerView.addSubview(finishesButton)
 
         let padding: CGFloat = 18
+        let hintTop = customizeHint.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 6)
+        hintTop.priority = .defaultLow
         let customizeWidth = customizationContainerView.widthAnchor.constraint(equalTo: view.widthAnchor, multiplier: 0.92)
         customizeWidth.priority = .init(999)
         let previewHeight = hammerPreviewView.heightAnchor.constraint(equalTo: customizationContainerView.widthAnchor, multiplier: 0.48)
@@ -938,15 +940,17 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
             closeButton.topAnchor.constraint(equalTo: customizationContainerView.topAnchor, constant: 8),
             closeButton.leadingAnchor.constraint(equalTo: customizationContainerView.leadingAnchor, constant: 8),
-            closeButton.widthAnchor.constraint(equalToConstant: 40),
-            closeButton.heightAnchor.constraint(equalToConstant: 40),
+            closeButton.widthAnchor.constraint(equalToConstant: 44),
+            closeButton.heightAnchor.constraint(equalToConstant: 44),
 
             titleLabel.topAnchor.constraint(equalTo: customizationContainerView.topAnchor, constant: padding),
+            customizeHint.topAnchor.constraint(greaterThanOrEqualTo: closeButton.bottomAnchor),
             titleLabel.centerXAnchor.constraint(equalTo: customizationContainerView.centerXAnchor),
             titleLabel.leadingAnchor.constraint(greaterThanOrEqualTo: closeButton.trailingAnchor, constant: 4),
             titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: customizationContainerView.trailingAnchor, constant: -padding),
 
-            customizeHint.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 6),
+            customizeHint.topAnchor.constraint(greaterThanOrEqualTo: titleLabel.bottomAnchor, constant: 6),
+            hintTop,
             customizeHint.leadingAnchor.constraint(equalTo: customizationContainerView.leadingAnchor, constant: padding),
             customizeHint.trailingAnchor.constraint(equalTo: customizationContainerView.trailingAnchor, constant: -padding),
 

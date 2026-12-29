@@ -244,22 +244,13 @@ final class RenovationConfirmViewController: UIViewController {
         }
         let icon = DesignArt.imageView(doodle, size: 32)
 
-        let text = UILabel()
-        text.numberOfLines = 0
-        text.setContentHuggingPriority(.required, for: .vertical)
-        text.attributedText = {
-            let titleAttrs: [NSAttributedString.Key: Any] = [
-                .font: DesignTypography.scaled(size: 16, weight: .semibold),
-                .foregroundColor: ConstructionTheme.ink
-            ]
-            let bodyAttrs: [NSAttributedString.Key: Any] = [
-                .font: DesignTypography.scaled(size: 14, weight: .regular),
-                .foregroundColor: ConstructionTheme.inkSecondary
-            ]
-            let result = NSMutableAttributedString(string: "Is now a good time?\n", attributes: titleAttrs)
-            result.append(NSAttributedString(string: summary.timingHint.text, attributes: bodyAttrs))
-            return result
-        }()
+        let heading = makeCenteredLabel("Is now a good time?", font: DesignTypography.scaled(size: 16, weight: .bold), color: ConstructionTheme.ink)
+        let body = makeCenteredLabel(summary.timingHint.text, font: DesignTypography.scaled(size: 14, weight: .regular), color: ConstructionTheme.inkSecondary)
+        heading.textAlignment = .natural
+        body.textAlignment = .natural
+        let text = UIStackView(arrangedSubviews: [heading, body])
+        text.axis = .vertical
+        text.spacing = 2
 
         let row = UIStackView(arrangedSubviews: [icon, text])
         row.axis = .horizontal
