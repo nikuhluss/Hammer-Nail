@@ -100,13 +100,15 @@ run_on_device() {
   xcresult="$OUT_ROOT/${name// /_}.xcresult"
   rm -rf "$xcresult"
 
+  # UITests need the runner signed for the simulator; do not set CODE_SIGNING_ALLOWED=NO.
   xcodebuild test \
     -project "Hammer + Nail.xcodeproj" \
     -scheme "Hammer + Nail" \
     -destination "platform=iOS Simulator,id=${udid}" \
     -only-testing:"Hammer + NailUITests/ASCScreenshotUITests/testCaptureAppStoreScreenshots" \
     -resultBundlePath "$xcresult" \
-    CODE_SIGNING_ALLOWED=NO
+    CODE_SIGN_IDENTITY="-" \
+    CODE_SIGNING_REQUIRED=NO
 
   export_attachments "$xcresult" "$out_dir"
 }
