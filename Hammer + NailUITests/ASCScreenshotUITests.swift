@@ -25,7 +25,8 @@ final class ASCScreenshotUITests: XCTestCase {
         app.launch()
 
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20))
-        Thread.sleep(forTimeInterval: 2)
+        XCTAssertTrue(app.buttons["Menu"].waitForExistence(timeout: 20), "Menu button missing after launch")
+        Thread.sleep(forTimeInterval: 1)
 
         capture(name: scenes[0])
 

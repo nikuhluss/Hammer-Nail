@@ -435,18 +435,28 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         setupSceneTapToHammer()
         HammerFeedbackPlayer.shared.prepare()
 
-        authenticateLocalPlayer()
-        startIdleTimer()
-        startAutosaveTimer()
-
-        let offline = gameModel.applyOfflineProgress()
-        refreshHUD()
-        updateNailDepth(animated: false, presentFreshNail: false)
-        if let offline, offline.nailsEarned > 0 || offline.builderBucksEarned > 0 {
-            pendingOfflineSummary = offline
+        if !DemoScreenshotSeed.isEnabled {
+            authenticateLocalPlayer()
         }
-        persistGame()
-        performiCloudSync(showToast: false)
+        if !DemoScreenshotSeed.isEnabled {
+            startIdleTimer()
+            startAutosaveTimer()
+        }
+
+        if DemoScreenshotSeed.isEnabled {
+            // Freeze the 3D board so App Store screenshot UITests can query controls.
+            scnView.isPlaying = false
+            scnView.rendersContinuously = false
+        } else {
+            let offline = gameModel.applyOfflineProgress()
+            refreshHUD()
+            updateNailDepth(animated: false, presentFreshNail: false)
+            if let offline, offline.nailsEarned > 0 || offline.builderBucksEarned > 0 {
+                pendingOfflineSummary = offline
+            }
+            persistGame()
+            performiCloudSync(showToast: false)
+        }
 
         Task {
             try? await Task.sleep(nanoseconds: 1_000_000_000)
@@ -1982,6 +1992,9 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
     func startIdleTimer() {
         idleTimer?.invalidate()
+        if DemoScreenshotSeed.isEnabled {
+            return
+        }
         lastTickDate = Date()
         idleTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             self?.idleTick()
@@ -2373,6 +2386,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     /// Shift report first, then the punch card. Runs from the idle tick too, so both wait for
     /// covering screens to close and the punch card also appears when the day rolls over mid-session.
     private func presentReturnSurfacesIfNeeded() {
+        if DemoScreenshotSeed.isEnabled { return }
         guard view.window != nil, !isJobsiteCovered else { return }
         if let summary = pendingOfflineSummary {
             pendingOfflineSummary = nil
@@ -2390,6 +2404,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
     /// Non-intrusive Morning Toolbox punch-card — never blocks hammering.
     func presentDailyBonusIfNeeded() {
+        if DemoScreenshotSeed.isEnabled { return }
         guard let preview = gameModel.dailyBonusPreview() else { return }
         if dailyBonusBanner != nil {
             // The payout follows the current job, and the streak can lapse while the card is up.
