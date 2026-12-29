@@ -54,6 +54,23 @@ final class WelcomeBackViewController: UIViewController {
         clipBar.layer.cornerRadius = 5
         clipBar.translatesAutoresizingMaskIntoConstraints = false
 
+        let stampRibbon = UIView()
+        stampRibbon.backgroundColor = ConstructionTheme.darkWood
+        stampRibbon.layer.cornerRadius = 8
+        stampRibbon.translatesAutoresizingMaskIntoConstraints = false
+        let stampLabel = UILabel()
+        stampLabel.attributedText = NSAttributedString(
+            string: "SHIFT REPORT",
+            attributes: [
+                .font: UIFont.systemFont(ofSize: 12, weight: .heavy),
+                .foregroundColor: UIColor.white,
+                .kern: 1.8
+            ]
+        )
+        stampLabel.textAlignment = .center
+        stampLabel.translatesAutoresizingMaskIntoConstraints = false
+        stampRibbon.addSubview(stampLabel)
+
         titleLabel.text = "While You Were Away"
         titleLabel.font = ConstructionTheme.yardHeaderFont()
         titleLabel.textColor = ConstructionTheme.ink
@@ -147,7 +164,7 @@ final class WelcomeBackViewController: UIViewController {
         yardButton.translatesAutoresizingMaskIntoConstraints = false
 
         let stack = UIStackView(arrangedSubviews: [
-            titleLabel, subtitleLabel, tiles, jobsLabel, continueButton, yardButton
+            stampRibbon, titleLabel, subtitleLabel, tiles, jobsLabel, continueButton, yardButton
         ])
         stack.axis = .vertical
         stack.spacing = 12
@@ -159,6 +176,13 @@ final class WelcomeBackViewController: UIViewController {
         clipboard.addSubview(scroll)
         clipboard.addSubview(clipBar)
         view.addSubview(clipboard)
+
+        NSLayoutConstraint.activate([
+            stampLabel.topAnchor.constraint(equalTo: stampRibbon.topAnchor, constant: 7),
+            stampLabel.bottomAnchor.constraint(equalTo: stampRibbon.bottomAnchor, constant: -7),
+            stampLabel.leadingAnchor.constraint(equalTo: stampRibbon.leadingAnchor, constant: 12),
+            stampLabel.trailingAnchor.constraint(equalTo: stampRibbon.trailingAnchor, constant: -12),
+        ])
 
         let fillWidth = clipboard.widthAnchor.constraint(equalTo: view.widthAnchor, constant: -48)
         fillWidth.priority = .defaultHigh

@@ -193,67 +193,29 @@ enum Phase3Chrome {
 
     // MARK: - Workshop toast
 
-    /// Brief cardstock toast, used in place of system alerts. Constrain it vertically from `position`.
+    /// Brief cardstock celebration toast. Constrain it vertically from `position`.
     static func showToast(
         title: String? = nil,
         message: String,
         in view: UIView,
         position: (UIView) -> NSLayoutConstraint
     ) {
-        let identifier = "workshopToast"
-        view.subviews.filter { $0.accessibilityIdentifier == identifier }.forEach { $0.removeFromSuperview() }
-
-        let toast = UIView()
-        toast.accessibilityIdentifier = identifier
-        toast.backgroundColor = clipboard
-        toast.layer.cornerRadius = 12
-        toast.layer.borderWidth = 1.5
-        toast.layer.borderColor = brassDark.cgColor
-        toast.isUserInteractionEnabled = false
-        toast.translatesAutoresizingMaskIntoConstraints = false
-
-        func label(_ text: String, font: UIFont, color: UIColor) -> UILabel {
-            let label = UILabel()
-            label.text = text
-            label.font = font
-            label.textColor = color
-            label.textAlignment = .center
-            label.numberOfLines = 0
-            label.adjustsFontForContentSizeCategory = true
-            return label
-        }
-        let stack = UIStackView()
-        stack.axis = .vertical
-        stack.spacing = 2
-        stack.translatesAutoresizingMaskIntoConstraints = false
+        let content: CelebrationContent
         if let title {
-            stack.addArrangedSubview(label(title, font: ConstructionTheme.yardTitleFont(), color: ConstructionTheme.ink))
+            content = .workshopToast(title: title, message: message)
+        } else {
+            content = .yardPurchase(message: message, success: !message.lowercased().hasPrefix("need"))
         }
-        stack.addArrangedSubview(label(message, font: ConstructionTheme.yardBodyFont(), color: ConstructionTheme.ink))
-        toast.addSubview(stack)
-        view.addSubview(toast)
+        CelebrationPresenter.show(content, in: view, position: position)
+    }
 
-        NSLayoutConstraint.activate([
-            position(toast),
-            toast.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            toast.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 28),
-            toast.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -28),
-            toast.widthAnchor.constraint(lessThanOrEqualToConstant: 420),
-            stack.topAnchor.constraint(equalTo: toast.topAnchor, constant: 10),
-            stack.leadingAnchor.constraint(equalTo: toast.leadingAnchor, constant: 14),
-            stack.trailingAnchor.constraint(equalTo: toast.trailingAnchor, constant: -14),
-            stack.bottomAnchor.constraint(equalTo: toast.bottomAnchor, constant: -10),
-        ])
-
-        UIAccessibility.post(notification: .announcement, argument: [title, message].compactMap { $0 }.joined(separator: ". "))
-        let reduceMotion = UIAccessibility.isReduceMotionEnabled
-        toast.alpha = 0
-        UIView.animate(withDuration: reduceMotion ? 0.01 : 0.22) { toast.alpha = 1 }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
-            UIView.animate(withDuration: reduceMotion ? 0.01 : 0.2, animations: {
-                toast.alpha = 0
-            }, completion: { _ in toast.removeFromSuperview() })
-        }
+    /// Styled celebration with explicit content (preferred for new call sites).
+    static func showCelebration(
+        _ content: CelebrationContent,
+        in view: UIView,
+        position: (UIView) -> NSLayoutConstraint
+    ) {
+        CelebrationPresenter.show(content, in: view, position: position)
     }
 
     // MARK: - Punch card stamps

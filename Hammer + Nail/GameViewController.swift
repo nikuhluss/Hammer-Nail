@@ -1792,60 +1792,19 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
     func presentSubtleToast(title: String, body: String) {
         achievementToastView?.removeFromSuperview()
-        let toast = UIView()
-        toast.backgroundColor = ConstructionTheme.cardFill
-        toast.layer.cornerRadius = 12
-        toast.layer.borderWidth = 1.5
-        toast.layer.borderColor = Phase3Chrome.brassDark.cgColor
-        toast.translatesAutoresizingMaskIntoConstraints = false
-        toast.isUserInteractionEnabled = false
-        toast.accessibilityIdentifier = "achievementToast"
-
-        let titleLabel = UILabel()
-        titleLabel.text = title
-        titleLabel.font = ConstructionTheme.yardMetaFont()
-        titleLabel.textColor = Phase3Chrome.brassInk
-        titleLabel.textAlignment = .center
-        titleLabel.translatesAutoresizingMaskIntoConstraints = false
-
-        let bodyLabel = UILabel()
-        bodyLabel.text = body
-        bodyLabel.font = ConstructionTheme.yardTitleFont()
-        bodyLabel.textColor = ConstructionTheme.ink
-        bodyLabel.textAlignment = .center
-        bodyLabel.translatesAutoresizingMaskIntoConstraints = false
-
-        toast.addSubview(titleLabel)
-        toast.addSubview(bodyLabel)
-        view.addSubview(toast)
-        NSLayoutConstraint.activate([
-            toast.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            toast.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -24),
-            toast.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 24),
-            toast.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -24),
-
-            titleLabel.topAnchor.constraint(equalTo: toast.topAnchor, constant: 10),
-            titleLabel.leadingAnchor.constraint(equalTo: toast.leadingAnchor, constant: 16),
-            titleLabel.trailingAnchor.constraint(equalTo: toast.trailingAnchor, constant: -16),
-
-            bodyLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 2),
-            bodyLabel.leadingAnchor.constraint(equalTo: toast.leadingAnchor, constant: 16),
-            bodyLabel.trailingAnchor.constraint(equalTo: toast.trailingAnchor, constant: -16),
-            bodyLabel.bottomAnchor.constraint(equalTo: toast.bottomAnchor, constant: -10)
-        ])
-        achievementToastView = toast
-        toast.alpha = 0
-        let reduce = UIAccessibility.isReduceMotionEnabled
-        UIView.animate(withDuration: reduce ? 0.01 : 0.25) { toast.alpha = 1 }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { [weak self, weak toast] in
-            UIView.animate(withDuration: reduce ? 0.01 : 0.2, animations: {
-                toast?.alpha = 0
-            }, completion: { _ in
-                toast?.removeFromSuperview()
-                if self?.achievementToastView === toast {
-                    self?.achievementToastView = nil
-                }
-            })
+        let content: CelebrationContent
+        if title == "Craftsmanship Mark" {
+            content = .craftsmanshipMark(title: body)
+        } else {
+            content = .subtleInfo(title: title, body: body)
+        }
+        // Capture the toast view as the achievement toast so re-entry replaces it.
+        Phase3Chrome.showCelebration(content, in: view) {
+            $0.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -24)
+        }
+        achievementToastView = view.subviews.last { $0.accessibilityIdentifier == "workshopCelebrationToast" }
+        if let toast = achievementToastView {
+            toast.accessibilityIdentifier = "achievementToast"
         }
     }
 
@@ -1977,21 +1936,21 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         persistGame()
         switch result {
         case .foremanRush(let duration, let multiplier):
-            showWorkshopToast(
-                title: "Foreman Rush!",
-                message: "×\(Int(multiplier)) production for \(Int(duration))s — taps and helpers."
+            showCelebration(
+                .foremanRush(duration: Int(duration), multiplier: Int(multiplier))
             )
         case .builderBucksBurst(let amount):
-            showWorkshopToast(
-                title: "Brass Burst!",
-                message: "+\(ConstructionTheme.formatBucks(amount)) Builder Bucks from the Golden Nail."
-            )
+            showCelebration(.brassBurst(amount: amount))
         }
     }
 
     func showWorkshopToast(title: String, message: String) {
+        showCelebration(.workshopToast(title: title, message: message))
+    }
+
+    func showCelebration(_ content: CelebrationContent) {
         // Below the Next Goal tag and Rush pill, so the countdown stays readable.
-        Phase3Chrome.showToast(title: title, message: message, in: view) {
+        Phase3Chrome.showCelebration(content, in: view) {
             $0.topAnchor.constraint(equalTo: foremanRushLabel.bottomAnchor, constant: 6)
         }
     }
@@ -2245,65 +2204,14 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         jobBannerHideWorkItem?.cancel()
         jobBannerView?.removeFromSuperview()
 
-        let banner = UIView()
+        let content = CelebrationContent.jobComplete(item)
+        let banner = CelebrationPresenter.presentBanner(
+            content,
+            in: view,
+            below: overlayView
+        )
         banner.accessibilityIdentifier = "jobCompletionBanner"
-        banner.backgroundColor = ConstructionTheme.cardFill
-        banner.layer.cornerRadius = 14
-        banner.layer.borderWidth = 1.5
-        banner.layer.borderColor = ConstructionTheme.safetyOrange.cgColor
-        banner.layer.shadowColor = UIColor.black.cgColor
-        banner.layer.shadowOpacity = 0.18
-        banner.layer.shadowRadius = 8
-        banner.layer.shadowOffset = CGSize(width: 0, height: 3)
-        banner.translatesAutoresizingMaskIntoConstraints = false
-        banner.isUserInteractionEnabled = false
-
-        let title = UILabel()
-        title.text = item.title
-        title.font = ConstructionTheme.yardHeaderFont()
-        title.textColor = ConstructionTheme.ink
-        title.textAlignment = .center
-        title.adjustsFontForContentSizeCategory = true
-        title.translatesAutoresizingMaskIntoConstraints = false
-
-        let body = UILabel()
-        body.text = item.body
-        body.font = ConstructionTheme.yardBodyFont()
-        body.textColor = ConstructionTheme.inkSecondary
-        body.textAlignment = .center
-        body.numberOfLines = 0
-        body.adjustsFontForContentSizeCategory = true
-        body.translatesAutoresizingMaskIntoConstraints = false
-
-        banner.addSubview(title)
-        banner.addSubview(body)
-        // Stay under the dimming overlay so Menu and Customize always open above the banner.
-        view.insertSubview(banner, belowSubview: overlayView)
-
-        NSLayoutConstraint.activate([
-            banner.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
-            banner.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-            banner.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
-
-            title.topAnchor.constraint(equalTo: banner.topAnchor, constant: 12),
-            title.leadingAnchor.constraint(equalTo: banner.leadingAnchor, constant: 14),
-            title.trailingAnchor.constraint(equalTo: banner.trailingAnchor, constant: -14),
-
-            body.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 4),
-            body.leadingAnchor.constraint(equalTo: banner.leadingAnchor, constant: 14),
-            body.trailingAnchor.constraint(equalTo: banner.trailingAnchor, constant: -14),
-            body.bottomAnchor.constraint(equalTo: banner.bottomAnchor, constant: -12)
-        ])
-
         jobBannerView = banner
-        banner.alpha = 0
-        banner.transform = CGAffineTransform(translationX: 0, y: -12)
-
-        let reduceMotion = UIAccessibility.isReduceMotionEnabled
-        UIView.animate(withDuration: reduceMotion ? 0.01 : 0.28, delay: 0, options: [.curveEaseOut]) {
-            banner.alpha = 1
-            banner.transform = .identity
-        }
 
         let hide = DispatchWorkItem { [weak self] in
             guard let self else { return }
@@ -2312,7 +2220,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             self.dismissJobCompletionBanner()
         }
         jobBannerHideWorkItem = hide
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.6, execute: hide)
+        DispatchQueue.main.asyncAfter(deadline: .now() + content.intensity.holdSeconds, execute: hide)
     }
 
     private func dismissJobCompletionBanner() {
@@ -2321,16 +2229,11 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             flushJobCompletionBannersIfNeeded()
             return
         }
-        let reduceMotion = UIAccessibility.isReduceMotionEnabled
-        UIView.animate(withDuration: reduceMotion ? 0.01 : 0.22, animations: {
-            banner.alpha = 0
-            banner.transform = CGAffineTransform(translationX: 0, y: -10)
-        }, completion: { [weak self] _ in
-            banner.removeFromSuperview()
+        CelebrationPresenter.dismissBanner(banner, animated: true) { [weak self] in
             self?.jobBannerView = nil
             self?.jobBannerQueue.markDisplayFinished()
             self?.flushJobCompletionBannersIfNeeded()
-        })
+        }
     }
 
     // MARK: - Hit feedback (sound, floating +N, sawdust, scene taps)
@@ -2598,9 +2501,12 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         persistGame()
         dismissDailyBonusBanner()
         let pct = Int((Phase3Catalog.dailyJobShare(streakDay: result.streakDay) * 100).rounded())
-        showWorkshopToast(
-            title: "Toolbox Stamped",
-            message: "Day \(result.streakDay)/7 · +\(ConstructionTheme.formatBucks(result.builderBucksAwarded)) Builder Bucks (\(pct)% of job)."
+        showCelebration(
+            .toolboxStamped(
+                streakDay: result.streakDay,
+                bucks: result.builderBucksAwarded,
+                jobSharePercent: pct
+            )
         )
     }
 

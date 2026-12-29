@@ -68,6 +68,30 @@ final class HammerFeedbackPlayer {
         }
     }
 
+    /// Celebration toast feedback — intensity scales knock + haptic. Honors Sound & Haptics toggles.
+    func playCelebration(intensity: CelebrationIntensity) {
+        switch intensity {
+        case .minor:
+            if PlayerFeedbackPreferences.isHapticsEnabled {
+                lightImpact.impactOccurred(intensity: 0.85)
+            }
+        case .medium:
+            playJobComplete()
+        case .major:
+            if PlayerFeedbackPreferences.isSoundEnabled {
+                configureSessionIfNeeded()
+                completePlayer?.currentTime = 0
+                completePlayer?.play()
+            }
+            if PlayerFeedbackPreferences.isHapticsEnabled {
+                heavyImpact.impactOccurred(intensity: 1.0)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+                    self?.successNotify.notificationOccurred(.success)
+                }
+            }
+        }
+    }
+
     // MARK: - Session / players
 
     private func configureSessionIfNeeded() {
