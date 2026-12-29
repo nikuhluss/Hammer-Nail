@@ -316,8 +316,8 @@ final class YardViewController: UIViewController {
         bucksLabel.translatesAutoresizingMaskIntoConstraints = false
 
         let segmentFont = ConstructionTheme.yardMetaFont()
+        rebuildSegmentControl(preservingSelection: false)
         applySegmentStyle(segmentedControl, font: segmentFont)
-        segmentedControl.selectedSegmentIndex = 0
         segmentedControl.selectedSegmentTintColor = ConstructionTheme.hardHat
         segmentedControl.addTarget(self, action: #selector(segmentChanged), for: .valueChanged)
         segmentedControl.translatesAutoresizingMaskIntoConstraints = false
@@ -415,6 +415,7 @@ final class YardViewController: UIViewController {
     }
 
     private func refreshHeader() {
+        rebuildSegmentControl(preservingSelection: true)
         var lines = ["Builder Bucks: \(ConstructionTheme.formatBucks(gameModel.state.builderBucks))"]
         if gameModel.state.totalBlueprintsEarned > 0 || gameModel.state.blueprints > 0 {
             let pct = Int((gameModel.blueprintMultiplier * 100).rounded())
@@ -427,8 +428,61 @@ final class YardViewController: UIViewController {
         tableView.reloadData()
     }
 
+    /// Perks stay hidden until Blueprints / Renovation are meaningful.
+    private func rebuildSegmentControl(preservingSelection: Bool) {
+        let showPerks = ProgressionReveal.showsPerksTab(
+            state: gameModel.state,
+            canRenovate: gameModel.canRenovate
+        )
+        let previous = preservingSelection ? currentSegment : .handles
+        let titles = showPerks
+            ? ["Handles", "Helpers", "Perks", "Jobs"]
+            : ["Handles", "Helpers", "Jobs"]
+        guard segmentedControl.numberOfSegments != titles.count
+                || (0..<titles.count).contains(where: { segmentedControl.titleForSegment(at: $0) != titles[$0] }) else {
+            return
+        }
+        segmentedControl.removeAllSegments()
+        for (index, title) in titles.enumerated() {
+            segmentedControl.insertSegment(withTitle: title, at: index, animated: false)
+        }
+        applySegmentStyle(segmentedControl, font: ConstructionTheme.yardMetaFont())
+        let mapped: Segment
+        if showPerks {
+            mapped = previous
+        } else if previous == .perks {
+            mapped = .jobs
+        } else if previous == .jobs {
+            mapped = .jobs
+        } else {
+            mapped = previous
+        }
+        segmentedControl.selectedSegmentIndex = segmentControlIndex(for: mapped, showPerks: showPerks)
+    }
+
+    private func segmentControlIndex(for segment: Segment, showPerks: Bool) -> Int {
+        switch segment {
+        case .handles: return 0
+        case .helpers: return 1
+        case .perks: return showPerks ? 2 : 0
+        case .jobs: return showPerks ? 3 : 2
+        }
+    }
+
     private var currentSegment: Segment {
-        Segment(rawValue: segmentedControl.selectedSegmentIndex) ?? .handles
+        let showPerks = ProgressionReveal.showsPerksTab(
+            state: gameModel.state,
+            canRenovate: gameModel.canRenovate
+        )
+        let index = segmentedControl.selectedSegmentIndex
+        if showPerks {
+            return Segment(rawValue: index) ?? .handles
+        }
+        switch index {
+        case 0: return .handles
+        case 1: return .helpers
+        default: return .jobs
+        }
     }
 
     /// Jobs tab rows: all main chapters, plus active Work Order when unlocked, plus Renovation when available.
@@ -447,8 +501,10 @@ final class YardViewController: UIViewController {
 extension YardViewController: UITableViewDataSource, UITableViewDelegate {
     func numberOfSections(in tableView: UITableView) -> Int {
         switch currentSegment {
-        case .helpers: return 2
-        default: return 1
+        case .helpers:
+            return ProgressionReveal.showsSynergiesSection(state: gameModel.state) ? 2 : 1
+        default:
+            return 1
         }
     }
 
@@ -593,9 +649,8 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
     private func configureHelper(_ cell: YardItemCell, at row: Int) {
         let helper = GameCatalog.helpers[row]
         let owned = gameModel.state.helperCounts[helper.id] ?? 0
-        let quote = gameModel.helperBulkQuote(id: helper.id, buyQuantity: buyQuantity)
+        let unlocked = ProgressionReveal.isHelperUnlocked(id: helper.id, state: gameModel.state)
         let milestone = GameCatalog.crewMilestoneMultiplier(owned: owned)
-        let wallet = gameModel.state.builderBucks
         let each = helper.nailsPerSecond * milestone
         let total = each * Double(owned)
         let effect = YardRowCopy.helperEffectLine(
@@ -605,6 +660,23 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
             milestoneMultiplier: milestone
         )
         let milestoneProgress = YardRowCopy.helperMilestoneProgress(owned: owned)
+        let icon = UIImage(systemName: unlocked ? "person.3.fill" : "lock.fill")
+
+        guard unlocked else {
+            cell.configure(
+                title: helper.name,
+                detail: ProgressionReveal.helperLockedDetail(id: helper.id),
+                titleColor: ConstructionTheme.inkSecondary,
+                detailColor: ConstructionTheme.steel,
+                accessory: .none,
+                leadingImage: icon,
+                effect: effect
+            )
+            return
+        }
+
+        let quote = gameModel.helperBulkQuote(id: helper.id, buyQuantity: buyQuantity)
+        let wallet = gameModel.state.builderBucks
         cell.configure(
             title: YardRowCopy.helperTitle(name: helper.name, owned: owned),
             detail: helper.blurb,
@@ -627,7 +699,7 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
                 target: self,
                 action: #selector(buyHelperTapped(_:))
             ),
-            leadingImage: UIImage(systemName: "person.3.fill"),
+            leadingImage: icon,
             effect: effect,
             progress: milestoneProgress
         )

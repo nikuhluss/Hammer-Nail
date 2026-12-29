@@ -40,14 +40,14 @@ struct GameModelTests {
         let model = GameModel(state: state)
         #expect(model.nailsPerHit == 1)
 
-        state.handleTier = 3 // Hickory = 8
+        state.handleTier = 3 // Hickory = 12
         state.hasProHammer = false
         model.replaceState(state)
-        #expect(model.nailsPerHit == 8)
+        #expect(model.nailsPerHit == 12)
 
         state.hasProHammer = true
         model.replaceState(state)
-        #expect(model.nailsPerHit == 16) // 8 * 2
+        #expect(model.nailsPerHit == 24) // 12 * 2
     }
 
     @Test func firstHandleUpgradeAffordableAfterEarlyJobs() {
@@ -89,11 +89,11 @@ struct GameModelTests {
         let first = GameCatalog.helperCost(id: "apprentice", owned: 0)
         let second = GameCatalog.helperCost(id: "apprentice", owned: 1)
         let tenth = GameCatalog.helperCost(id: "apprentice", owned: 10)
-        #expect(first == 50)
-        #expect(second == Int((50.0 * 1.15).rounded()))
+        #expect(first == 60)
+        #expect(second == Int((60.0 * 1.15).rounded()))
         #expect(second > first)
         #expect(tenth > second)
-        #expect(tenth == Int((50.0 * pow(1.15, 10)).rounded()))
+        #expect(tenth == Int((60.0 * pow(1.15, 10)).rounded()))
     }
 
     @Test func buyingHelpersAddsNailsPerSecond() {
@@ -105,57 +105,58 @@ struct GameModelTests {
         let hire = model.buyHelper(id: "apprentice")
         #expect(hire.success)
         #expect(model.state.helperCounts["apprentice"] == 1)
-        #expect(abs(model.nailsPerSecond - 0.5) < 0.0001)
+        #expect(abs(model.nailsPerSecond - 0.3) < 0.0001)
 
+        // Nail Gun unlocks via previous helper ownership (chain) or Birdhouse chapter.
         _ = model.buyHelper(id: "nailgun")
-        #expect(abs(model.nailsPerSecond - 2.5) < 0.0001)
+        #expect(abs(model.nailsPerSecond - 1.5) < 0.0001)
     }
 
     @Test func tickProducesNailsFromHelpers() {
         var state = GameState.fresh()
-        state.helperCounts["apprentice"] = 2 // 1.0 nps
+        state.helperCounts["apprentice"] = 2 // 0.6 nps
         let model = GameModel(state: state)
 
         let result = model.tick(delta: 5)
-        #expect(result.nailsAdded == 5)
-        #expect(model.state.totalNailsHammered == 5)
-        #expect(model.state.currentJobProgress == 5)
+        #expect(result.nailsAdded == 3) // floor(0.6 * 5)
+        #expect(model.state.totalNailsHammered == 3)
+        #expect(model.state.currentJobProgress == 3)
     }
 
     @Test func offlineProgressIsCappedAtEightHoursWithoutPro() {
         var state = GameState.fresh()
-        state.helperCounts["pneumatic"] = 1 // 50 nps
+        state.helperCounts["pneumatic"] = 1 // 28 nps
         state.lastSaveDate = Date().addingTimeInterval(-24 * 60 * 60) // 24h away
         let model = GameModel(state: state)
 
         let summary = model.applyOfflineProgress()
         #expect(summary != nil)
         #expect(summary!.cappedSeconds == GameCatalog.offlineCapSeconds)
-        let expectedNails = Int(50.0 * GameCatalog.offlineCapSeconds)
+        let expectedNails = Int(28.0 * GameCatalog.offlineCapSeconds)
         #expect(summary!.nailsEarned == expectedNails)
     }
 
     @Test func offlineProgressUsesSixteenHourCapWithPro() throws {
         var state = GameState.fresh()
         state.hasProHammer = true
-        state.helperCounts["apprentice"] = 2 // 1.0 base → 2.0 with Pro
+        state.helperCounts["apprentice"] = 2 // 0.6 base → 1.2 with Pro
         state.lastSaveDate = Date().addingTimeInterval(-48 * 60 * 60)
         let model = GameModel(state: state)
 
         let summary = try #require(model.applyOfflineProgress())
         #expect(summary.cappedSeconds == GameCatalog.proOfflineCapSeconds)
-        let expectedNails = Int(2.0 * GameCatalog.proOfflineCapSeconds)
+        let expectedNails = Int(1.2 * GameCatalog.proOfflineCapSeconds)
         #expect(summary.nailsEarned == expectedNails)
     }
 
     @Test func proHammerDoublesProductionAndRaisesOfflineCap() {
         var state = GameState.fresh()
-        state.helperCounts["apprentice"] = 2 // 1.0 base nps
+        state.helperCounts["apprentice"] = 2 // 0.6 base nps
         state.hasProHammer = true
         let model = GameModel(state: state)
 
         #expect(model.nailsPerHit == 2)
-        #expect(abs(model.nailsPerSecond - 2.0) < 0.0001)
+        #expect(abs(model.nailsPerSecond - 1.2) < 0.0001)
         #expect(model.offlineCapSeconds == GameCatalog.proOfflineCapSeconds)
         #expect(GameCatalog.proProductionMultiplier == 2.0)
         #expect(GameCatalog.offlineCapSeconds == 8 * 60 * 60)

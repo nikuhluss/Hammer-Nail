@@ -107,52 +107,58 @@ enum GameCatalog {
     ]
 
     /// Tier 0 is the free starter grip; tiers 1...n are purchasable Journeyman handles.
+    /// Click power scales ahead of early idle so taps dominate the opening minutes
+    /// (Pecorella / Cookie Clicker: clicks first, idle takes over).
     static let handles: [HandleDefinition] = [
         HandleDefinition(id: "basic", name: "Basic Grip", nailsPerHit: 1, cost: 0, blurb: "A plain wooden handle. Gets the job started."),
         HandleDefinition(id: "worn", name: "Worn Grip", nailsPerHit: 2, cost: 15, blurb: "Sandpaper-rough and broken in just right."),
-        HandleDefinition(id: "taped", name: "Taped Grip", nailsPerHit: 4, cost: 75, blurb: "Athletic tape for fewer slips on the swing."),
-        HandleDefinition(id: "hickory", name: "Hickory Handle", nailsPerHit: 8, cost: 250, blurb: "Classic hardwood snap and rebound."),
-        HandleDefinition(id: "fiberglass", name: "Fiberglass Shaft", nailsPerHit: 16, cost: 800, blurb: "Light, tough, and ready for all-day framing."),
-        HandleDefinition(id: "shock", name: "Shock-Absorbing", nailsPerHit: 35, cost: 2_500, blurb: "Cushioned core so every hit lands clean."),
-        HandleDefinition(id: "titanium", name: "Titanium Core", nailsPerHit: 75, cost: 10_000, blurb: "Jobsite legend. Drives nails like a nail gun."),
+        HandleDefinition(id: "taped", name: "Taped Grip", nailsPerHit: 5, cost: 90, blurb: "Athletic tape for fewer slips on the swing."),
+        HandleDefinition(id: "hickory", name: "Hickory Handle", nailsPerHit: 12, cost: 350, blurb: "Classic hardwood snap and rebound."),
+        HandleDefinition(id: "fiberglass", name: "Fiberglass Shaft", nailsPerHit: 28, cost: 1_200, blurb: "Light, tough, and ready for all-day framing."),
+        HandleDefinition(id: "shock", name: "Shock-Absorbing", nailsPerHit: 60, cost: 4_200, blurb: "Cushioned core so every hit lands clean."),
+        HandleDefinition(id: "titanium", name: "Titanium Core", nailsPerHit: 130, cost: 15_000, blurb: "Jobsite legend. Drives nails like a nail gun."),
     ]
 
+    /// Helper cost growth stays at 1.15 (AdCap Newspaper / Cookie Clicker band).
+    /// Production bases are tuned so idle does not swamp taps in the first ~5 minutes,
+    /// and first Blueprint Renovation lands near the 30–60 min prestige window.
     static let helpers: [HelperDefinition] = [
-        HelperDefinition(id: "apprentice", name: "Apprentice", baseCost: 50, nailsPerSecond: 0.5, blurb: "Eager helper with a pouch full of nails."),
-        HelperDefinition(id: "nailgun", name: "Nail Gun", baseCost: 200, nailsPerSecond: 2.0, blurb: "Pneumatic pop that keeps the board busy."),
-        HelperDefinition(id: "framing", name: "Framing Crew", baseCost: 1_000, nailsPerSecond: 10.0, blurb: "Three carpenters, one rhythm."),
-        HelperDefinition(id: "pneumatic", name: "Pneumatic Rig", baseCost: 5_000, nailsPerSecond: 50.0, blurb: "Compressor, hose, and serious throughput."),
-        HelperDefinition(id: "crane", name: "Crane Crew", baseCost: 25_000, nailsPerSecond: 250.0, blurb: "Heavy lift team for the biggest builds."),
+        HelperDefinition(id: "apprentice", name: "Apprentice", baseCost: 60, nailsPerSecond: 0.3, blurb: "Eager helper with a pouch full of nails."),
+        HelperDefinition(id: "nailgun", name: "Nail Gun", baseCost: 280, nailsPerSecond: 1.2, blurb: "Pneumatic pop that keeps the board busy."),
+        HelperDefinition(id: "framing", name: "Framing Crew", baseCost: 1_600, nailsPerSecond: 6.0, blurb: "Three carpenters, one rhythm."),
+        HelperDefinition(id: "pneumatic", name: "Pneumatic Rig", baseCost: 8_500, nailsPerSecond: 28.0, blurb: "Compressor, hose, and serious throughput."),
+        HelperDefinition(id: "crane", name: "Crane Crew", baseCost: 42_000, nailsPerSecond: 130.0, blurb: "Heavy lift team for the biggest builds."),
     ]
 
-    /// Phase 3 pacing notes (first 5–10 minutes + mid-game):
-    /// - Jobs 1–3: slightly higher early BB so the first Apprentice (50) and Worn Grip (15)
-    ///   land before the Birdhouse drag; Fence nails trimmed to keep the first helper in reach.
-    /// - Shed → Cabin: Treehouse reward bumped and Barn nails eased so the mid-game handoff
-    ///   into Timber Barn / Tiny House does not stall after Shed helpers come online.
+    /// Pacing polish (see `docs/pacing-analysis.md`):
+    /// - Early jobs stay short so Worn Grip + Apprentice arrive within the first minute.
+    /// - Mid/late nail requirements stretch so Cabin → first Renovation ≈ 40–50 min of
+    ///   active+idle play (idle-math target: first prestige 30–60 min, worth it near ~2×).
+    /// - Builder Bucks rewards keep the next handle/helper nearly affordable (avoid dead zones).
     static let jobs: [JobDefinition] = [
         JobDefinition(id: "picture", name: "Hang a Picture Frame", nailsRequired: 25, builderBucksReward: 30, blurb: "Level it twice, nail it once."),
-        JobDefinition(id: "fence", name: "Fix a Fence Board", nailsRequired: 55, builderBucksReward: 55, blurb: "Replace the warped picket."),
-        JobDefinition(id: "birdhouse", name: "Build a Birdhouse", nailsRequired: 140, builderBucksReward: 110, blurb: "Tiny roof, big pride."),
-        JobDefinition(id: "porch", name: "Repair a Porch Step", nailsRequired: 350, builderBucksReward: 250, blurb: "Safe footing for the front stoop."),
-        JobDefinition(id: "closet", name: "Frame a Closet", nailsRequired: 800, builderBucksReward: 600, blurb: "Studs, shelves, and square corners."),
-        JobDefinition(id: "picnic", name: "Build a Picnic Table", nailsRequired: 2_000, builderBucksReward: 1_600, blurb: "Family dinners under the sky."),
-        JobDefinition(id: "kitchen", name: "Renovate a Kitchen Wall", nailsRequired: 5_000, builderBucksReward: 4_500, blurb: "Open concept, closed gaps."),
-        JobDefinition(id: "deck", name: "Raise a Deck", nailsRequired: 15_000, builderBucksReward: 15_000, blurb: "Joists, ledger, and weekend BBQs."),
-        JobDefinition(id: "shed", name: "Build a Backyard Shed", nailsRequired: 50_000, builderBucksReward: 60_000, blurb: "The contractor crown jewel."),
+        JobDefinition(id: "fence", name: "Fix a Fence Board", nailsRequired: 75, builderBucksReward: 65, blurb: "Replace the warped picket."),
+        JobDefinition(id: "birdhouse", name: "Build a Birdhouse", nailsRequired: 240, builderBucksReward: 150, blurb: "Tiny roof, big pride."),
+        JobDefinition(id: "porch", name: "Repair a Porch Step", nailsRequired: 700, builderBucksReward: 360, blurb: "Safe footing for the front stoop."),
+        JobDefinition(id: "closet", name: "Frame a Closet", nailsRequired: 2_200, builderBucksReward: 950, blurb: "Studs, shelves, and square corners."),
+        JobDefinition(id: "picnic", name: "Build a Picnic Table", nailsRequired: 6_500, builderBucksReward: 2_700, blurb: "Family dinners under the sky."),
+        JobDefinition(id: "kitchen", name: "Renovate a Kitchen Wall", nailsRequired: 19_000, builderBucksReward: 8_000, blurb: "Open concept, closed gaps."),
+        JobDefinition(id: "deck", name: "Raise a Deck", nailsRequired: 65_000, builderBucksReward: 25_000, blurb: "Joists, ledger, and weekend BBQs."),
+        JobDefinition(id: "shed", name: "Build a Backyard Shed", nailsRequired: 210_000, builderBucksReward: 100_000, blurb: "The contractor crown jewel."),
         // Phase 2 late-game chapters
-        JobDefinition(id: "treehouse", name: "Build a Treehouse", nailsRequired: 110_000, builderBucksReward: 175_000, blurb: "Platform, railing, and a rope ladder."),
-        JobDefinition(id: "barn", name: "Raise a Timber Barn", nailsRequired: 280_000, builderBucksReward: 420_000, blurb: "Mortise, tenon, and a loft for hay."),
-        JobDefinition(id: "tinyhouse", name: "Finish a Tiny House", nailsRequired: 750_000, builderBucksReward: 1_000_000, blurb: "Compact living, full contractor pride."),
-        JobDefinition(id: "cabin", name: "Build a Mountain Cabin", nailsRequired: 2_000_000, builderBucksReward: 2_500_000, blurb: "Snow-ready framing at the timberline."),
+        JobDefinition(id: "treehouse", name: "Build a Treehouse", nailsRequired: 520_000, builderBucksReward: 280_000, blurb: "Platform, railing, and a rope ladder."),
+        JobDefinition(id: "barn", name: "Raise a Timber Barn", nailsRequired: 1_300_000, builderBucksReward: 700_000, blurb: "Mortise, tenon, and a loft for hay."),
+        JobDefinition(id: "tinyhouse", name: "Finish a Tiny House", nailsRequired: 3_200_000, builderBucksReward: 1_700_000, blurb: "Compact living, full contractor pride."),
+        JobDefinition(id: "cabin", name: "Build a Mountain Cabin", nailsRequired: 8_000_000, builderBucksReward: 4_200_000, blurb: "Snow-ready framing at the timberline."),
     ]
 
     /// Index of the first Phase 2 chapter ("Build a Treehouse").
     static let firstPhase2JobIndex: Int = 9
 
     /// Base nails / reward for Work Order #1; each subsequent order scales by `workOrderGrowth`.
-    static let workOrderBaseNails: Double = 100_000
-    static let workOrderBaseReward: Double = 80_000
+    /// Raised with the Cabin stretch so post-board Work Orders are not an instant second Renovation.
+    static let workOrderBaseNails: Double = 150_000
+    static let workOrderBaseReward: Double = 110_000
     static let workOrderGrowth: Double = 1.35
 
     /// Builder Bucks granted by each consumable Supply Crate product ID.

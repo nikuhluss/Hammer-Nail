@@ -31,9 +31,10 @@ enum NextGoalAdvisor {
             }
         }
 
-        // Cheapest single helper hire
+        // Cheapest single helper hire among unlocked crew rows
         var cheapestHelper: (name: String, cost: Int)?
         for helper in GameCatalog.helpers {
+            guard ProgressionReveal.isHelperUnlocked(id: helper.id, state: model.state) else { continue }
             let cost = model.helperCost(id: helper.id)
             if cheapestHelper == nil || cost < cheapestHelper!.cost {
                 cheapestHelper = (helper.name, cost)

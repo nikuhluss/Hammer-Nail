@@ -128,8 +128,9 @@ struct CrewSynergyDefinition: Equatable, Identifiable {
      // MARK: Golden Nail
 
      /// Base seconds between spawn attempts (before Lucky Jobsite).
-     static let goldenNailBaseMinInterval: TimeInterval = 75
-     static let goldenNailBaseMaxInterval: TimeInterval = 140
+     /// Slightly slower than the first pass so mid-game BB bursts do not skip purchase choices.
+     static let goldenNailBaseMinInterval: TimeInterval = 95
+     static let goldenNailBaseMaxInterval: TimeInterval = 170
      /// How long the Golden Nail stays tappable.
      static let goldenNailCatchWindow: TimeInterval = 12
      static let foremanRushMultiplier: Double = 5.0
@@ -198,7 +199,7 @@ struct CrewSynergyDefinition: Equatable, Identifiable {
      static let crewSynergies: [CrewSynergyDefinition] = [
          CrewSynergyDefinition(
              id: .apprenticeFraming,
-             cost: 750,
+             cost: 1_000,
              prerequisites: [
                  CrewSynergyPrerequisite(helperID: "apprentice", ownedRequired: 5),
                  CrewSynergyPrerequisite(helperID: "framing", ownedRequired: 1),
@@ -207,7 +208,7 @@ struct CrewSynergyDefinition: Equatable, Identifiable {
          ),
          CrewSynergyDefinition(
              id: .nailgunTapAssist,
-             cost: 1_500,
+             cost: 2_000,
              prerequisites: [
                  CrewSynergyPrerequisite(helperID: "nailgun", ownedRequired: 3),
              ],
@@ -215,7 +216,7 @@ struct CrewSynergyDefinition: Equatable, Identifiable {
          ),
          CrewSynergyDefinition(
              id: .pneumaticCrane,
-             cost: 12_000,
+             cost: 15_000,
              prerequisites: [
                  CrewSynergyPrerequisite(helperID: "pneumatic", ownedRequired: 2),
                  CrewSynergyPrerequisite(helperID: "crane", ownedRequired: 1),

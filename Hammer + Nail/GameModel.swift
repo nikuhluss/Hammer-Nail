@@ -758,6 +758,9 @@ final class GameModel {
         guard let helper = GameCatalog.helper(id: id) else {
             return PurchaseResult(success: false, message: "Unknown helper.")
         }
+        guard ProgressionReveal.isHelperUnlocked(id: id, state: state) else {
+            return PurchaseResult(success: false, message: ProgressionReveal.helperLockedDetail(id: id))
+        }
         let owned = state.helperCounts[id] ?? 0
         let quote = helperBulkQuote(id: id, buyQuantity: quantity)
         guard quote.affordable, quote.quantity > 0 else {
@@ -908,6 +911,9 @@ final class GameModel {
         intervalRoll: Double = Double.random(in: 0...1),
         rewardRoll: Double = Double.random(in: 0...1)
     ) -> GoldenNailSpawn? {
+        guard ProgressionReveal.goldenNailUnlocked(state: state) else {
+            return nil
+        }
         let jobReward = currentJob?.builderBucksReward ?? GameCatalog.jobs.first?.builderBucksReward ?? 25
         return activeEvents.considerSpawn(
             now: now,
