@@ -89,6 +89,50 @@ final class ASCScreenshotUITests: XCTestCase {
         dismissSheet(app)
     }
 
+    /// Extra design-system shots (Settings + Welcome Back) — kept out of the ASC scene set.
+    @MainActor
+    func testCaptureDesignSystemExtras() throws {
+        let app = XCUIApplication()
+        app.launchArguments.append(launchArgument)
+        app.launch()
+
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20))
+        XCTAssertTrue(app.buttons["Menu"].waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 1)
+
+        openMenu(app)
+        tapMenuOption(app, title: "Jobsite Settings")
+        XCTAssertTrue(
+            app.navigationBars["Jobsite Settings"].waitForExistence(timeout: 8)
+                || app.staticTexts["Purchases"].waitForExistence(timeout: 2),
+            "Jobsite Settings did not appear"
+        )
+        // Scroll to Purchases / About so the professional section order is visible.
+        if app.scrollViews.element.exists {
+            app.scrollViews.element.swipeUp()
+            Thread.sleep(forTimeInterval: 0.4)
+            app.scrollViews.element.swipeUp()
+            Thread.sleep(forTimeInterval: 0.4)
+        }
+        capture(name: "07-settings-about")
+        dismissSheet(app)
+
+        // Welcome Back uses the celebration preview launch path.
+        app.terminate()
+        let welcome = XCUIApplication()
+        welcome.launchArguments = ["-CelebrationBannerPreview=welcome"]
+        welcome.launch()
+        XCTAssertTrue(welcome.wait(for: .runningForeground, timeout: 20))
+        let card = welcome.descendants(matching: .any)["welcomeBackCard"]
+        XCTAssertTrue(
+            card.waitForExistence(timeout: 8)
+                || welcome.staticTexts["While You Were Away"].waitForExistence(timeout: 2),
+            "Welcome Back card missing"
+        )
+        Thread.sleep(forTimeInterval: 1)
+        capture(name: "08-welcome-back")
+    }
+
     @MainActor
     private func openRenovationConfirm(_ app: XCUIApplication) {
         openMenu(app)

@@ -110,8 +110,8 @@ enum HelperWorkshopNodes {
     private static func makeApprentice(tintShift: Int) -> SCNNode {
         let root = SCNNode()
         let body = SCNBox(width: 0.22, height: 0.38, length: 0.16, chamferRadius: 0.04)
-        let vest = UIColor(red: 0.95, green: 0.72, blue: 0.12, alpha: 1)
-        let jeans = UIColor(red: 0.25, green: 0.40, blue: 0.62, alpha: 1)
+        let vest = DesignPalette.honey
+        let jeans = UIColor(red: 0.32, green: 0.48, blue: 0.62, alpha: 1)
         body.materials = [solid(tintShift == 0 ? vest : jeans)]
         let bodyNode = SCNNode(geometry: body)
         bodyNode.position = SCNVector3(0, 0.19, 0)
@@ -151,8 +151,8 @@ enum HelperWorkshopNodes {
         let root = SCNNode()
         let torso = SCNBox(width: 0.28, height: 0.42, length: 0.18, chamferRadius: 0.04)
         let shirt = tintShift % 2 == 0
-            ? UIColor(red: 0.20, green: 0.45, blue: 0.55, alpha: 1)
-            : UIColor(red: 0.55, green: 0.35, blue: 0.20, alpha: 1)
+            ? UIColor(red: 0.28, green: 0.48, blue: 0.58, alpha: 1)
+            : UIColor(red: 0.58, green: 0.40, blue: 0.26, alpha: 1)
         torso.materials = [solid(shirt)]
         let torsoNode = SCNNode(geometry: torso)
         torsoNode.position = SCNVector3(0, 0.22, 0)
@@ -181,7 +181,7 @@ enum HelperWorkshopNodes {
     private static func makePneumaticRig() -> SCNNode {
         let root = SCNNode()
         let tank = SCNCylinder(radius: 0.14, height: 0.36)
-        tank.materials = [solid(UIColor(red: 0.55, green: 0.10, blue: 0.12, alpha: 1))]
+        tank.materials = [solid(UIColor(red: 0.62, green: 0.28, blue: 0.24, alpha: 1))]
         let tankNode = SCNNode(geometry: tank)
         tankNode.position = SCNVector3(0, 0.18, 0)
         root.addChildNode(tankNode)
@@ -198,7 +198,7 @@ enum HelperWorkshopNodes {
     private static func makeCraneCrew() -> SCNNode {
         let root = SCNNode()
         let base = SCNBox(width: 0.3, height: 0.12, length: 0.3, chamferRadius: 0.02)
-        base.materials = [solid(UIColor(red: 0.85, green: 0.65, blue: 0.10, alpha: 1))]
+        base.materials = [solid(DesignPalette.honey)]
         let baseNode = SCNNode(geometry: base)
         baseNode.position = SCNVector3(0, 0.06, 0)
         root.addChildNode(baseNode)
@@ -221,7 +221,11 @@ enum HelperWorkshopNodes {
         let material = SCNMaterial()
         material.diffuse.contents = color
         material.lightingModel = .blinn
-        material.locksAmbientWithDiffuse = true
+        // Soft ambient so helpers match warm parchment lighting.
+        material.ambient.contents = color.withAlphaComponent(0.55)
+        material.locksAmbientWithDiffuse = false
+        material.specular.contents = UIColor(white: 0.28, alpha: 1)
+        material.shininess = 0.08
         return material
     }
 

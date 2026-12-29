@@ -125,11 +125,19 @@ IPAD_NAME="iPad Pro 13-inch (M5)"
 IPAD_TYPE="com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M5-12GB"
 
 if ! xcrun simctl list devicetypes | grep -q "iPhone-17-Pro-Max"; then
-  IPHONE_NAME="iPhone 16 Pro Max"
-  IPHONE_TYPE="com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro-Max"
+  if xcrun simctl list devices available | grep -q "iPhone 27.2"; then
+    IPHONE_NAME="iPhone 27.2"
+    IPHONE_TYPE="com.apple.CoreSimulator.SimDeviceType.iPhone-17" # best-effort; ensure_device reuses by name
+  else
+    IPHONE_NAME="iPhone 16 Pro Max"
+    IPHONE_TYPE="com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro-Max"
+  fi
 fi
 if ! xcrun simctl list devicetypes | grep -q "iPad-Pro-13-inch-M5"; then
-  if xcrun simctl list devicetypes | grep -q "iPad-Pro-13-inch-M4-8GB"; then
+  if xcrun simctl list devices available | grep -q "iPad 27.2"; then
+    IPAD_NAME="iPad 27.2"
+    IPAD_TYPE="com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch"
+  elif xcrun simctl list devicetypes | grep -q "iPad-Pro-13-inch-M4-8GB"; then
     IPAD_NAME="iPad Pro 13-inch (M4)"
     IPAD_TYPE="com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M4-8GB"
   fi

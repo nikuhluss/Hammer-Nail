@@ -223,7 +223,7 @@ final class WorkshopViewController: UIViewController {
         let label = UILabel()
         label.translatesAutoresizingMaskIntoConstraints = false
         label.text = shortTitle(trophy.title)
-        label.font = UIFont.preferredFont(forTextStyle: .caption2)
+        label.font = DesignTypography.rounded(.caption2, weight: .medium)
         label.textAlignment = .center
         label.numberOfLines = 2
         label.adjustsFontForContentSizeCategory = true

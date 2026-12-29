@@ -39,15 +39,14 @@ final class WelcomeBackViewController: UIViewController {
         view.backgroundColor = UIColor.black.withAlphaComponent(0.42)
         view.accessibilityViewIsModal = true
 
-        clipboard.backgroundColor = Phase3Chrome.clipboard
-        clipboard.layer.cornerRadius = 16
-        clipboard.layer.cornerCurve = .continuous
-        clipboard.layer.borderWidth = 1.5
-        clipboard.layer.borderColor = Phase3Chrome.clipboardEdge.cgColor
-        clipboard.layer.shadowColor = UIColor.black.cgColor
-        clipboard.layer.shadowOpacity = 0.18
-        clipboard.layer.shadowRadius = 14
-        clipboard.layer.shadowOffset = CGSize(width: 0, height: 6)
+        DesignChrome.styleCard(
+            clipboard,
+            radius: DesignRadius.sheet,
+            fill: Phase3Chrome.clipboard,
+            borderColor: Phase3Chrome.clipboardEdge,
+            borderWidth: DesignStroke.soft,
+            shadowed: true
+        )
         clipboard.translatesAutoresizingMaskIntoConstraints = false
         clipboard.accessibilityIdentifier = "welcomeBackCard"
 
@@ -124,7 +123,7 @@ final class WelcomeBackViewController: UIViewController {
         continueConfig.title = "Back to the Board"
         continueConfig.baseBackgroundColor = ConstructionTheme.safetyOrange
         continueConfig.baseForegroundColor = .white
-        continueConfig.cornerStyle = .medium
+        continueConfig.cornerStyle = .large
         continueConfig.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16)
         continueConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
             var outgoing = incoming
@@ -132,18 +131,18 @@ final class WelcomeBackViewController: UIViewController {
             return outgoing
         }
         continueButton.configuration = continueConfig
+        DesignChrome.applyContinuousCorners(continueButton, radius: DesignRadius.button)
+        DesignMotion.attachPressAnimation(to: continueButton)
         continueButton.accessibilityLabel = "Back to the Board"
         continueButton.accessibilityHint = "Dismiss the offline report and return to hammering"
         continueButton.addTarget(self, action: #selector(continueTapped), for: .touchUpInside)
         continueButton.translatesAutoresizingMaskIntoConstraints = false
 
-        var yardConfig = UIButton.Configuration.bordered()
+        var yardConfig = UIButton.Configuration.filled()
         yardConfig.title = "Open Contractor Yard"
-        yardConfig.baseForegroundColor = ConstructionTheme.darkWood
-        yardConfig.background.backgroundColor = ConstructionTheme.hardHat.withAlphaComponent(0.35)
-        yardConfig.background.strokeColor = Phase3Chrome.clipboardEdge
-        yardConfig.background.strokeWidth = 1.5
-        yardConfig.cornerStyle = .medium
+        yardConfig.baseForegroundColor = ConstructionTheme.ink
+        yardConfig.baseBackgroundColor = ConstructionTheme.hardHat
+        yardConfig.cornerStyle = .large
         yardConfig.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16)
         yardConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
             var outgoing = incoming
@@ -151,6 +150,8 @@ final class WelcomeBackViewController: UIViewController {
             return outgoing
         }
         yardButton.configuration = yardConfig
+        DesignChrome.applyContinuousCorners(yardButton, radius: DesignRadius.button)
+        DesignMotion.attachPressAnimation(to: yardButton)
         yardButton.accessibilityLabel = "Open Contractor Yard"
         yardButton.accessibilityHint = "Spend Builder Bucks on handles, helpers, and upgrades"
         yardButton.addTarget(self, action: #selector(yardTapped), for: .touchUpInside)

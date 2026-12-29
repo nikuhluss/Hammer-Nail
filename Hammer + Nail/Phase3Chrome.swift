@@ -237,8 +237,8 @@ enum Phase3Chrome {
             let day = index + 1
             let chip = UILabel()
             chip.textAlignment = .center
-            chip.font = UIFont.systemFont(ofSize: 11, weight: .bold)
-            chip.layer.cornerRadius = 8
+            chip.font = DesignTypography.roundedFixed(size: 11, weight: .bold)
+            DesignChrome.applyContinuousCorners(chip, radius: DesignRadius.chip)
             chip.clipsToBounds = true
             chip.adjustsFontForContentSizeCategory = false
             switch state {
@@ -280,15 +280,18 @@ enum Phase3Chrome {
 
     static func makeStatTile(title: String, value: String) -> UIView {
         let tile = UIView()
-        tile.backgroundColor = ConstructionTheme.cardFill
-        tile.layer.cornerRadius = 10
-        tile.layer.borderWidth = 1
-        tile.layer.borderColor = clipboardEdge.withAlphaComponent(0.45).cgColor
+        DesignChrome.styleCard(
+            tile,
+            radius: DesignRadius.pill,
+            fill: ConstructionTheme.cardFill,
+            borderColor: clipboardEdge.withAlphaComponent(0.45),
+            borderWidth: DesignStroke.hairline
+        )
         tile.translatesAutoresizingMaskIntoConstraints = false
 
         let titleLabel = UILabel()
         titleLabel.text = title.uppercased()
-        titleLabel.font = UIFont.systemFont(ofSize: 10, weight: .semibold)
+        titleLabel.font = DesignTypography.caption()
         titleLabel.textColor = ConstructionTheme.inkSecondary
         titleLabel.textAlignment = .center
         titleLabel.adjustsFontForContentSizeCategory = true

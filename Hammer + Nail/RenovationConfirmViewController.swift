@@ -67,7 +67,7 @@ final class RenovationConfirmViewController: UIViewController {
             makeBlueprintHeader(),
             makeCenteredLabel(
                 summary.pitch,
-                font: UIFont.systemFont(ofSize: 20, weight: .bold),
+                font: DesignTypography.roundedFixed(size: 20, weight: .bold),
                 color: ConstructionTheme.ink
             ),
             comparison,
@@ -166,7 +166,7 @@ final class RenovationConfirmViewController: UIViewController {
 
         let label = UILabel()
         label.text = "BLUEPRINT RENOVATION"
-        label.font = UIFont.systemFont(ofSize: 14, weight: .heavy)
+        label.font = DesignTypography.roundedFixed(size: 14, weight: .heavy)
         label.textColor = .white
         label.textAlignment = .center
         label.numberOfLines = 1
@@ -199,23 +199,23 @@ final class RenovationConfirmViewController: UIViewController {
 
         let gain = makeCenteredLabel(
             summary.blueprintsGainLine,
-            font: UIFont.systemFont(ofSize: 16, weight: .semibold),
+            font: DesignTypography.roundedFixed(size: 16, weight: .semibold),
             color: ConstructionTheme.ink
         )
         let arrow = makeCenteredLabel(
             summary.beforeAfterHeadline,
-            font: UIFont.systemFont(ofSize: 26, weight: .bold),
+            font: DesignTypography.roundedFixed(size: 26, weight: .bold),
             color: Phase3Chrome.blueprintNavy
         )
         arrow.accessibilityLabel = "Production \(summary.currentMultiplierPercent) percent to \(summary.resultingMultiplierPercent) percent"
         let faster = makeCenteredLabel(
             summary.productionFasterDescription,
-            font: UIFont.systemFont(ofSize: 14, weight: .regular),
+            font: DesignTypography.roundedFixed(size: 14, weight: .regular),
             color: ConstructionTheme.inkSecondary
         )
         let each = makeCenteredLabel(
             "+\(summary.bonusPerBlueprintPercent)% production per lifetime Blueprint",
-            font: UIFont.systemFont(ofSize: 12, weight: .medium),
+            font: DesignTypography.roundedFixed(size: 12, weight: .medium),
             color: ConstructionTheme.inkSecondary
         )
         let stack = UIStackView(arrangedSubviews: [gain, arrow, faster, each])
@@ -272,11 +272,11 @@ final class RenovationConfirmViewController: UIViewController {
         text.setContentHuggingPriority(.required, for: .vertical)
         text.attributedText = {
             let titleAttrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.systemFont(ofSize: 16, weight: .semibold),
+                .font: DesignTypography.roundedFixed(size: 16, weight: .semibold),
                 .foregroundColor: ConstructionTheme.ink
             ]
             let bodyAttrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.systemFont(ofSize: 14, weight: .regular),
+                .font: DesignTypography.roundedFixed(size: 14, weight: .regular),
                 .foregroundColor: ConstructionTheme.inkSecondary
             ]
             let result = NSMutableAttributedString(string: "Is now a good time?\n", attributes: titleAttrs)
@@ -305,7 +305,7 @@ final class RenovationConfirmViewController: UIViewController {
     private func makeListSection(title: String, tint: UIColor, items: [RenovationListItem]) -> UIView {
         let header = UILabel()
         header.text = title.uppercased()
-        header.font = UIFont.systemFont(ofSize: 13, weight: .heavy)
+        header.font = DesignTypography.roundedFixed(size: 13, weight: .heavy)
         header.textColor = tint
         header.numberOfLines = 1
         header.setContentHuggingPriority(.required, for: .vertical)
@@ -338,7 +338,7 @@ final class RenovationConfirmViewController: UIViewController {
 
         let label = UILabel()
         label.text = item.title
-        label.font = UIFont.systemFont(ofSize: 15, weight: .regular)
+        label.font = DesignTypography.roundedFixed(size: 15, weight: .regular)
         label.textColor = ConstructionTheme.ink
         label.numberOfLines = 0
         label.lineBreakMode = .byWordWrapping
@@ -357,7 +357,7 @@ final class RenovationConfirmViewController: UIViewController {
         config.title = summary.confirmButtonTitle
         config.baseBackgroundColor = Phase3Chrome.blueprintNavy
         config.baseForegroundColor = Phase3Chrome.brassLight
-        config.cornerStyle = .medium
+        config.cornerStyle = .large
         config.contentInsets = NSDirectionalEdgeInsets(top: 14, leading: 18, bottom: 14, trailing: 18)
         config.image = UIImage(systemName: "arrow.triangle.2.circlepath")
         config.imagePadding = 8
@@ -367,6 +367,8 @@ final class RenovationConfirmViewController: UIViewController {
             return outgoing
         }
         let button = UIButton(configuration: config)
+        DesignChrome.applyContinuousCorners(button, radius: DesignRadius.button)
+        DesignMotion.attachPressAnimation(to: button)
         button.accessibilityIdentifier = "renovationConfirmButton"
         button.accessibilityLabel = summary.confirmButtonTitle
         button.accessibilityHint = "Shows a second confirmation, then starts a fresh job site with permanent Blueprint bonus"
@@ -379,10 +381,12 @@ final class RenovationConfirmViewController: UIViewController {
         config.title = "Not yet"
         config.baseForegroundColor = ConstructionTheme.darkWood
         config.background.strokeColor = Phase3Chrome.clipboardEdge
-        config.background.strokeWidth = 1.5
-        config.cornerStyle = .medium
+        config.background.strokeWidth = DesignStroke.soft
+        config.cornerStyle = .large
         config.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16)
         let button = UIButton(configuration: config)
+        DesignChrome.applyContinuousCorners(button, radius: DesignRadius.button)
+        DesignMotion.attachPressAnimation(to: button)
         button.accessibilityLabel = "Not yet"
         button.accessibilityHint = "Dismiss without renovating"
         button.addTarget(self, action: #selector(cancelTapped), for: .touchUpInside)

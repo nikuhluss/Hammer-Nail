@@ -56,8 +56,9 @@ final class PrivacyPolicyViewController: UIViewController {
         }
 
         textView.text = AppLegal.privacyPolicy
-        textView.font = UIFont.systemFont(ofSize: 16)
-        textView.textColor = ConstructionTheme.darkWood
+        textView.font = DesignTypography.body()
+        textView.adjustsFontForContentSizeCategory = true
+        textView.textColor = ConstructionTheme.ink
         textView.backgroundColor = .clear
         textView.isEditable = false
         textView.translatesAutoresizingMaskIntoConstraints = false
@@ -90,6 +91,16 @@ final class SettingsViewController: UIViewController {
     private let hammerSideControl = UISegmentedControl(items: HammerSide.allCases.map(\.displayName))
     private var authObserver: NSObjectProtocol?
 
+    /// Accessibility / UITest markers for section headers in display order.
+    static let sectionAccessibilityIDs: [SettingsSectionID: String] = [
+        .soundAndHaptics: "settings.section.soundAndHaptics",
+        .hammerSide: "settings.section.hammerSide",
+        .gameCenter: "settings.section.gameCenter",
+        .iCloud: "settings.section.iCloud",
+        .purchases: "settings.section.purchases",
+        .about: "settings.section.about"
+    ]
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = ConstructionTheme.sawdust
@@ -106,80 +117,192 @@ final class SettingsViewController: UIViewController {
 
         let stack = UIStackView()
         stack.axis = .vertical
-        stack.spacing = 16
+        stack.spacing = DesignSpacing.md
         stack.translatesAutoresizingMaskIntoConstraints = false
         let scrollView = UIScrollView()
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.addSubview(stack)
         view.addSubview(scrollView)
 
-        let feedbackHeader = UILabel()
-        feedbackHeader.text = "Sound & Haptics"
-        feedbackHeader.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
-        feedbackHeader.textColor = ConstructionTheme.darkWood
-        feedbackHeader.accessibilityTraits = .header
-        stack.addArrangedSubview(feedbackHeader)
-        stack.setCustomSpacing(8, after: feedbackHeader)
+        // Section order: Sound → Hammer Side → Game Center → iCloud → Purchases → About
+        for section in SettingsSectionID.displayOrder {
+            switch section {
+            case .soundAndHaptics:
+                stack.addArrangedSubview(makeSectionHeader(.soundAndHaptics))
+                let soundRow = makeToggleRow(
+                    title: "Sound",
+                    detail: "Wood-strike and job-complete knocks. Mixes with Music and podcasts.",
+                    toggle: soundSwitch,
+                    accessibilityID: "settings.sound"
+                )
+                soundSwitch.isOn = PlayerFeedbackPreferences.isSoundEnabled
+                soundSwitch.addTarget(self, action: #selector(soundToggled(_:)), for: .valueChanged)
+                stack.addArrangedSubview(soundRow)
 
-        let soundRow = makeToggleRow(
-            title: "Sound",
-            detail: "Wood-strike and job-complete knocks. Mixes with Music and podcasts.",
-            toggle: soundSwitch,
-            accessibilityID: "settings.sound"
-        )
-        soundSwitch.isOn = PlayerFeedbackPreferences.isSoundEnabled
-        soundSwitch.addTarget(self, action: #selector(soundToggled(_:)), for: .valueChanged)
-        stack.addArrangedSubview(soundRow)
+                let hapticsRow = makeToggleRow(
+                    title: "Haptics",
+                    detail: "Light taps on hits, heavier buzz when a nail seats, success pulse on job complete.",
+                    toggle: hapticsSwitch,
+                    accessibilityID: "settings.haptics"
+                )
+                hapticsSwitch.isOn = PlayerFeedbackPreferences.isHapticsEnabled
+                hapticsSwitch.addTarget(self, action: #selector(hapticsToggled(_:)), for: .valueChanged)
+                stack.addArrangedSubview(hapticsRow)
 
-        let hapticsRow = makeToggleRow(
-            title: "Haptics",
-            detail: "Light taps on hits, heavier buzz when a nail seats, success pulse on job complete.",
-            toggle: hapticsSwitch,
-            accessibilityID: "settings.haptics"
-        )
-        hapticsSwitch.isOn = PlayerFeedbackPreferences.isHapticsEnabled
-        hapticsSwitch.addTarget(self, action: #selector(hapticsToggled(_:)), for: .valueChanged)
-        stack.addArrangedSubview(hapticsRow)
+            case .hammerSide:
+                stack.addArrangedSubview(makeSectionHeader(.hammerSide))
+                let hammerSideRow = makeHammerSideRow()
+                stack.addArrangedSubview(hammerSideRow)
+                stack.setCustomSpacing(DesignSpacing.lg, after: hammerSideRow)
 
-        let hammerSideRow = makeHammerSideRow()
-        stack.addArrangedSubview(hammerSideRow)
-        stack.setCustomSpacing(28, after: hammerSideRow)
+            case .gameCenter:
+                stack.addArrangedSubview(makeSectionHeader(.gameCenter))
+                DesignChrome.stylePrimaryButton(gameCenterButton)
+                gameCenterButton.titleLabel?.numberOfLines = 2
+                gameCenterButton.titleLabel?.textAlignment = .center
+                gameCenterButton.addTarget(self, action: #selector(gameCenterTapped), for: .touchUpInside)
+                gameCenterButton.accessibilityIdentifier = "settings.gameCenter"
+                stack.addArrangedSubview(gameCenterButton)
+                stack.setCustomSpacing(DesignSpacing.xs, after: gameCenterButton)
 
-        let gameCenterHeader = UILabel()
-        gameCenterHeader.text = "Game Center"
-        gameCenterHeader.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
-        gameCenterHeader.textColor = ConstructionTheme.darkWood
-        gameCenterHeader.accessibilityTraits = .header
-        stack.addArrangedSubview(gameCenterHeader)
-        stack.setCustomSpacing(8, after: gameCenterHeader)
+                gameCenterDetailLabel.font = DesignTypography.subheadline()
+                gameCenterDetailLabel.textColor = ConstructionTheme.inkSecondary
+                gameCenterDetailLabel.numberOfLines = 0
+                gameCenterDetailLabel.adjustsFontForContentSizeCategory = true
+                stack.addArrangedSubview(gameCenterDetailLabel)
+                stack.setCustomSpacing(DesignSpacing.lg, after: gameCenterDetailLabel)
 
-        stylePrimaryButton(gameCenterButton)
-        gameCenterButton.titleLabel?.numberOfLines = 2
-        gameCenterButton.titleLabel?.textAlignment = .center
-        gameCenterButton.addTarget(self, action: #selector(gameCenterTapped), for: .touchUpInside)
-        gameCenterButton.accessibilityIdentifier = "settings.gameCenter"
-        stack.addArrangedSubview(gameCenterButton)
-        stack.setCustomSpacing(8, after: gameCenterButton)
+            case .iCloud:
+                stack.addArrangedSubview(makeSectionHeader(.iCloud))
+                stack.addArrangedSubview(makeiCloudCard())
+                stack.setCustomSpacing(DesignSpacing.lg, after: stack.arrangedSubviews.last!)
 
-        gameCenterDetailLabel.font = UIFont.systemFont(ofSize: 14)
-        gameCenterDetailLabel.textColor = ConstructionTheme.steel
-        gameCenterDetailLabel.numberOfLines = 0
-        stack.addArrangedSubview(gameCenterDetailLabel)
-        stack.setCustomSpacing(24, after: gameCenterDetailLabel)
+            case .purchases:
+                stack.addArrangedSubview(makeSectionHeader(.purchases))
+                let restore = makeAboutRowButton(
+                    title: SettingsAboutCopy.restoreTitle,
+                    style: .secondary,
+                    action: #selector(restorePurchases)
+                )
+                restore.accessibilityIdentifier = "settings.restorePurchases"
+                stack.addArrangedSubview(restore)
 
-        let iCloudHeader = UILabel()
-        iCloudHeader.text = "iCloud"
-        iCloudHeader.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
-        iCloudHeader.textColor = ConstructionTheme.darkWood
-        iCloudHeader.accessibilityTraits = .header
-        stack.addArrangedSubview(iCloudHeader)
-        stack.setCustomSpacing(8, after: iCloudHeader)
+                let restoreNote = UILabel()
+                restoreNote.text = SettingsAboutCopy.restoreNote
+                restoreNote.font = DesignTypography.footnote()
+                restoreNote.textColor = ConstructionTheme.inkSecondary
+                restoreNote.numberOfLines = 0
+                restoreNote.adjustsFontForContentSizeCategory = true
+                restoreNote.accessibilityIdentifier = "settings.restoreNote"
+                stack.addArrangedSubview(restoreNote)
+                stack.setCustomSpacing(DesignSpacing.lg, after: restoreNote)
 
+            case .about:
+                stack.addArrangedSubview(makeSectionHeader(.about))
+                let privacy = makeAboutRowButton(
+                    title: SettingsAboutCopy.privacyTitle,
+                    style: .blueprint,
+                    action: #selector(openPrivacy)
+                )
+                privacy.accessibilityIdentifier = "settings.privacyPolicy"
+                stack.addArrangedSubview(privacy)
+
+                let support = makeAboutRowButton(
+                    title: SettingsAboutCopy.supportTitle,
+                    style: .outline,
+                    action: #selector(openSupport)
+                )
+                support.accessibilityIdentifier = "settings.support"
+                stack.addArrangedSubview(support)
+
+                let version = UILabel()
+                version.text = SettingsAboutCopy.versionLine()
+                version.font = DesignTypography.footnote()
+                version.textColor = ConstructionTheme.inkSecondary
+                version.textAlignment = .center
+                version.adjustsFontForContentSizeCategory = true
+                version.accessibilityIdentifier = "settings.version"
+                stack.addArrangedSubview(version)
+
+                let credits = UILabel()
+                credits.text = SettingsAboutCopy.creditsBody
+                credits.font = DesignTypography.footnote()
+                credits.textColor = ConstructionTheme.steel
+                credits.textAlignment = .center
+                credits.numberOfLines = 0
+                credits.adjustsFontForContentSizeCategory = true
+                credits.accessibilityIdentifier = "settings.credits"
+                stack.addArrangedSubview(credits)
+            }
+        }
+
+        NSLayoutConstraint.activate([
+            scrollView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+
+            stack.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor, constant: DesignSpacing.lg),
+            stack.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -DesignSpacing.lg),
+            stack.leadingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.leadingAnchor, constant: DesignSpacing.lg),
+            stack.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor, constant: -DesignSpacing.lg)
+        ])
+
+        refreshGameCenterUI()
+        refreshiCloudUI()
+        authObserver = NotificationCenter.default.addObserver(
+            forName: .gameCenterAuthStatusDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.refreshGameCenterUI()
+        }
+    }
+
+    private func makeSectionHeader(_ section: SettingsSectionID) -> UILabel {
+        let label = UILabel()
+        DesignChrome.styleSectionHeader(label, text: section.title)
+        label.accessibilityIdentifier = Self.sectionAccessibilityIDs[section]
+        return label
+    }
+
+    private enum AboutButtonStyle {
+        case secondary
+        case blueprint
+        case outline
+    }
+
+    private func makeAboutRowButton(title: String, style: AboutButtonStyle, action: Selector) -> UIButton {
+        let button = UIButton(type: .system)
+        button.setTitle(title, for: .normal)
+        button.titleLabel?.font = DesignTypography.bodySemibold()
+        button.titleLabel?.adjustsFontForContentSizeCategory = true
+        DesignChrome.applyContinuousCorners(button, radius: DesignRadius.button)
+        button.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
+        button.addTarget(self, action: action, for: .touchUpInside)
+        DesignMotion.attachPressAnimation(to: button)
+
+        switch style {
+        case .secondary:
+            button.setTitleColor(ConstructionTheme.ink, for: .normal)
+            button.backgroundColor = ConstructionTheme.hardHat
+            DesignShadow.softButton(on: button.layer)
+        case .blueprint:
+            button.setTitleColor(.white, for: .normal)
+            button.backgroundColor = ConstructionTheme.blueprint
+            DesignShadow.softButton(on: button.layer)
+        case .outline:
+            button.setTitleColor(ConstructionTheme.ink, for: .normal)
+            button.backgroundColor = ConstructionTheme.cardFill
+            button.layer.borderWidth = DesignStroke.soft
+            button.layer.borderColor = ConstructionTheme.steel.withAlphaComponent(0.35).cgColor
+        }
+        return button
+    }
+
+    private func makeiCloudCard() -> UIView {
         let iCloudCard = UIView()
-        iCloudCard.backgroundColor = ConstructionTheme.cardFill
-        iCloudCard.layer.cornerRadius = 12
-        iCloudCard.layer.borderWidth = 1
-        iCloudCard.layer.borderColor = ConstructionTheme.steel.withAlphaComponent(0.28).cgColor
+        DesignChrome.styleCard(iCloudCard, radius: DesignRadius.card)
         iCloudCard.accessibilityIdentifier = "settings.iCloudCard"
 
         iCloudStatusLabel.font = ConstructionTheme.yardBodyFont()
@@ -191,12 +314,14 @@ final class SettingsViewController: UIViewController {
 
         iCloudSyncButton.setTitle("Sync Now", for: .normal)
         iCloudSyncButton.titleLabel?.font = ConstructionTheme.yardBuyFont()
+        iCloudSyncButton.titleLabel?.adjustsFontForContentSizeCategory = true
         iCloudSyncButton.setTitleColor(.white, for: .normal)
         iCloudSyncButton.backgroundColor = ConstructionTheme.blueprint
-        iCloudSyncButton.layer.cornerRadius = 10
+        DesignChrome.applyContinuousCorners(iCloudSyncButton, radius: DesignRadius.pill)
         iCloudSyncButton.translatesAutoresizingMaskIntoConstraints = false
         iCloudSyncButton.accessibilityIdentifier = "settings.iCloudSync"
         iCloudSyncButton.addTarget(self, action: #selector(iCloudSyncTapped), for: .touchUpInside)
+        DesignMotion.attachPressAnimation(to: iCloudSyncButton)
 
         iCloudCard.addSubview(iCloudStatusLabel)
         iCloudCard.addSubview(iCloudSyncButton)
@@ -211,48 +336,7 @@ final class SettingsViewController: UIViewController {
             iCloudSyncButton.heightAnchor.constraint(equalToConstant: 44),
             iCloudSyncButton.bottomAnchor.constraint(equalTo: iCloudCard.bottomAnchor, constant: -14)
         ])
-        stack.addArrangedSubview(iCloudCard)
-        stack.setCustomSpacing(24, after: iCloudCard)
-
-        stack.addArrangedSubview(makeSecondaryButton(title: "Privacy Policy", action: #selector(openPrivacy)))
-        stack.addArrangedSubview(makeTertiaryButton(title: "Restore Purchases", action: #selector(restorePurchases)))
-
-        let restoreNote = UILabel()
-        restoreNote.text = "Restore recovers color packs and Pro Hammer. Supply crates are consumable and are not re-granted."
-        restoreNote.font = UIFont.preferredFont(forTextStyle: .footnote)
-        restoreNote.textColor = ConstructionTheme.inkSecondary
-        restoreNote.numberOfLines = 0
-        restoreNote.adjustsFontForContentSizeCategory = true
-        stack.addArrangedSubview(restoreNote)
-
-        let note = UILabel()
-        note.text = "Need help? Use the Support link on the App Store page for Hammer!"
-        note.font = UIFont.systemFont(ofSize: 14)
-        note.textColor = ConstructionTheme.steel
-        note.numberOfLines = 0
-        stack.addArrangedSubview(note)
-
-        NSLayoutConstraint.activate([
-            scrollView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-
-            stack.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor, constant: 24),
-            stack.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -24),
-            stack.leadingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.leadingAnchor, constant: 24),
-            stack.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor, constant: -24)
-        ])
-
-        refreshGameCenterUI()
-        refreshiCloudUI()
-        authObserver = NotificationCenter.default.addObserver(
-            forName: .gameCenterAuthStatusDidChange,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            self?.refreshGameCenterUI()
-        }
+        return iCloudCard
     }
 
     private func makeToggleRow(
@@ -262,10 +346,7 @@ final class SettingsViewController: UIViewController {
         accessibilityID: String
     ) -> UIView {
         let card = UIView()
-        card.backgroundColor = ConstructionTheme.cardFill
-        card.layer.cornerRadius = 12
-        card.layer.borderWidth = 1
-        card.layer.borderColor = ConstructionTheme.steel.withAlphaComponent(0.28).cgColor
+        DesignChrome.styleCard(card, radius: DesignRadius.card)
 
         let titleLabel = UILabel()
         titleLabel.text = title
@@ -276,7 +357,7 @@ final class SettingsViewController: UIViewController {
 
         let detailLabel = UILabel()
         detailLabel.text = detail
-        detailLabel.font = UIFont.preferredFont(forTextStyle: .footnote)
+        detailLabel.font = DesignTypography.footnote()
         detailLabel.textColor = ConstructionTheme.inkSecondary
         detailLabel.numberOfLines = 0
         detailLabel.adjustsFontForContentSizeCategory = true
@@ -310,10 +391,7 @@ final class SettingsViewController: UIViewController {
 
     private func makeHammerSideRow() -> UIView {
         let card = UIView()
-        card.backgroundColor = ConstructionTheme.cardFill
-        card.layer.cornerRadius = 12
-        card.layer.borderWidth = 1
-        card.layer.borderColor = ConstructionTheme.steel.withAlphaComponent(0.28).cgColor
+        DesignChrome.styleCard(card, radius: DesignRadius.card)
         card.accessibilityIdentifier = "settings.hammerSideCard"
 
         let titleLabel = UILabel()
@@ -326,7 +404,7 @@ final class SettingsViewController: UIViewController {
 
         let detailLabel = UILabel()
         detailLabel.text = "Right hand places the hammer on the right of the nail; Left hand mirrors it for left-handed play. Updates the jobsite immediately."
-        detailLabel.font = UIFont.preferredFont(forTextStyle: .footnote)
+        detailLabel.font = DesignTypography.footnote()
         detailLabel.textColor = ConstructionTheme.inkSecondary
         detailLabel.numberOfLines = 0
         detailLabel.adjustsFontForContentSizeCategory = true
@@ -337,11 +415,11 @@ final class SettingsViewController: UIViewController {
         ) ?? 0
         hammerSideControl.selectedSegmentTintColor = ConstructionTheme.safetyOrange
         hammerSideControl.setTitleTextAttributes(
-            [.foregroundColor: UIColor.white, .font: UIFont.systemFont(ofSize: 15, weight: .semibold)],
+            [.foregroundColor: UIColor.white, .font: DesignTypography.roundedFixed(size: 15, weight: .semibold)],
             for: .selected
         )
         hammerSideControl.setTitleTextAttributes(
-            [.foregroundColor: ConstructionTheme.ink, .font: UIFont.systemFont(ofSize: 15, weight: .medium)],
+            [.foregroundColor: ConstructionTheme.ink, .font: DesignTypography.roundedFixed(size: 15, weight: .medium)],
             for: .normal
         )
         hammerSideControl.backgroundColor = ConstructionTheme.sawdust
@@ -423,7 +501,6 @@ final class SettingsViewController: UIViewController {
             iCloudSyncButton.layer.borderWidth = 0
             iCloudSyncButton.alpha = 1
         } else {
-            // Readable disabled state (not white-on-faded-blue).
             iCloudSyncButton.backgroundColor = ConstructionTheme.sawdust
             iCloudSyncButton.setTitleColor(ConstructionTheme.inkSecondary, for: .normal)
             iCloudSyncButton.layer.borderWidth = 1
@@ -444,41 +521,6 @@ final class SettingsViewController: UIViewController {
         present(alert, animated: true)
     }
 
-    private func stylePrimaryButton(_ button: UIButton) {
-        button.titleLabel?.font = UIFont.systemFont(ofSize: 18, weight: .bold)
-        button.setTitleColor(.white, for: .normal)
-        button.backgroundColor = ConstructionTheme.safetyOrange
-        button.layer.cornerRadius = 12
-        button.heightAnchor.constraint(equalToConstant: 56).isActive = true
-    }
-
-    private func makeSecondaryButton(title: String, action: Selector) -> UIButton {
-        let button = UIButton(type: .system)
-        button.setTitle(title, for: .normal)
-        button.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
-        button.setTitleColor(.white, for: .normal)
-        button.backgroundColor = ConstructionTheme.blueprint
-        button.layer.cornerRadius = 10
-        button.heightAnchor.constraint(equalToConstant: 50).isActive = true
-        button.addTarget(self, action: action, for: .touchUpInside)
-        return button
-    }
-
-    private func makeTertiaryButton(title: String, action: Selector) -> UIButton {
-        let button = UIButton(type: .system)
-        button.setTitle(title, for: .normal)
-        button.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .medium)
-        button.setTitleColor(ConstructionTheme.darkWood, for: .normal)
-        button.backgroundColor = UIColor.white.withAlphaComponent(0.55)
-        button.layer.cornerRadius = 10
-        button.layer.borderWidth = 1
-        button.layer.borderColor = ConstructionTheme.steel.withAlphaComponent(0.35).cgColor
-        button.heightAnchor.constraint(equalToConstant: 46).isActive = true
-        button.addTarget(self, action: action, for: .touchUpInside)
-        button.accessibilityIdentifier = "settings.restorePurchases"
-        return button
-    }
-
     @objc private func gameCenterTapped() {
         gameCenter.signIn(from: self)
     }
@@ -486,6 +528,10 @@ final class SettingsViewController: UIViewController {
     @objc private func openPrivacy() {
         let privacy = PrivacyPolicyViewController()
         navigationController?.pushViewController(privacy, animated: true)
+    }
+
+    @objc private func openSupport() {
+        UIApplication.shared.open(SettingsAboutCopy.supportURL)
     }
 
     @objc private func restorePurchases() {

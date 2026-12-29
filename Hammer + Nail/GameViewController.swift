@@ -118,12 +118,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         view.addSubview(overlayView)
 
         menuView = UIView()
-        // Opaque card fill — forced light surface so Dark Mode `.label` never washes out titles.
-        menuView.backgroundColor = ConstructionTheme.cardFill
-        menuView.layer.cornerRadius = 15
-        menuView.layer.shadowOpacity = 0.3
-        menuView.layer.shadowRadius = 10
-        menuView.layer.shadowOffset = CGSize(width: 0, height: 5)
+        // Opaque card fill — soft parchment so Dark Mode `.label` never washes out titles.
+        DesignChrome.styleCard(menuView, radius: DesignRadius.sheet, shadowed: true)
         menuView.isHidden = true
         menuView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(menuView)
@@ -575,12 +571,12 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     }
 
     func setupLights() {
-        // Use original lighting setup
+        // Soft warm key + cream fill — matches parchment UI without hurting performance.
         let keyLight = SCNNode()
         keyLight.light = SCNLight()
         keyLight.light?.type = .directional
-        keyLight.light?.color = UIColor.white
-        keyLight.light?.intensity = 1000
+        keyLight.light?.color = UIColor(red: 1.0, green: 0.97, blue: 0.92, alpha: 1)
+        keyLight.light?.intensity = 920
         keyLight.light?.castsShadow = true
         keyLight.position = SCNVector3(x: -5, y: 5, z: 5)
         keyLight.eulerAngles = SCNVector3(x: -.pi / 3, y: -.pi / 4, z: 0)
@@ -589,28 +585,31 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         let fillLight = SCNNode()
         fillLight.light = SCNLight()
         fillLight.light?.type = .ambient
-        fillLight.light?.color = UIColor(white: 0.5, alpha: 1.0)
-        fillLight.light?.intensity = 400
+        fillLight.light?.color = UIColor(red: 0.92, green: 0.86, blue: 0.76, alpha: 1)
+        fillLight.light?.intensity = 380
         scnScene.rootNode.addChildNode(fillLight)
     }
 
     func setupUI() {
         bucksLabel = UILabel()
-        bucksLabel.font = UIFont.systemFont(ofSize: 22, weight: .bold)
-        bucksLabel.textColor = ConstructionTheme.darkWood
+        bucksLabel.font = DesignTypography.hudStat()
+        bucksLabel.adjustsFontForContentSizeCategory = true
+        bucksLabel.textColor = ConstructionTheme.ink
         bucksLabel.textAlignment = .center
         bucksLabel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(bucksLabel)
 
         nailsLabel = UILabel()
-        nailsLabel.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
+        nailsLabel.font = DesignTypography.hudSecondary()
+        nailsLabel.adjustsFontForContentSizeCategory = true
         nailsLabel.textColor = ConstructionTheme.wood
         nailsLabel.textAlignment = .center
         nailsLabel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(nailsLabel)
 
         jobLabel = UILabel()
-        jobLabel.font = UIFont.systemFont(ofSize: 15, weight: .semibold)
+        jobLabel.font = DesignTypography.callout()
+        jobLabel.adjustsFontForContentSizeCategory = true
         jobLabel.textColor = ConstructionTheme.blueprint
         jobLabel.textAlignment = .center
         jobLabel.numberOfLines = 2
@@ -620,14 +619,15 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         jobProgressView = UIProgressView(progressViewStyle: .default)
         jobProgressView.progressTintColor = ConstructionTheme.safetyOrange
         jobProgressView.trackTintColor = UIColor.white.withAlphaComponent(0.7)
-        jobProgressView.layer.cornerRadius = 4
+        DesignChrome.applyContinuousCorners(jobProgressView, radius: DesignRadius.chip / 2)
         jobProgressView.clipsToBounds = true
         jobProgressView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(jobProgressView)
 
         rateLabel = UILabel()
-        rateLabel.font = UIFont.systemFont(ofSize: 13, weight: .medium)
-        rateLabel.textColor = ConstructionTheme.steel
+        rateLabel.font = DesignTypography.hudMeta()
+        rateLabel.adjustsFontForContentSizeCategory = true
+        rateLabel.textColor = ConstructionTheme.inkSecondary
         rateLabel.textAlignment = .center
         rateLabel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(rateLabel)
@@ -660,15 +660,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
     func setupHammerButton() {
         hammerButton = UIButton(type: .system)
-        hammerButton.setTitle("HAMMER", for: .normal)
-        hammerButton.titleLabel?.font = UIFont.systemFont(ofSize: 24, weight: .bold)
-        hammerButton.setTitleColor(.white, for: .normal)
-        hammerButton.backgroundColor = ConstructionTheme.safetyOrange
-        hammerButton.layer.cornerRadius = 10
-        hammerButton.layer.shadowColor = UIColor.black.cgColor
-        hammerButton.layer.shadowOffset = CGSize(width: 0, height: 2)
-        hammerButton.layer.shadowRadius = 3
-        hammerButton.layer.shadowOpacity = 0.3
+        DesignChrome.stylePrimaryButton(hammerButton, title: "HAMMER")
+        hammerButton.titleLabel?.font = DesignTypography.buttonPrimary()
         hammerButton.translatesAutoresizingMaskIntoConstraints = false
 
         hammerButton.addTarget(self, action: #selector(hammerButtonTapped), for: .touchDown)
@@ -688,11 +681,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
     func setupYardButton() {
         yardButton = UIButton(type: .system)
-        yardButton.setTitle("CONTRACTOR YARD", for: .normal)
-        yardButton.titleLabel?.font = UIFont.systemFont(ofSize: 15, weight: .bold)
-        yardButton.setTitleColor(ConstructionTheme.darkWood, for: .normal)
-        yardButton.backgroundColor = ConstructionTheme.hardHat
-        yardButton.layer.cornerRadius = 10
+        DesignChrome.styleSecondaryButton(yardButton, title: "CONTRACTOR YARD")
+        yardButton.titleLabel?.font = DesignTypography.buttonSecondary()
         yardButton.translatesAutoresizingMaskIntoConstraints = false
         yardButton.addTarget(self, action: #selector(openYard), for: .touchUpInside)
         view.addSubview(yardButton)
@@ -713,28 +703,30 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         goalConfig.titleLineBreakMode = .byTruncatingTail
         goalConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
             var outgoing = incoming
-            outgoing.font = UIFont.systemFont(ofSize: 12, weight: .semibold)
+            outgoing.font = DesignTypography.caption()
             outgoing.foregroundColor = ConstructionTheme.ink
             return outgoing
         }
         nextGoalButton.configuration = goalConfig
         nextGoalButton.backgroundColor = ConstructionTheme.cardFill
-        nextGoalButton.layer.cornerRadius = 10
-        nextGoalButton.layer.borderWidth = 1
-        nextGoalButton.layer.borderColor = ConstructionTheme.darkWood.withAlphaComponent(0.28).cgColor
+        DesignChrome.applyContinuousCorners(nextGoalButton, radius: DesignRadius.hudPill)
+        nextGoalButton.layer.borderWidth = DesignStroke.hairline
+        nextGoalButton.layer.borderColor = ConstructionTheme.darkWood.withAlphaComponent(0.22).cgColor
+        DesignShadow.softPill(on: nextGoalButton.layer)
         nextGoalButton.translatesAutoresizingMaskIntoConstraints = false
         nextGoalButton.accessibilityIdentifier = "nextGoalCue"
         nextGoalButton.addTarget(self, action: #selector(openYard), for: .touchUpInside)
         view.addSubview(nextGoalButton)
 
         foremanRushLabel = UILabel()
-        foremanRushLabel.font = UIFont.systemFont(ofSize: 12, weight: .heavy)
+        foremanRushLabel.font = DesignTypography.caption()
+        foremanRushLabel.adjustsFontForContentSizeCategory = true
         foremanRushLabel.textColor = Phase3Chrome.brassInk
         foremanRushLabel.textAlignment = .center
         foremanRushLabel.backgroundColor = Phase3Chrome.brass
-        foremanRushLabel.layer.cornerRadius = 10
+        DesignChrome.applyContinuousCorners(foremanRushLabel, radius: DesignRadius.hudPill)
         foremanRushLabel.clipsToBounds = true
-        foremanRushLabel.layer.borderWidth = 1
+        foremanRushLabel.layer.borderWidth = DesignStroke.hairline
         foremanRushLabel.layer.borderColor = Phase3Chrome.brassDark.cgColor
         foremanRushLabel.isHidden = true
         foremanRushLabel.accessibilityIdentifier = "foremanRushCountdown"
@@ -749,14 +741,14 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         nailConfig.contentInsets = NSDirectionalEdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 12)
         nailConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
             var outgoing = incoming
-            outgoing.font = UIFont.systemFont(ofSize: 13, weight: .bold)
+            outgoing.font = DesignTypography.footnoteSemibold()
             outgoing.foregroundColor = Phase3Chrome.brassInk
             return outgoing
         }
         goldenNailButton.configuration = nailConfig
         goldenNailButton.backgroundColor = Phase3Chrome.brassLight.withAlphaComponent(0.92)
-        goldenNailButton.layer.cornerRadius = 18
-        goldenNailButton.layer.borderWidth = 1.5
+        DesignChrome.applyContinuousCorners(goldenNailButton, radius: 18)
+        goldenNailButton.layer.borderWidth = DesignStroke.soft
         goldenNailButton.layer.borderColor = Phase3Chrome.brassDark.cgColor
         goldenNailButton.isHidden = true
         goldenNailButton.accessibilityIdentifier = "goldenNailButton"
@@ -798,12 +790,11 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     // --- Customization UI Setup ---
     func setupCustomizationUI() {
         customizationContainerView = UIView()
-        customizationContainerView.backgroundColor = ConstructionTheme.cardFill
-        customizationContainerView.layer.cornerRadius = 20
-        customizationContainerView.layer.shadowColor = UIColor.black.cgColor
-        customizationContainerView.layer.shadowOffset = CGSize(width: 0, height: 5)
-        customizationContainerView.layer.shadowRadius = 15
-        customizationContainerView.layer.shadowOpacity = 0.3
+        DesignChrome.styleCard(
+            customizationContainerView,
+            radius: DesignRadius.sheet,
+            shadowed: true
+        )
         customizationContainerView.isHidden = true
         customizationContainerView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(customizationContainerView)
@@ -838,10 +829,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
         // Preview chrome: label header is OUTSIDE the SceneKit viewport (never overlays the hammer).
         let previewChrome = UIView()
-        previewChrome.backgroundColor = ConstructionTheme.cardFill
-        previewChrome.layer.cornerRadius = 14
-        previewChrome.layer.borderWidth = 1
-        previewChrome.layer.borderColor = ConstructionTheme.steel.withAlphaComponent(0.25).cgColor
+        DesignChrome.styleCard(previewChrome, radius: DesignRadius.card)
         previewChrome.clipsToBounds = true
         previewChrome.translatesAutoresizingMaskIntoConstraints = false
         customizationContainerView.addSubview(previewChrome)
@@ -855,7 +843,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
         let namePill = UIView()
         namePill.backgroundColor = ConstructionTheme.sawdust
-        namePill.layer.cornerRadius = 10
+        DesignChrome.applyContinuousCorners(namePill, radius: DesignRadius.hudPill)
         namePill.translatesAutoresizingMaskIntoConstraints = false
 
         previewColorNameLabel = UILabel()
@@ -874,7 +862,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         previewStatusBadge.font = ConstructionTheme.yardMetaFont()
         previewStatusBadge.textAlignment = .center
         previewStatusBadge.adjustsFontForContentSizeCategory = true
-        previewStatusBadge.layer.cornerRadius = 10
+        DesignChrome.applyContinuousCorners(previewStatusBadge, radius: DesignRadius.hudPill)
         previewStatusBadge.clipsToBounds = true
         previewStatusBadge.translatesAutoresizingMaskIntoConstraints = false
         statusRow.addSubview(previewStatusBadge)
@@ -882,7 +870,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
         hammerPreviewView = SCNView()
         hammerPreviewView.backgroundColor = ConstructionTheme.sawdust
-        hammerPreviewView.layer.cornerRadius = 10
+        DesignChrome.applyContinuousCorners(hammerPreviewView, radius: DesignRadius.pill)
         hammerPreviewView.clipsToBounds = true
         hammerPreviewView.translatesAutoresizingMaskIntoConstraints = false
         previewChrome.addSubview(hammerPreviewView)
@@ -918,7 +906,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         customizeSaveButton.titleLabel?.adjustsFontForContentSizeCategory = true
         customizeSaveButton.setTitleColor(ShopRowCopy.buyButtonForegroundColor(), for: .normal)
         customizeSaveButton.backgroundColor = ConstructionTheme.ownedBadgeFill
-        customizeSaveButton.layer.cornerRadius = 12
+        DesignChrome.applyContinuousCorners(customizeSaveButton, radius: DesignRadius.button)
+        DesignMotion.attachPressAnimation(to: customizeSaveButton)
         customizeSaveButton.addTarget(self, action: #selector(saveCustomizationAndClose), for: .touchUpInside)
         customizeSaveButton.translatesAutoresizingMaskIntoConstraints = false
         customizationContainerView.addSubview(customizeSaveButton)
@@ -929,7 +918,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         finishesButton.titleLabel?.adjustsFontForContentSizeCategory = true
         finishesButton.setTitleColor(.white, for: .normal)
         finishesButton.backgroundColor = ConstructionTheme.blueprint
-        finishesButton.layer.cornerRadius = 12
+        DesignChrome.applyContinuousCorners(finishesButton, radius: DesignRadius.button)
+        DesignMotion.attachPressAnimation(to: finishesButton)
         finishesButton.accessibilityIdentifier = "customize.finishes"
         finishesButton.addTarget(self, action: #selector(openCosmeticPicker), for: .touchUpInside)
         finishesButton.translatesAutoresizingMaskIntoConstraints = false
@@ -2322,7 +2312,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
         let label = UILabel()
         label.text = perfect ? "+\(amount)  Sweet Spot!" : "+\(amount)"
-        label.font = UIFont.systemFont(ofSize: perfect ? 22 : 20, weight: .heavy)
+        label.font = DesignTypography.roundedFixed(size: perfect ? 22 : 20, weight: .heavy)
         label.textColor = perfect
             ? UIColor(red: 0.85, green: 0.62, blue: 0.08, alpha: 1)
             : ConstructionTheme.darkWood

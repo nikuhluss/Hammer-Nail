@@ -164,11 +164,13 @@ final class YardItemCell: UITableViewCell {
         switch chrome {
         case .standard:
             bg.backgroundColor = ConstructionTheme.cardFill
-            bg.cornerRadius = 12
+            bg.cornerRadius = DesignRadius.card
+            bg.strokeColor = ConstructionTheme.steel.withAlphaComponent(0.18)
+            bg.strokeWidth = DesignStroke.hairline
             backgroundConfiguration = bg
         case .blueprint:
             bg.backgroundColor = Phase3Chrome.blueprintNavy
-            bg.cornerRadius = 12
+            bg.cornerRadius = DesignRadius.card
             backgroundConfiguration = bg
             titleLabel.textColor = Phase3Chrome.blueprintInk
             effectLabel.textColor = Phase3Chrome.brass
@@ -178,8 +180,8 @@ final class YardItemCell: UITableViewCell {
         case .synergy:
             bg.backgroundColor = ConstructionTheme.cardFill
             bg.strokeColor = ConstructionTheme.hardHat.withAlphaComponent(0.65)
-            bg.strokeWidth = 1.5
-            bg.cornerRadius = 12
+            bg.strokeWidth = DesignStroke.soft
+            bg.cornerRadius = DesignRadius.card
             backgroundConfiguration = bg
             detailLabel.attributedText = Self.boldingNumbers(in: detail, color: detailColor)
         }
@@ -204,6 +206,13 @@ final class YardItemCell: UITableViewCell {
             button.addTarget(target, action: action, for: .touchUpInside)
             accessoryView = button
             buyButton = button
+        case .locked:
+            accessoryType = .none
+            let lock = UIImageView(image: DesignArt.softPadlock(pointSize: 28))
+            lock.accessibilityLabel = "Locked"
+            lock.frame = CGRect(x: 0, y: 0, width: 32, height: 32)
+            lock.contentMode = .scaleAspectFit
+            accessoryView = lock
         }
     }
 
@@ -258,6 +267,7 @@ final class YardItemCell: UITableViewCell {
 enum YardAccessory {
     case none
     case checkmark
+    case locked
     case buy(title: String, spokenTitle: String? = nil, enabled: Bool, tag: Int, target: Any?, action: Selector)
 }
 
@@ -583,7 +593,7 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
                 detail: YardRowCopy.handleLockedDetail(previousHandleName: previous),
                 titleColor: ConstructionTheme.inkSecondary,
                 detailColor: ConstructionTheme.steel,
-                accessory: .none,
+                accessory: .locked,
                 leadingImage: icon,
                 effect: effect
             )
@@ -707,8 +717,8 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
                 detail: YardRowCopy.jobLockedDetail(),
                 titleColor: ConstructionTheme.inkSecondary,
                 detailColor: ConstructionTheme.steel,
-                accessory: .none,
-                leadingImage: UIImage(systemName: "lock.fill")
+                accessory: .locked,
+                leadingImage: DesignArt.softPadlock(pointSize: 36)
             )
         }
     }
@@ -749,7 +759,7 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
                 detail: YardRowCopy.renovationLockedDetail(),
                 titleColor: ConstructionTheme.inkSecondary,
                 detailColor: ConstructionTheme.steel,
-                accessory: .none,
+                accessory: .locked,
                 leadingImage: UIImage(systemName: "scroll.fill")
             )
             return

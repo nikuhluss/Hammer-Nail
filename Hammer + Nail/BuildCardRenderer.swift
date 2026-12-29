@@ -115,8 +115,8 @@ enum BuildCardRenderer {
     private static func drawHeader(in rect: CGRect) {
         let title = "Hammer!" as NSString
         let titleAttrs: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: 72, weight: .bold),
-            .foregroundColor: UIColor(red: 0.14, green: 0.09, blue: 0.05, alpha: 1)
+            .font: DesignTypography.roundedFixed(size: 72, weight: .bold),
+            .foregroundColor: ConstructionTheme.ink
         ]
         let titleSize = title.size(withAttributes: titleAttrs)
         title.draw(
@@ -126,8 +126,8 @@ enum BuildCardRenderer {
 
         let subtitle = "Workshop Build Card" as NSString
         let subAttrs: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: 28, weight: .semibold),
-            .foregroundColor: UIColor(red: 0.10, green: 0.28, blue: 0.48, alpha: 1)
+            .font: DesignTypography.roundedFixed(size: 28, weight: .semibold),
+            .foregroundColor: ConstructionTheme.blueprint
         ]
         let subSize = subtitle.size(withAttributes: subAttrs)
         subtitle.draw(
@@ -172,7 +172,7 @@ enum BuildCardRenderer {
         func line(_ text: String, size: CGFloat = 30, weight: UIFont.Weight = .medium, color: UIColor = ink) {
             let ns = text as NSString
             let attrs: [NSAttributedString.Key: Any] = [
-                .font: UIFont.systemFont(ofSize: size, weight: weight),
+                .font: DesignTypography.roundedFixed(size: size, weight: weight),
                 .foregroundColor: color
             ]
             let sizeValue = ns.size(withAttributes: attrs)
@@ -199,8 +199,8 @@ enum BuildCardRenderer {
     private static func drawFooter(in rect: CGRect) {
         let footer = "Jobsite showcase · Built with pride" as NSString
         let attrs: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: 22, weight: .medium),
-            .foregroundColor: UIColor(red: 0.32, green: 0.20, blue: 0.10, alpha: 0.75)
+            .font: DesignTypography.roundedFixed(size: 22, weight: .medium),
+            .foregroundColor: ConstructionTheme.darkWood.withAlphaComponent(0.75)
         ]
         let size = footer.size(withAttributes: attrs)
         footer.draw(
