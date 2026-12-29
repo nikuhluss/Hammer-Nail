@@ -264,6 +264,7 @@ enum YardAccessory {
 final class YardViewController: UIViewController {
 
     weak var delegate: YardViewControllerDelegate?
+    var initialTab: YardTab = .handles
     private let gameModel: GameModel
     private let segmentedControl = UISegmentedControl(items: ["Handles", "Helpers", "Perks", "Jobs"])
     private let buyQuantityControl = UISegmentedControl(items: HelperBuyQuantity.allCases.map(\.title))
@@ -316,8 +317,11 @@ final class YardViewController: UIViewController {
         bucksLabel.translatesAutoresizingMaskIntoConstraints = false
 
         let segmentFont = ConstructionTheme.yardMetaFont()
-        rebuildSegmentControl(preservingSelection: false)
         applySegmentStyle(segmentedControl, font: segmentFont)
+        if !ProgressionReveal.showsPerksTab(state: gameModel.state) {
+            segmentedControl.removeSegment(at: Segment.perks.rawValue, animated: false)
+        }
+        segmentedControl.selectedSegmentIndex = segmentIndex(for: initialTab)
         segmentedControl.selectedSegmentTintColor = ConstructionTheme.hardHat
         segmentedControl.addTarget(self, action: #selector(segmentChanged), for: .valueChanged)
         segmentedControl.translatesAutoresizingMaskIntoConstraints = false
@@ -395,6 +399,7 @@ final class YardViewController: UIViewController {
 
     @objc private func segmentChanged() {
         refreshHeader()
+        scrollToActiveJob()
     }
 
     @objc private func buyQuantityChanged() {
@@ -415,7 +420,6 @@ final class YardViewController: UIViewController {
     }
 
     private func refreshHeader() {
-        rebuildSegmentControl(preservingSelection: true)
         var lines = ["Builder Bucks: \(ConstructionTheme.formatBucks(gameModel.state.builderBucks))"]
         if gameModel.state.totalBlueprintsEarned > 0 || gameModel.state.blueprints > 0 {
             let pct = Int((gameModel.blueprintMultiplier * 100).rounded())
@@ -424,64 +428,43 @@ final class YardViewController: UIViewController {
             )
         }
         bucksLabel.text = lines.joined(separator: "\n")
+        if segmentedControl.numberOfSegments == 3, ProgressionReveal.showsPerksTab(state: gameModel.state) {
+            segmentedControl.insertSegment(withTitle: "Perks", at: Segment.perks.rawValue, animated: false)
+        }
         updateQuantityControlVisibility()
         tableView.reloadData()
     }
 
-    /// Perks stay hidden until Blueprints / Renovation are meaningful.
-    private func rebuildSegmentControl(preservingSelection: Bool) {
-        let showPerks = ProgressionReveal.showsPerksTab(
-            state: gameModel.state,
-            canRenovate: gameModel.canRenovate
-        )
-        let previous = preservingSelection ? currentSegment : .handles
-        let titles = showPerks
-            ? ["Handles", "Helpers", "Perks", "Jobs"]
-            : ["Handles", "Helpers", "Jobs"]
-        guard segmentedControl.numberOfSegments != titles.count
-                || (0..<titles.count).contains(where: { segmentedControl.titleForSegment(at: $0) != titles[$0] }) else {
-            return
-        }
-        segmentedControl.removeAllSegments()
-        for (index, title) in titles.enumerated() {
-            segmentedControl.insertSegment(withTitle: title, at: index, animated: false)
-        }
-        applySegmentStyle(segmentedControl, font: ConstructionTheme.yardMetaFont())
-        let mapped: Segment
-        if showPerks {
-            mapped = previous
-        } else if previous == .perks {
-            mapped = .jobs
-        } else if previous == .jobs {
-            mapped = .jobs
-        } else {
-            mapped = previous
-        }
-        segmentedControl.selectedSegmentIndex = segmentControlIndex(for: mapped, showPerks: showPerks)
+    private var currentSegment: Segment {
+        let index = segmentedControl.selectedSegmentIndex
+        if segmentedControl.numberOfSegments == 3, index == 2 { return .jobs }
+        return Segment(rawValue: index) ?? .handles
     }
 
-    private func segmentControlIndex(for segment: Segment, showPerks: Bool) -> Int {
-        switch segment {
+    private func segmentIndex(for tab: YardTab) -> Int {
+        let hasPerks = segmentedControl.numberOfSegments == 4
+        switch tab {
         case .handles: return 0
         case .helpers: return 1
-        case .perks: return showPerks ? 2 : 0
-        case .jobs: return showPerks ? 3 : 2
+        case .perks: return hasPerks ? 2 : 0
+        case .jobs: return hasPerks ? 3 : 2
         }
     }
 
-    private var currentSegment: Segment {
-        let showPerks = ProgressionReveal.showsPerksTab(
-            state: gameModel.state,
-            canRenovate: gameModel.canRenovate
-        )
-        let index = segmentedControl.selectedSegmentIndex
-        if showPerks {
-            return Segment(rawValue: index) ?? .handles
-        }
-        switch index {
-        case 0: return .handles
-        case 1: return .helpers
-        default: return .jobs
+    /// Brings the active job, or Renovation once it is available, into view.
+    private func scrollToActiveJob() {
+        guard currentSegment == .jobs, gameModel.state.currentJobIndex > 0 else { return }
+        tableView.layoutIfNeeded()
+        let row = min(gameModel.state.currentJobIndex, jobsTabRowCount - 1)
+        let target = gameModel.canRenovate ? jobsTabRowCount - 1 : row
+        tableView.scrollToRow(at: IndexPath(row: target, section: 0), at: .middle, animated: false)
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if initialTab == .jobs {
+            initialTab = .handles
+            scrollToActiveJob()
         }
     }
 
@@ -501,10 +484,8 @@ final class YardViewController: UIViewController {
 extension YardViewController: UITableViewDataSource, UITableViewDelegate {
     func numberOfSections(in tableView: UITableView) -> Int {
         switch currentSegment {
-        case .helpers:
-            return ProgressionReveal.showsSynergiesSection(state: gameModel.state) ? 2 : 1
-        default:
-            return 1
+        case .helpers: return ProgressionReveal.showsSynergies(state: gameModel.state) ? 2 : 1
+        default: return 1
         }
     }
 
@@ -514,7 +495,7 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
             return GameCatalog.handles.count
         case .helpers:
             return section == HelperSection.crew.rawValue
-                ? GameCatalog.helpers.count
+                ? ProgressionReveal.visibleHelperCount(state: gameModel.state)
                 : Phase3Catalog.crewSynergies.count
         case .perks:
             return Phase3Catalog.blueprintPerks.count
@@ -649,8 +630,9 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
     private func configureHelper(_ cell: YardItemCell, at row: Int) {
         let helper = GameCatalog.helpers[row]
         let owned = gameModel.state.helperCounts[helper.id] ?? 0
-        let unlocked = ProgressionReveal.isHelperUnlocked(id: helper.id, state: gameModel.state)
+        let quote = gameModel.helperBulkQuote(id: helper.id, buyQuantity: buyQuantity)
         let milestone = GameCatalog.crewMilestoneMultiplier(owned: owned)
+        let wallet = gameModel.state.builderBucks
         let each = helper.nailsPerSecond * milestone
         let total = each * Double(owned)
         let effect = YardRowCopy.helperEffectLine(
@@ -660,23 +642,6 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
             milestoneMultiplier: milestone
         )
         let milestoneProgress = YardRowCopy.helperMilestoneProgress(owned: owned)
-        let icon = UIImage(systemName: unlocked ? "person.3.fill" : "lock.fill")
-
-        guard unlocked else {
-            cell.configure(
-                title: helper.name,
-                detail: ProgressionReveal.helperLockedDetail(id: helper.id),
-                titleColor: ConstructionTheme.inkSecondary,
-                detailColor: ConstructionTheme.steel,
-                accessory: .none,
-                leadingImage: icon,
-                effect: effect
-            )
-            return
-        }
-
-        let quote = gameModel.helperBulkQuote(id: helper.id, buyQuantity: buyQuantity)
-        let wallet = gameModel.state.builderBucks
         cell.configure(
             title: YardRowCopy.helperTitle(name: helper.name, owned: owned),
             detail: helper.blurb,
@@ -699,7 +664,7 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
                 target: self,
                 action: #selector(buyHelperTapped(_:))
             ),
-            leadingImage: icon,
+            leadingImage: UIImage(systemName: "person.3.fill"),
             effect: effect,
             progress: milestoneProgress
         )
@@ -741,7 +706,7 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
                 : 0
             cell.configure(
                 title: "▶ \(job.name)",
-                detail: job.blurb,
+                detail: ProgressionReveal.jobDetail(job),
                 titleColor: ConstructionTheme.blueprint,
                 accessory: .none,
                 leadingImage: UIImage(systemName: "list.clipboard.fill"),
@@ -800,7 +765,7 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
             : 0
         cell.configure(
             title: "▶ \(job.name)",
-            detail: job.blurb,
+            detail: ProgressionReveal.jobDetail(job),
             titleColor: ConstructionTheme.blueprint,
             accessory: .none,
             leadingImage: UIImage(systemName: "arrow.triangle.2.circlepath"),

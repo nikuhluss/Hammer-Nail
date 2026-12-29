@@ -143,13 +143,14 @@ struct RenovationSummary: Equatable {
                 text: "Great first renovation — lock in a permanent production boost."
             )
         }
-        if blueprintsToEarn >= 8 || ratio >= 1.45 {
+        // Every finished board pays at least 11, so judge the relative gain.
+        if ratio >= 1.45 {
             return RenovationTimingHint(
                 kind: .strong,
                 text: "Strong bonus this run — a great time to renovate."
             )
         }
-        if blueprintsToEarn >= 4 || ratio >= 1.2 {
+        if ratio >= 1.2 {
             return RenovationTimingHint(
                 kind: .fair,
                 text: "Solid permanent bump — renovating now is a good call."

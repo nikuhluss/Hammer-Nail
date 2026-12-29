@@ -33,11 +33,11 @@ struct Phase1FeelTests {
 
     @Test func hammerExtraNailsAddsPerfectBonusOnTopOfNailsPerHit() {
         var state = GameState.fresh()
-        state.handleTier = 2 // Taped Grip = 5
+        state.handleTier = 2 // Taped Grip = 4
         let model = GameModel(state: state)
         let result = model.hammer(extraNails: 2)
-        #expect(result.nailsAdded == 7)
-        #expect(model.state.totalNailsHammered == 7)
+        #expect(result.nailsAdded == 6)
+        #expect(model.state.totalNailsHammered == 6)
     }
 
     // MARK: - Nail progress depth
@@ -72,8 +72,8 @@ struct Phase1FeelTests {
         ))
     }
 
-    /// Includes Titanium Core without and with Pro Hammer (130 / 260).
-    @Test(arguments: [1, 16, 130, 260])
+    /// 75 and 150 are Titanium Core without and with Pro Hammer.
+    @Test(arguments: [1, 16, 75, 150])
     func postCampaignNailOnlyRisesWhenAFreshNailIsPresented(nailsPerHit: Int) {
         let cycle = NailProgressDepth.cycleNails(nailsPerHit: nailsPerHit, nailsPerSecond: 0)
         var total = 73_455

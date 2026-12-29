@@ -51,7 +51,8 @@ struct GameState: Codable, Equatable {
     /// v1 → v2: Phase 2 fields (blueprints, run nails, work-order-ready job board).
     /// v2 → v3: Phase 3 fields (perk ranks, synergies, daily check-in, lifetime blueprints).
     /// v3 → v4: Phase 4 fields (trophy shelf, earnable cosmetics, achievement unlocks, Golden Nail lifetime).
-    static let currentSchemaVersion = 4
+    /// v4 → v5: same fields; rescales job progress and run nails for the longer pacing curve.
+    static let currentSchemaVersion = 5
 
     var schemaVersion: Int
     var totalNailsHammered: Int
@@ -252,6 +253,11 @@ struct GameState: Codable, Equatable {
             state.unlockedAchievementIDs = Array(Set(state.unlockedAchievementIDs)).sorted()
         }
 
+        // v4 → v5: keep the same share of the current job and the same pending Blueprints.
+        if previousSchema < 5 {
+            PacingMigration.migrate(&state)
+        }
+
         // Bound credited TX list.
         if state.creditedTransactionIDs.count > 200 {
             state.creditedTransactionIDs = Array(state.creditedTransactionIDs.suffix(200))
@@ -450,6 +456,8 @@ final class GameModel {
     private(set) var activeEvents: ActiveEventEngine
 
     var onStateChange: (() -> Void)?
+    /// Wall clock for Foreman Rush. The pacing simulation replaces it.
+    var clock: () -> Date = { Date() }
 
     init(state: GameState = .fresh(), now: Date = Date()) {
         self.state = GameState.migrated(from: state)
@@ -470,7 +478,7 @@ final class GameModel {
     }
 
     var foremanRushMultiplier: Double {
-        activeEvents.foremanRushMultiplier(at: Date())
+        activeEvents.foremanRushMultiplier(at: clock())
     }
 
     var offlineCapSeconds: TimeInterval {
@@ -654,14 +662,19 @@ final class GameModel {
             }
 
             let needed = job.nailsRequired - state.currentJobProgress
+            let alreadyPaid = GameCatalog.stagePaymentsEarned(for: job, progress: state.currentJobProgress)
             if remaining < needed {
                 state.currentJobProgress += remaining
                 remaining = 0
+                let stagePay = GameCatalog.stagePaymentsEarned(for: job, progress: state.currentJobProgress) - alreadyPaid
+                bucks += stagePay
+                state.builderBucks += stagePay
             } else {
                 remaining -= needed
                 completed.append(job)
-                bucks += job.builderBucksReward
-                state.builderBucks += job.builderBucksReward
+                let finalPay = job.builderBucksReward - alreadyPaid
+                bucks += finalPay
+                state.builderBucks += finalPay
                 recordLifetimeJobCompletion(job)
                 state.currentJobIndex += 1
                 state.currentJobProgress = 0
@@ -757,9 +770,6 @@ final class GameModel {
     func buyHelper(id: String, quantity: HelperBuyQuantity = .one) -> PurchaseResult {
         guard let helper = GameCatalog.helper(id: id) else {
             return PurchaseResult(success: false, message: "Unknown helper.")
-        }
-        guard ProgressionReveal.isHelperUnlocked(id: id, state: state) else {
-            return PurchaseResult(success: false, message: ProgressionReveal.helperLockedDetail(id: id))
         }
         let owned = state.helperCounts[id] ?? 0
         let quote = helperBulkQuote(id: id, buyQuantity: quantity)
@@ -865,11 +875,16 @@ final class GameModel {
         }
         state.blueprints -= cost
         state.blueprintPerkRanks[id.rawValue] = nextRank
+        var message = "\(perk.id.displayName) rank \(nextRank)/\(perk.maxRank) unlocked!"
+        // Ranks bought at the start of a run pay out now, so the first purchase isn't delayed a full run.
+        if id == .starterToolbox, state.renovationCount > 0, state.currentJobIndex < Phase3Catalog.starterToolboxGraceJobs {
+            let topUp = Phase3Catalog.starterToolboxBuilderBucks(rank: nextRank)
+                - Phase3Catalog.starterToolboxBuilderBucks(rank: current)
+            state.builderBucks += topUp
+            message += " +\(topUp) Builder Bucks."
+        }
         notify()
-        return PurchaseResult(
-            success: true,
-            message: "\(perk.id.displayName) rank \(nextRank)/\(perk.maxRank) unlocked!"
-        )
+        return PurchaseResult(success: true, message: message)
     }
 
     // MARK: - Crew Synergies
@@ -911,9 +926,7 @@ final class GameModel {
         intervalRoll: Double = Double.random(in: 0...1),
         rewardRoll: Double = Double.random(in: 0...1)
     ) -> GoldenNailSpawn? {
-        guard ProgressionReveal.goldenNailUnlocked(state: state) else {
-            return nil
-        }
+        guard ProgressionReveal.goldenNailUnlocked(state: state) else { return nil }
         let jobReward = currentJob?.builderBucksReward ?? GameCatalog.jobs.first?.builderBucksReward ?? 25
         return activeEvents.considerSpawn(
             now: now,

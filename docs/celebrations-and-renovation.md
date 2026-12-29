@@ -45,7 +45,7 @@ Screenshots: [`docs/screenshots/banners/`](screenshots/banners/README.md)
 
 1. Blueprint header + one-line pitch  
 2. Before → after comparison (Blueprints + production % + “about N% faster…”)  
-3. “Is now a good time?” hint (strong / fair / early from bonus size — **copy only**, no balance change)  
+3. “Is now a good time?” hint (strong / fair / early from the relative production gain; see `pacing-analysis.md`)  
 4. **You reset** / **You keep** lists with icons (accurate to `GameModel.performBlueprintRenovation`)  
 5. Primary CTA **Renovate & build faster** → second confirm alert → major celebration  
 

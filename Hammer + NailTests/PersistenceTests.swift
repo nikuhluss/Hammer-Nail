@@ -183,7 +183,7 @@ struct PersistenceTests {
         #expect(migrated.totalNailsHammered == 50)
         #expect(migrated.builderBucks == 10)
         #expect(migrated.schemaVersion == GameState.currentSchemaVersion)
-        #expect(migrated.runNailsHammered == 50)
+        #expect(migrated.runNailsHammered == 1_000)
         #expect(migrated.blueprints == 0)
     }
 
@@ -237,12 +237,12 @@ struct PersistenceTests {
             try Data(v1JSON.utf8).write(to: GamePersistence.saveURL, options: [.atomic])
 
             let loaded = try #require(GamePersistence.load())
-            #expect(loaded.schemaVersion == 4)
+            #expect(loaded.schemaVersion == 5)
             #expect(loaded.totalNailsHammered == 55000)
-            #expect(loaded.runNailsHammered == 55000)
+            #expect(loaded.runNailsHammered == 1_100_000)
             #expect(loaded.builderBucks == 12345)
             #expect(loaded.currentJobIndex == 9)
-            #expect(loaded.currentJobProgress == 500)
+            #expect(loaded.currentJobProgress == 5_000)
             #expect(loaded.handleTier == 4)
             #expect(loaded.helperCounts["apprentice"] == 7)
             #expect(loaded.helperCounts["nailgun"] == 2)
@@ -288,7 +288,7 @@ struct PersistenceTests {
             try Data(v2JSON.utf8).write(to: GamePersistence.saveURL, options: [.atomic])
 
             let loaded = try #require(GamePersistence.load())
-            #expect(loaded.schemaVersion == 4)
+            #expect(loaded.schemaVersion == 5)
             #expect(loaded.blueprints == 7)
             #expect(loaded.totalBlueprintsEarned == 7)
             #expect(loaded.purchasedBuilderBucks == 350)
@@ -332,7 +332,7 @@ struct PersistenceTests {
             try Data(v3JSON.utf8).write(to: GamePersistence.saveURL, options: [.atomic])
 
             let loaded = try #require(GamePersistence.load())
-            #expect(loaded.schemaVersion == 4)
+            #expect(loaded.schemaVersion == 5)
             #expect(loaded.blueprints == 2)
             #expect(loaded.totalBlueprintsEarned == 2)
             #expect((loaded.blueprintPerkRanks[BlueprintPerkID.perfectStrike.rawValue] ?? 0) == 1)

@@ -62,12 +62,12 @@ enum DemoScreenshotSeed {
 
         return GameState(
             schemaVersion: GameState.currentSchemaVersion,
-            totalNailsHammered: 2_480_000,
-            runNailsHammered: 2_480_000,
+            totalNailsHammered: 62_000_000,
+            runNailsHammered: 60_800_000,
             builderBucks: 185_000,
             purchasedBuilderBucks: 10_000,
             currentJobIndex: GameCatalog.jobs.count, // past Mountain Cabin → Work Orders / Renovation ready
-            currentJobProgress: 42_000,
+            currentJobProgress: 6_300_000,
             handleTier: 5,
             helperCounts: helpers,
             lastSaveDate: now,
