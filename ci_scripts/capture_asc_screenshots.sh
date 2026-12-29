@@ -26,7 +26,8 @@ ensure_device() {
     echo "$udid"
     return 0
   fi
-  xcrun simctl create "$name" "$type"
+  # `simctl create` prints the new UDID; keep only pick_udid's stdout.
+  xcrun simctl create "$name" "$type" >/dev/null
   pick_udid "$name"
 }
 
