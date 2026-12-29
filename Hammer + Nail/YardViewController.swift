@@ -742,7 +742,8 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
     }
 
     private func configureRenovation(_ cell: YardItemCell) {
-        guard let preview = gameModel.renovationPreview else {
+        guard let summary = RenovationSummary.make(from: gameModel),
+              let preview = gameModel.renovationPreview else {
             cell.configure(
                 title: "Blueprint Renovation",
                 detail: YardRowCopy.renovationLockedDetail(),
@@ -753,17 +754,14 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
             )
             return
         }
-        // Egg, Inc. prestige pattern: big gain number first, then Resets / Keeps in the detail.
+        // Plain-language pitch on the Yard row; full KEEP/RESET screen opens on tap.
         cell.configure(
             title: "Blueprint Renovation",
-            detail: YardRowCopy.renovationPreviewDetail(
-                preview,
-                purchasedBuilderBucks: gameModel.state.purchasedBuilderBucks
-            ),
+            detail: YardRowCopy.renovationYardDetail(summary),
             titleColor: ConstructionTheme.blueprint,
             accessory: .buy(
-                title: "Renovate",
-                spokenTitle: "Start Blueprint Renovation. Review what resets, what is kept, and what you gain.",
+                title: "Review",
+                spokenTitle: "Open Blueprint Renovation. See what you gain, what resets, and what you keep.",
                 enabled: true,
                 tag: 0,
                 target: self,
@@ -873,7 +871,7 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
 
     @objc private func buyHandleTapped(_ sender: UIButton) {
         let result = gameModel.buyNextHandle()
-        showToast(result.message)
+        showPurchaseToast(result)
         refreshHeader()
         delegate?.yardDidChangeGameState()
     }
@@ -881,7 +879,7 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
     @objc private func buyHelperTapped(_ sender: UIButton) {
         let helper = GameCatalog.helpers[sender.tag]
         let result = gameModel.buyHelper(id: helper.id, quantity: buyQuantity)
-        showToast(result.message)
+        showPurchaseToast(result)
         refreshHeader()
         delegate?.yardDidChangeGameState()
     }
@@ -889,7 +887,7 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
     @objc private func buyPerkTapped(_ sender: UIButton) {
         let perk = Phase3Catalog.blueprintPerks[sender.tag]
         let result = gameModel.buyBlueprintPerkRank(perk.id)
-        showToast(result.message)
+        showPurchaseToast(result)
         refreshHeader()
         delegate?.yardDidChangeGameState()
     }
@@ -897,36 +895,48 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
     @objc private func buySynergyTapped(_ sender: UIButton) {
         let synergy = Phase3Catalog.crewSynergies[sender.tag]
         let result = gameModel.buyCrewSynergy(synergy.id)
-        showToast(result.message)
+        showPurchaseToast(result)
         refreshHeader()
         delegate?.yardDidChangeGameState()
     }
 
     @objc private func renovateTapped() {
-        guard let preview = gameModel.renovationPreview else { return }
-        let alert = UIAlertController(
-            title: YardRowCopy.renovationConfirmTitle(),
-            message: YardRowCopy.renovationPreviewDetail(
-                preview,
-                purchasedBuilderBucks: gameModel.state.purchasedBuilderBucks
-            ),
-            preferredStyle: .alert
-        )
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Renovate", style: .destructive) { [weak self] _ in
-            guard let self else { return }
-            let result = self.gameModel.performBlueprintRenovation()
-            self.showToast(result.message)
-            self.refreshHeader()
-            self.delegate?.yardDidRequestBlueprintRenovation()
-        })
-        present(alert, animated: true)
+        guard let summary = RenovationSummary.make(from: gameModel) else { return }
+        let controller = RenovationConfirmViewController(gameModel: gameModel, summary: summary)
+        controller.delegate = self
+        present(controller, animated: true)
     }
 
-    private func showToast(_ message: String) {
-        Phase3Chrome.showToast(message: message, in: view) {
+    private func showPurchaseToast(_ result: PurchaseResult) {
+        Phase3Chrome.showCelebration(
+            .yardPurchase(message: result.message, success: result.success),
+            in: view
+        ) {
             $0.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -16)
         }
+    }
+}
+
+extension YardViewController: RenovationConfirmViewControllerDelegate {
+    func renovationConfirmDidCancel(_ controller: RenovationConfirmViewController) {}
+
+    func renovationConfirmDidComplete(_ controller: RenovationConfirmViewController, result: RenovationResult) {
+        refreshHeader()
+        if result.success {
+            // Major flourish on the Yard first; jobsite HUD refreshes via delegate.
+            CelebrationPresenter.presentFlourish(
+                .renovationComplete(blueprintsEarned: result.blueprintsEarned, message: result.message),
+                in: view
+            )
+        } else {
+            Phase3Chrome.showCelebration(
+                .yardPurchase(message: result.message, success: false),
+                in: view
+            ) {
+                $0.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -16)
+            }
+        }
+        delegate?.yardDidRequestBlueprintRenovation()
     }
 }
 

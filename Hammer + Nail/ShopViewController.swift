@@ -558,10 +558,12 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
     @objc private func handleConsumableCredited(_ notification: Notification) {
         purchaseInProgressID = nil
         if let bucks = notification.userInfo?[StoreUserInfoKey.builderBucks] as? Int, bucks > 0 {
-            showErrorAlert(
-                title: "Supply Crate Opened",
-                message: ShopProductCopy.crateCreditedAlertMessage(bucks: bucks)
-            )
+            Phase3Chrome.showCelebration(
+                .supplyCrateOpened(bucks: bucks),
+                in: view
+            ) {
+                $0.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -20)
+            }
         }
         applyCatalogState(storeManager.catalogLoadState)
     }
