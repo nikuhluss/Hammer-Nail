@@ -10,13 +10,11 @@ class ColorCell: UICollectionViewCell {
     override init(frame: CGRect) {
         super.init(frame: frame)
         contentView.addSubview(colorView)
-        colorView.layer.cornerRadius = 22
+        colorView.layer.cornerRadius = 21
         colorView.layer.borderWidth = 2
         colorView.layer.borderColor = UIColor.clear.cgColor
         colorView.translatesAutoresizingMaskIntoConstraints = false
 
-        lockBadge.image = UIImage(systemName: "lock.fill")
-        lockBadge.tintColor = ConstructionTheme.ink
         lockBadge.contentMode = .scaleAspectFit
         lockBadge.isHidden = true
         lockBadge.translatesAutoresizingMaskIntoConstraints = false
@@ -28,10 +26,10 @@ class ColorCell: UICollectionViewCell {
             colorView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 4),
             colorView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -4),
 
-            lockBadge.centerXAnchor.constraint(equalTo: colorView.centerXAnchor),
-            lockBadge.centerYAnchor.constraint(equalTo: colorView.centerYAnchor),
-            lockBadge.widthAnchor.constraint(equalToConstant: 14),
-            lockBadge.heightAnchor.constraint(equalToConstant: 14)
+            lockBadge.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: 1),
+            lockBadge.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: 1),
+            lockBadge.widthAnchor.constraint(equalToConstant: 22),
+            lockBadge.heightAnchor.constraint(equalToConstant: 22)
         ])
     }
 
@@ -46,10 +44,11 @@ class ColorCell: UICollectionViewCell {
         accessibilityName: String? = nil
     ) {
         colorView.backgroundColor = color
-        colorView.layer.borderColor = isSelected ? ConstructionTheme.ink.cgColor : ConstructionTheme.steel.withAlphaComponent(0.35).cgColor
-        colorView.layer.borderWidth = isSelected ? 3 : 1.5
-        colorView.alpha = isLocked ? 0.72 : 1
-        lockBadge.isHidden = !isLocked
+        colorView.layer.borderColor = (isSelected ? DesignPalette.outline : DesignPalette.borderStrong).cgColor
+        colorView.layer.borderWidth = isSelected ? 3 : DesignStroke.soft
+        colorView.alpha = isLocked && !isSelected ? 0.75 : 1
+        lockBadge.image = DesignArt.icon(isLocked ? .lock : .check, size: 22)
+        lockBadge.isHidden = !(isLocked || isSelected)
         accessibilityTraits = isSelected ? [.button, .selected] : .button
         if let accessibilityName {
             let state: String
@@ -99,17 +98,18 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     }
     
     func setupMenuButton() {
-        // Use original menu button and view setup, including overlay
         menuButton = UIButton(type: .system)
-        menuButton.setImage(UIImage(systemName: "line.horizontal.3"), for: .normal)
-        menuButton.tintColor = ConstructionTheme.ink
+        menuButton.setImage(DesignArt.icon(.menu, size: 30), for: .normal)
+        DesignChrome.styleCard(menuButton, radius: 22, borderColor: DesignPalette.borderStrong)
+        DesignShadow.softPill(on: menuButton.layer)
+        DesignMotion.attachPressAnimation(to: menuButton)
         menuButton.accessibilityLabel = "Menu"
         menuButton.addTarget(self, action: #selector(toggleMenu), for: .touchUpInside)
         menuButton.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(menuButton)
 
         overlayView = UIView()
-        overlayView.backgroundColor = UIColor.black.withAlphaComponent(0.3)
+        overlayView.backgroundColor = DesignPalette.scrim
         overlayView.isHidden = true
         overlayView.alpha = 0
         overlayView.translatesAutoresizingMaskIntoConstraints = false
@@ -118,8 +118,9 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         view.addSubview(overlayView)
 
         menuView = UIView()
-        // Opaque card fill — soft parchment so Dark Mode `.label` never washes out titles.
-        DesignChrome.styleCard(menuView, radius: DesignRadius.sheet, shadowed: true)
+        DesignChrome.styleCard(menuView, radius: DesignRadius.sheet, borderColor: DesignPalette.borderStrong, shadowed: true)
+        DesignChrome.addStitchBorder(to: menuView)
+        menuView.accessibilityViewIsModal = true
         menuView.isHidden = true
         menuView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(menuView)
@@ -127,95 +128,100 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         let menuStackView = UIStackView()
         menuStackView.axis = .vertical
         menuStackView.alignment = .fill
-        menuStackView.distribution = .equalSpacing
-        menuStackView.spacing = 0
+        menuStackView.spacing = 6
         menuStackView.translatesAutoresizingMaskIntoConstraints = false
         menuView.addSubview(menuStackView)
 
         menuTitleLabel = UILabel()
         menuTitleLabel.text = MenuClarityCopy.panelTitle
-        menuTitleLabel.font = ConstructionTheme.menuTitleFont()
+        menuTitleLabel.font = DesignTypography.rounded(.title2, weight: .heavy, maximumPointSize: 28)
         menuTitleLabel.textColor = ConstructionTheme.ink
-        menuTitleLabel.textAlignment = .center
         menuTitleLabel.adjustsFontForContentSizeCategory = true
         menuTitleLabel.accessibilityTraits = .header
-        menuStackView.addArrangedSubview(menuTitleLabel)
 
         let menuSubtitle = UILabel()
         menuSubtitle.text = MenuClarityCopy.panelSubtitle
-        menuSubtitle.font = ConstructionTheme.yardMetaFont()
+        menuSubtitle.font = DesignTypography.hudMeta()
         menuSubtitle.textColor = ConstructionTheme.inkSecondary
-        menuSubtitle.textAlignment = .center
         menuSubtitle.adjustsFontForContentSizeCategory = true
-        menuSubtitle.numberOfLines = 0
-        menuStackView.addArrangedSubview(menuSubtitle)
-        menuStackView.setCustomSpacing(16, after: menuSubtitle)
 
+        let headingText = UIStackView(arrangedSubviews: [menuTitleLabel, menuSubtitle])
+        headingText.axis = .vertical
+        let heading = UIStackView(arrangedSubviews: [DesignArt.imageView(.workshop, height: 56), headingText])
+        heading.alignment = .center
+        heading.spacing = DesignSpacing.sm
+        heading.isLayoutMarginsRelativeArrangement = true
+        heading.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8)
+        menuStackView.addArrangedSubview(heading)
+        menuStackView.setCustomSpacing(DesignSpacing.sm, after: heading)
+
+        let icons: [UIImage] = [
+            DesignArt.icon(.star, size: 32),
+            DesignArt.tile(.achievement, size: 32, wash: nil),
+            DesignArt.icon(.palette, size: 32),
+            DesignArt.tile(.supplyCrate, size: 32, wash: nil),
+            DesignArt.tile(.yardPurchase(.helper(id: "apprentice")), size: 32, wash: nil),
+            DesignArt.icon(.gear, size: 32),
+            DesignArt.icon(.card, size: 32)
+        ]
         let options = MenuClarityCopy.options
-
         for (index, option) in options.enumerated() {
             let button = UIButton(type: .system)
-            button.setTitle(option.title, for: .normal)
-            button.setTitleColor(ConstructionTheme.ink, for: .normal)
-            button.titleLabel?.font = ConstructionTheme.menuOptionFont()
-            button.titleLabel?.adjustsFontForContentSizeCategory = true
-            button.titleLabel?.numberOfLines = 2
-            button.titleLabel?.textAlignment = .center
-            button.contentHorizontalAlignment = .center
+            var config = UIButton.Configuration.filled()
+            config.title = option.title
+            config.image = index < icons.count ? icons[index] : nil
+            config.imagePadding = DesignSpacing.sm
+            config.baseBackgroundColor = DesignPalette.cream
+            config.baseForegroundColor = DesignPalette.walnut
+            config.cornerStyle = .fixed
+            config.background.cornerRadius = DesignRadius.pill
+            config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12)
+            config.titleTextAttributesTransformer = DesignTypography.transformer(
+                DesignTypography.rounded(.body, weight: .bold, maximumPointSize: 22)
+            )
+            button.configuration = config
+            button.contentHorizontalAlignment = .leading
             button.tag = index
             button.accessibilityLabel = option.title
             button.accessibilityHint = option.accessibilityHint
             button.addTarget(self, action: #selector(menuOptionSelected(_:)), for: .touchUpInside)
-
+            DesignMotion.attachPressAnimation(to: button)
             menuStackView.addArrangedSubview(button)
-            button.heightAnchor.constraint(greaterThanOrEqualToConstant: 50).isActive = true
-
-            if index < options.count - 1 {
-                let separator = createSeparator()
-                menuStackView.addArrangedSubview(separator)
-                menuStackView.setCustomSpacing(0, after: button)
-                menuStackView.setCustomSpacing(0, after: separator)
+            button.heightAnchor.constraint(greaterThanOrEqualToConstant: 46).isActive = true
+            if index == options.count - 1 {
+                menuStackView.setCustomSpacing(DesignSpacing.sm, after: button)
             }
         }
 
-        let closeSeparator = createSeparator()
-        menuStackView.addArrangedSubview(closeSeparator)
-        menuStackView.setCustomSpacing(10, after: closeSeparator)
-
         let closeButton = UIButton(type: .system)
-        closeButton.setTitle("Close", for: .normal)
-        closeButton.setTitleColor(UIColor(red: 0.75, green: 0.12, blue: 0.12, alpha: 1), for: .normal)
-        closeButton.titleLabel?.font = ConstructionTheme.menuOptionFont()
-        closeButton.titleLabel?.adjustsFontForContentSizeCategory = true
+        DesignChrome.styleButton(closeButton, .secondary, title: "Close", font: DesignTypography.rounded(.headline, weight: .bold, maximumPointSize: 22))
         closeButton.addTarget(self, action: #selector(toggleMenu), for: .touchUpInside)
         menuStackView.addArrangedSubview(closeButton)
-        closeButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 50).isActive = true
 
-        // --- Constraints (Keep Original + Add StackView Constraints) ---
+        let menuWidth = menuView.widthAnchor.constraint(equalToConstant: 330)
+        menuWidth.priority = .init(999)
         NSLayoutConstraint.activate([
-            // ... (Keep existing overlay, menuButton, menuView constraints) ...
             overlayView.topAnchor.constraint(equalTo: view.topAnchor),
             overlayView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             overlayView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             overlayView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            menuButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 20),
-            menuButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            menuButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
+            menuButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -14),
             menuButton.widthAnchor.constraint(equalToConstant: 44),
             menuButton.heightAnchor.constraint(equalToConstant: 44),
             menuView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             menuView.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            menuView.widthAnchor.constraint(equalToConstant: 320),
-            menuView.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 20),
-            menuView.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -20),
+            menuWidth,
+            menuView.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 16),
+            menuView.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -16),
 
-            // Stack View inside Menu View
-            menuStackView.topAnchor.constraint(equalTo: menuView.topAnchor, constant: 20),
+            menuStackView.topAnchor.constraint(equalTo: menuView.topAnchor, constant: 18),
             menuStackView.bottomAnchor.constraint(equalTo: menuView.bottomAnchor, constant: -20),
-            menuStackView.leadingAnchor.constraint(equalTo: menuView.leadingAnchor, constant: 16),
-            menuStackView.trailingAnchor.constraint(equalTo: menuView.trailingAnchor, constant: -16),
+            menuStackView.leadingAnchor.constraint(equalTo: menuView.leadingAnchor, constant: 18),
+            menuStackView.trailingAnchor.constraint(equalTo: menuView.trailingAnchor, constant: -18),
         ])
     }
-    
+
     /// Scores every hit immediately — swing animation never drops taps or hold ticks.
     func hammerAction(fromHold: Bool = false) {
         guard hammerNode != nil, nailNode != nil, gameModel != nil else { return }
@@ -290,6 +296,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     private let autosaveInterval: TimeInterval = 30
 
     // UI Elements
+    var hudCard: UIView!
     var nailsLabel: UILabel!
     var bucksLabel: UILabel!
     var jobLabel: UILabel!
@@ -558,6 +565,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
     func setupScene() {
         scnScene = SCNScene()
+        scnScene.background.contents = DesignArt.sceneBackdrop
         scnView.scene = scnScene
     }
 
@@ -576,7 +584,9 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         keyLight.light = SCNLight()
         keyLight.light?.type = .directional
         keyLight.light?.color = UIColor(red: 1.0, green: 0.97, blue: 0.92, alpha: 1)
-        keyLight.light?.intensity = 920
+        keyLight.light?.intensity = 860
+        keyLight.light?.shadowRadius = 8
+        keyLight.light?.shadowColor = DesignPalette.outline.withAlphaComponent(0.35)
         keyLight.light?.castsShadow = true
         keyLight.position = SCNVector3(x: -5, y: 5, z: 5)
         keyLight.eulerAngles = SCNVector3(x: -.pi / 3, y: -.pi / 4, z: 0)
@@ -586,82 +596,78 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         fillLight.light = SCNLight()
         fillLight.light?.type = .ambient
         fillLight.light?.color = UIColor(red: 0.92, green: 0.86, blue: 0.76, alpha: 1)
-        fillLight.light?.intensity = 380
+        fillLight.light?.intensity = 460
         scnScene.rootNode.addChildNode(fillLight)
     }
 
     func setupUI() {
-        bucksLabel = UILabel()
-        bucksLabel.font = DesignTypography.hudStat()
-        bucksLabel.adjustsFontForContentSizeCategory = true
-        bucksLabel.textColor = ConstructionTheme.ink
-        bucksLabel.textAlignment = .center
-        bucksLabel.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(bucksLabel)
-
-        nailsLabel = UILabel()
-        nailsLabel.font = DesignTypography.hudSecondary()
-        nailsLabel.adjustsFontForContentSizeCategory = true
-        nailsLabel.textColor = ConstructionTheme.wood
-        nailsLabel.textAlignment = .center
-        nailsLabel.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(nailsLabel)
-
-        jobLabel = UILabel()
-        jobLabel.font = DesignTypography.callout()
-        jobLabel.adjustsFontForContentSizeCategory = true
-        jobLabel.textColor = ConstructionTheme.blueprint
-        jobLabel.textAlignment = .center
+        func hudLabel(_ font: UIFont, _ color: UIColor) -> UILabel {
+            let label = DesignChrome.makeLabel(font: font, color: color, alignment: .center)
+            label.numberOfLines = 1
+            label.adjustsFontSizeToFitWidth = true
+            label.minimumScaleFactor = 0.7
+            return label
+        }
+        bucksLabel = hudLabel(DesignTypography.hudStat(), DesignPalette.walnut)
+        nailsLabel = hudLabel(DesignTypography.hudSecondary(), DesignPalette.walnutMuted)
+        jobLabel = hudLabel(DesignTypography.hudSecondary(), DesignPalette.blueprint)
         jobLabel.numberOfLines = 2
-        jobLabel.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(jobLabel)
+        rateLabel = hudLabel(DesignTypography.hudMeta(), DesignPalette.walnutSoft)
 
         jobProgressView = UIProgressView(progressViewStyle: .default)
-        jobProgressView.progressTintColor = ConstructionTheme.safetyOrange
-        jobProgressView.trackTintColor = UIColor.white.withAlphaComponent(0.7)
-        DesignChrome.applyContinuousCorners(jobProgressView, radius: DesignRadius.chip / 2)
-        jobProgressView.clipsToBounds = true
-        jobProgressView.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(jobProgressView)
+        DesignChrome.styleProgressBar(jobProgressView)
+        jobProgressView.accessibilityLabel = "Job progress"
+        jobProgressView.heightAnchor.constraint(equalToConstant: 10).isActive = true
+        jobProgressView.layer.cornerRadius = 5
 
-        rateLabel = UILabel()
-        rateLabel.font = DesignTypography.hudMeta()
-        rateLabel.adjustsFontForContentSizeCategory = true
-        rateLabel.textColor = ConstructionTheme.inkSecondary
-        rateLabel.textAlignment = .center
-        rateLabel.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(rateLabel)
+        let wallet = UIStackView(arrangedSubviews: [DesignArt.imageView(.coin, size: 26), bucksLabel])
+        wallet.alignment = .center
+        wallet.spacing = 6
 
+        let stack = UIStackView(arrangedSubviews: [wallet, nailsLabel, jobLabel, jobProgressView, rateLabel])
+        stack.axis = .vertical
+        stack.alignment = .center
+        stack.spacing = 3
+        stack.setCustomSpacing(DesignSpacing.xs, after: nailsLabel)
+        stack.setCustomSpacing(DesignSpacing.xs, after: jobLabel)
+        stack.setCustomSpacing(6, after: jobProgressView)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+
+        hudCard = UIView()
+        hudCard.isUserInteractionEnabled = false
+        DesignChrome.styleCard(hudCard, radius: DesignRadius.sheet, borderColor: DesignPalette.borderStrong, shadowed: true)
+        hudCard.translatesAutoresizingMaskIntoConstraints = false
+        hudCard.addSubview(stack)
+        view.addSubview(hudCard)
+
+        // Leave room on the trailing side for the menu button.
+        let fill = hudCard.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 14)
+        fill.priority = .init(999)
         NSLayoutConstraint.activate([
-            bucksLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
-            bucksLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 56),
-            bucksLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -56),
-
-            nailsLabel.topAnchor.constraint(equalTo: bucksLabel.bottomAnchor, constant: 4),
-            nailsLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
-            nailsLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-
-            jobLabel.topAnchor.constraint(equalTo: nailsLabel.bottomAnchor, constant: 10),
-            jobLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
-            jobLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
-
-            jobProgressView.topAnchor.constraint(equalTo: jobLabel.bottomAnchor, constant: 8),
-            jobProgressView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 40),
-            jobProgressView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -40),
-            jobProgressView.heightAnchor.constraint(equalToConstant: 10),
-
-            rateLabel.topAnchor.constraint(equalTo: jobProgressView.bottomAnchor, constant: 6),
-            rateLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
-            rateLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20)
+            hudCard.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
+            hudCard.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -70),
+            hudCard.widthAnchor.constraint(lessThanOrEqualToConstant: 560),
+            fill,
+            stack.topAnchor.constraint(equalTo: hudCard.topAnchor, constant: 12),
+            stack.bottomAnchor.constraint(equalTo: hudCard.bottomAnchor, constant: -12),
+            stack.leadingAnchor.constraint(equalTo: hudCard.leadingAnchor, constant: 14),
+            stack.trailingAnchor.constraint(equalTo: hudCard.trailingAnchor, constant: -14),
+            jobProgressView.widthAnchor.constraint(equalTo: stack.widthAnchor)
         ])
 
         refreshHUD()
     }
 
     func setupHammerButton() {
-        hammerButton = UIButton(type: .system)
-        DesignChrome.stylePrimaryButton(hammerButton, title: "HAMMER")
-        hammerButton.titleLabel?.font = DesignTypography.buttonPrimary()
+        hammerButton = UIButton(type: .custom)
+        hammerButton.setTitle("Hammer", for: .normal)
+        hammerButton.setImage(DesignArt.icon(.hammer, size: 40), for: .normal)
+        hammerButton.setImage(DesignArt.icon(.hammer, size: 40), for: .highlighted)
+        DesignChrome.styleLegacyButton(hammerButton, .primary, font: DesignTypography.rounded(.title2, weight: .heavy, maximumPointSize: 28))
+        hammerButton.layer.cornerRadius = 32
+        hammerButton.layer.borderWidth = DesignStroke.bold
+        hammerButton.accessibilityLabel = "Hammer"
+        hammerButton.accessibilityHint = "Tap to drive a nail. Hold to keep hammering."
         hammerButton.translatesAutoresizingMaskIntoConstraints = false
 
         hammerButton.addTarget(self, action: #selector(hammerButtonTapped), for: .touchDown)
@@ -674,15 +680,20 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         NSLayoutConstraint.activate([
             hammerButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -24),
             hammerButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            hammerButton.widthAnchor.constraint(equalToConstant: 220),
-            hammerButton.heightAnchor.constraint(equalToConstant: 65)
+            hammerButton.widthAnchor.constraint(equalToConstant: 240),
+            hammerButton.heightAnchor.constraint(equalToConstant: 64)
         ])
     }
 
     func setupYardButton() {
         yardButton = UIButton(type: .system)
-        DesignChrome.styleSecondaryButton(yardButton, title: "CONTRACTOR YARD")
-        yardButton.titleLabel?.font = DesignTypography.buttonSecondary()
+        DesignChrome.styleButton(
+            yardButton, .secondary, title: "Contractor Yard",
+            image: DesignArt.tile(.yardPurchase(.helper(id: "apprentice")), size: 30, wash: nil),
+            font: DesignTypography.rounded(.headline, weight: .heavy, maximumPointSize: 22)
+        )
+        yardButton.configuration?.cornerStyle = .capsule
+        yardButton.configuration?.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 20)
         yardButton.translatesAutoresizingMaskIntoConstraints = false
         yardButton.addTarget(self, action: #selector(openYard), for: .touchUpInside)
         view.addSubview(yardButton)
@@ -690,36 +701,33 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         NSLayoutConstraint.activate([
             yardButton.bottomAnchor.constraint(equalTo: hammerButton.topAnchor, constant: -12),
             yardButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            yardButton.widthAnchor.constraint(equalToConstant: 220),
-            yardButton.heightAnchor.constraint(equalToConstant: 44)
+            yardButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 240)
         ])
     }
 
     /// Compact Phase 3 cues: Next Goal workshop tag, Foreman Rush ribbon, Golden Nail catch.
     func setupPhase3HUD() {
         nextGoalButton = UIButton(type: .system)
-        var goalConfig = UIButton.Configuration.plain()
-        goalConfig.contentInsets = NSDirectionalEdgeInsets(top: 5, leading: 12, bottom: 5, trailing: 12)
+        var goalConfig = UIButton.Configuration.filled()
+        goalConfig.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 14)
         goalConfig.titleLineBreakMode = .byTruncatingTail
-        goalConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var outgoing = incoming
-            outgoing.font = DesignTypography.caption()
-            outgoing.foregroundColor = ConstructionTheme.ink
-            return outgoing
-        }
+        goalConfig.imagePadding = 6
+        goalConfig.cornerStyle = .capsule
+        goalConfig.baseForegroundColor = DesignPalette.walnut
+        goalConfig.background.strokeWidth = DesignStroke.soft
+        goalConfig.titleTextAttributesTransformer = DesignTypography.transformer(
+            DesignTypography.rounded(.footnote, weight: .bold, maximumPointSize: 18)
+        )
         nextGoalButton.configuration = goalConfig
-        nextGoalButton.backgroundColor = ConstructionTheme.cardFill
-        DesignChrome.applyContinuousCorners(nextGoalButton, radius: DesignRadius.hudPill)
-        nextGoalButton.layer.borderWidth = DesignStroke.hairline
-        nextGoalButton.layer.borderColor = ConstructionTheme.darkWood.withAlphaComponent(0.22).cgColor
         DesignShadow.softPill(on: nextGoalButton.layer)
+        DesignMotion.attachPressAnimation(to: nextGoalButton)
         nextGoalButton.translatesAutoresizingMaskIntoConstraints = false
         nextGoalButton.accessibilityIdentifier = "nextGoalCue"
         nextGoalButton.addTarget(self, action: #selector(openYard), for: .touchUpInside)
         view.addSubview(nextGoalButton)
 
         foremanRushLabel = UILabel()
-        foremanRushLabel.font = DesignTypography.caption()
+        foremanRushLabel.font = DesignTypography.rounded(.footnote, weight: .heavy, maximumPointSize: 18)
         foremanRushLabel.adjustsFontForContentSizeCategory = true
         foremanRushLabel.textColor = Phase3Chrome.brassInk
         foremanRushLabel.textAlignment = .center
@@ -735,19 +743,20 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
         goldenNailButton = UIButton(type: .custom)
         var nailConfig = UIButton.Configuration.plain()
-        nailConfig.image = Phase3Chrome.goldenNailImage(pointSize: 34)
+        nailConfig.image = DesignArt.tile(.goldenNail, size: 40, wash: nil)
         nailConfig.title = "Golden Nail"
         nailConfig.imagePadding = 4
         nailConfig.contentInsets = NSDirectionalEdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 12)
         nailConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
             var outgoing = incoming
-            outgoing.font = DesignTypography.footnoteSemibold()
+            outgoing.font = DesignTypography.rounded(.subheadline, weight: .heavy, maximumPointSize: 20)
             outgoing.foregroundColor = Phase3Chrome.brassInk
             return outgoing
         }
         goldenNailButton.configuration = nailConfig
-        goldenNailButton.backgroundColor = Phase3Chrome.brassLight.withAlphaComponent(0.92)
-        DesignChrome.applyContinuousCorners(goldenNailButton, radius: 18)
+        goldenNailButton.backgroundColor = Phase3Chrome.brassLight
+        DesignChrome.applyContinuousCorners(goldenNailButton, radius: 22)
+        DesignShadow.softPill(on: goldenNailButton.layer)
         goldenNailButton.layer.borderWidth = DesignStroke.soft
         goldenNailButton.layer.borderColor = Phase3Chrome.brassDark.cgColor
         goldenNailButton.isHidden = true
@@ -759,33 +768,23 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
         goldenNailAboveYard = goldenNailButton.bottomAnchor.constraint(equalTo: yardButton.topAnchor, constant: -14)
         NSLayoutConstraint.activate([
-            nextGoalButton.topAnchor.constraint(equalTo: rateLabel.bottomAnchor, constant: 6),
+            nextGoalButton.topAnchor.constraint(equalTo: hudCard.bottomAnchor, constant: 10),
             nextGoalButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            nextGoalButton.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 56),
-            nextGoalButton.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -56),
-            nextGoalButton.heightAnchor.constraint(equalToConstant: 28),
+            nextGoalButton.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 24),
+            nextGoalButton.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -24),
+            nextGoalButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 34),
 
             foremanRushLabel.topAnchor.constraint(equalTo: nextGoalButton.bottomAnchor, constant: 6),
             foremanRushLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             foremanRushLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 120),
-            foremanRushLabel.heightAnchor.constraint(equalToConstant: 26),
+            foremanRushLabel.heightAnchor.constraint(equalToConstant: 28),
 
             // Keep Golden Nail off the active nail — lower-right above the Yard button.
             goldenNailButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -14),
             goldenNailAboveYard,
-            goldenNailButton.heightAnchor.constraint(equalToConstant: 38),
+            goldenNailButton.heightAnchor.constraint(equalToConstant: 44),
         ])
     }
-
-    // Helper for menu separators
-    func createSeparator() -> UIView {
-        let separator = UIView()
-        separator.backgroundColor = ConstructionTheme.steel.withAlphaComponent(0.35)
-        separator.translatesAutoresizingMaskIntoConstraints = false
-        separator.heightAnchor.constraint(equalToConstant: 1).isActive = true
-        return separator
-    }
-
 
     // --- Customization UI Setup ---
     func setupCustomizationUI() {
@@ -795,13 +794,16 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             radius: DesignRadius.sheet,
             shadowed: true
         )
+        customizationContainerView.layer.borderColor = DesignPalette.borderStrong.cgColor
+        customizationContainerView.accessibilityViewIsModal = true
+        customizationContainerView.maximumContentSizeCategory = .extraExtraExtraLarge
         customizationContainerView.isHidden = true
         customizationContainerView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(customizationContainerView)
 
         let closeButton = UIButton(type: .system)
-        closeButton.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal)
-        closeButton.tintColor = ConstructionTheme.inkSecondary
+        closeButton.setImage(DesignArt.icon(.close, size: 32), for: .normal)
+        DesignMotion.attachPressAnimation(to: closeButton)
         closeButton.accessibilityLabel = "Close customize"
         closeButton.addTarget(self, action: #selector(hideCustomizationScreenWrapper), for: .touchUpInside)
         closeButton.translatesAutoresizingMaskIntoConstraints = false
@@ -813,6 +815,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         titleLabel.textColor = ConstructionTheme.ink
         titleLabel.textAlignment = .center
         titleLabel.adjustsFontForContentSizeCategory = true
+        titleLabel.adjustsFontSizeToFitWidth = true
+        titleLabel.minimumScaleFactor = 0.7
         titleLabel.accessibilityTraits = .header
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         customizationContainerView.addSubview(titleLabel)
@@ -829,7 +833,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
         // Preview chrome: label header is OUTSIDE the SceneKit viewport (never overlays the hammer).
         let previewChrome = UIView()
-        DesignChrome.styleCard(previewChrome, radius: DesignRadius.card)
+        DesignChrome.styleCard(previewChrome, radius: DesignRadius.card, fill: DesignPalette.cream)
         previewChrome.clipsToBounds = true
         previewChrome.translatesAutoresizingMaskIntoConstraints = false
         customizationContainerView.addSubview(previewChrome)
@@ -842,7 +846,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         previewChrome.addSubview(previewHeader)
 
         let namePill = UIView()
-        namePill.backgroundColor = ConstructionTheme.sawdust
+        namePill.backgroundColor = .clear
         DesignChrome.applyContinuousCorners(namePill, radius: DesignRadius.hudPill)
         namePill.translatesAutoresizingMaskIntoConstraints = false
 
@@ -859,7 +863,9 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         let statusRow = UIView()
         statusRow.translatesAutoresizingMaskIntoConstraints = false
         previewStatusBadge = UILabel()
-        previewStatusBadge.font = ConstructionTheme.yardMetaFont()
+        previewStatusBadge.font = DesignTypography.footnoteSemibold()
+        previewStatusBadge.adjustsFontSizeToFitWidth = true
+        previewStatusBadge.minimumScaleFactor = 0.7
         previewStatusBadge.textAlignment = .center
         previewStatusBadge.adjustsFontForContentSizeCategory = true
         DesignChrome.applyContinuousCorners(previewStatusBadge, radius: DesignRadius.hudPill)
@@ -869,7 +875,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         previewHeader.addArrangedSubview(statusRow)
 
         hammerPreviewView = SCNView()
-        hammerPreviewView.backgroundColor = ConstructionTheme.sawdust
+        hammerPreviewView.backgroundColor = DesignPalette.blueprintWash
         DesignChrome.applyContinuousCorners(hammerPreviewView, radius: DesignRadius.pill)
         hammerPreviewView.clipsToBounds = true
         hammerPreviewView.translatesAutoresizingMaskIntoConstraints = false
@@ -900,38 +906,33 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         handleColorCollectionView = createColorCollectionView()
         customizationContainerView.addSubview(handleColorCollectionView)
 
-        customizeSaveButton = UIButton(type: .system)
+        customizeSaveButton = UIButton(type: .custom)
         customizeSaveButton.setTitle("Save & Close", for: .normal)
-        customizeSaveButton.titleLabel?.font = ConstructionTheme.yardBuyFont()
-        customizeSaveButton.titleLabel?.adjustsFontForContentSizeCategory = true
-        customizeSaveButton.setTitleColor(ShopRowCopy.buyButtonForegroundColor(), for: .normal)
-        customizeSaveButton.backgroundColor = ConstructionTheme.ownedBadgeFill
-        DesignChrome.applyContinuousCorners(customizeSaveButton, radius: DesignRadius.button)
-        DesignMotion.attachPressAnimation(to: customizeSaveButton)
+        DesignChrome.styleLegacyButton(customizeSaveButton, .primary)
         customizeSaveButton.addTarget(self, action: #selector(saveCustomizationAndClose), for: .touchUpInside)
         customizeSaveButton.translatesAutoresizingMaskIntoConstraints = false
         customizationContainerView.addSubview(customizeSaveButton)
 
         let finishesButton = UIButton(type: .system)
-        finishesButton.setTitle("Nail Finishes & Board Stains", for: .normal)
-        finishesButton.titleLabel?.font = ConstructionTheme.yardBuyFont()
-        finishesButton.titleLabel?.adjustsFontForContentSizeCategory = true
-        finishesButton.setTitleColor(.white, for: .normal)
-        finishesButton.backgroundColor = ConstructionTheme.blueprint
-        DesignChrome.applyContinuousCorners(finishesButton, radius: DesignRadius.button)
-        DesignMotion.attachPressAnimation(to: finishesButton)
+        DesignChrome.styleButton(finishesButton, .secondary, title: "Nail Finishes & Board Stains", image: DesignArt.icon(.palette, size: 26), font: DesignTypography.buttonPill())
+        finishesButton.configuration?.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12)
         finishesButton.accessibilityIdentifier = "customize.finishes"
         finishesButton.addTarget(self, action: #selector(openCosmeticPicker), for: .touchUpInside)
         finishesButton.translatesAutoresizingMaskIntoConstraints = false
         customizationContainerView.addSubview(finishesButton)
 
-        let padding: CGFloat = 16
+        let padding: CGFloat = 18
+        let customizeWidth = customizationContainerView.widthAnchor.constraint(equalTo: view.widthAnchor, multiplier: 0.92)
+        customizeWidth.priority = .init(999)
+        let previewHeight = hammerPreviewView.heightAnchor.constraint(equalTo: customizationContainerView.widthAnchor, multiplier: 0.48)
+        previewHeight.priority = .init(700)
         let carouselHeight: CGFloat = 58
 
         NSLayoutConstraint.activate([
             customizationContainerView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             customizationContainerView.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            customizationContainerView.widthAnchor.constraint(equalTo: view.widthAnchor, multiplier: 0.9),
+            customizeWidth,
+            customizationContainerView.widthAnchor.constraint(lessThanOrEqualToConstant: 480),
             customizationContainerView.topAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
             customizationContainerView.bottomAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -12),
 
@@ -957,8 +958,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             previewHeader.leadingAnchor.constraint(equalTo: previewChrome.leadingAnchor, constant: 10),
             previewHeader.trailingAnchor.constraint(equalTo: previewChrome.trailingAnchor, constant: -10),
 
-            previewColorNameLabel.topAnchor.constraint(equalTo: namePill.topAnchor, constant: 8),
-            previewColorNameLabel.bottomAnchor.constraint(equalTo: namePill.bottomAnchor, constant: -8),
+            previewColorNameLabel.topAnchor.constraint(equalTo: namePill.topAnchor, constant: 2),
+            previewColorNameLabel.bottomAnchor.constraint(equalTo: namePill.bottomAnchor),
             previewColorNameLabel.leadingAnchor.constraint(equalTo: namePill.leadingAnchor, constant: 10),
             previewColorNameLabel.trailingAnchor.constraint(equalTo: namePill.trailingAnchor, constant: -10),
 
@@ -975,7 +976,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             hammerPreviewView.trailingAnchor.constraint(equalTo: previewChrome.trailingAnchor, constant: -8),
             hammerPreviewView.bottomAnchor.constraint(equalTo: previewChrome.bottomAnchor, constant: -8),
             // Tall enough viewport for a vertical hammer with padding at both ends.
-            hammerPreviewView.heightAnchor.constraint(equalTo: customizationContainerView.widthAnchor, multiplier: 0.48),
+            previewHeight,
+            hammerPreviewView.heightAnchor.constraint(greaterThanOrEqualToConstant: 100),
 
             headLabel.topAnchor.constraint(equalTo: previewChrome.bottomAnchor, constant: 12),
             headLabel.leadingAnchor.constraint(equalTo: customizationContainerView.leadingAnchor, constant: padding),
@@ -998,12 +1000,11 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             finishesButton.topAnchor.constraint(equalTo: handleColorCollectionView.bottomAnchor, constant: 12),
             finishesButton.leadingAnchor.constraint(equalTo: customizationContainerView.leadingAnchor, constant: padding),
             finishesButton.trailingAnchor.constraint(equalTo: customizationContainerView.trailingAnchor, constant: -padding),
-            finishesButton.heightAnchor.constraint(equalToConstant: 44),
 
             customizeSaveButton.topAnchor.constraint(equalTo: finishesButton.bottomAnchor, constant: 10),
             customizeSaveButton.leadingAnchor.constraint(equalTo: customizationContainerView.leadingAnchor, constant: padding),
             customizeSaveButton.trailingAnchor.constraint(equalTo: customizationContainerView.trailingAnchor, constant: -padding),
-            customizeSaveButton.heightAnchor.constraint(equalToConstant: 48),
+            customizeSaveButton.heightAnchor.constraint(equalToConstant: 50),
             customizeSaveButton.bottomAnchor.constraint(equalTo: customizationContainerView.bottomAnchor, constant: -padding)
         ])
 
@@ -1022,7 +1023,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         let layout = UICollectionViewFlowLayout()
         layout.scrollDirection = .horizontal
         layout.itemSize = CGSize(width: 50, height: 50) // Square items for colors
-        layout.minimumLineSpacing = 10
+        layout.minimumLineSpacing = 6
         // Extra trailing inset so the last swatch never clips the card edge.
         layout.sectionInset = UIEdgeInsets(top: 5, left: 16, bottom: 5, right: 28)
 
@@ -1039,7 +1040,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     // --- Setup Preview Scene ---
     func setupPreviewScene() {
         previewScene = SCNScene()
-        previewScene.background.contents = ConstructionTheme.sawdust
+        previewScene.background.contents = DesignPalette.blueprintWash
         hammerPreviewView.scene = previewScene
         // Disable free camera control so framing stays consistent (no accidental clip).
         hammerPreviewView.allowsCameraControl = false
@@ -1084,7 +1085,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
         let handleHeight: Float = 1.85
         let headHeight: Float = 0.28
-        let headGeo = SCNBox(width: 0.85, height: CGFloat(headHeight), length: 0.42, chamferRadius: 0.05)
+        let headGeo = SCNBox(width: 0.85, height: CGFloat(headHeight), length: 0.42, chamferRadius: 0.1)
         headGeo.firstMaterial?.diffuse.contents = headColor
         let headNode = SCNNode(geometry: headGeo)
         headNode.name = "hammerHead"
@@ -1121,7 +1122,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
     func createHammer() {
         // Geometry matches the historical right-handed layout; side offsets come from HammerSideLayout.
-        let hammerHeadGeo = SCNBox(width: 1.0, height: 0.3, length: 0.5, chamferRadius: 0.05)
+        let hammerHeadGeo = SCNBox(width: 1.0, height: 0.3, length: 0.5, chamferRadius: 0.1)
         // Initial color set here, will be overridden by applyHammerColors
         let headSwatch = CustomizeColorCatalog.swatch(at: selectedHeadColorIndex) ?? CustomizeColorCatalog.baseSwatches[0]
         hammerHeadGeo.firstMaterial?.diffuse.contents = headSwatch.color
@@ -1196,7 +1197,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
         // Cartoon wood board — chapter species, unless a custom board stain is equipped.
         let species = gameModel?.displayWoodSpecies ?? .maple
-        let boardGeo = SCNBox(width: 3.0, height: 1.5, length: 2, chamferRadius: 0.06)
+        let boardGeo = SCNBox(width: 3.0, height: 1.5, length: 2, chamferRadius: 0.14)
         boardGeo.materials = MapleWoodStyle.boxMaterials(for: species)
 
         boardNode = SCNNode(geometry: boardGeo)
@@ -1231,7 +1232,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         // Original auto-hammer start
         guard !isAutoHammering else { return }
         isAutoHammering = true
-        hammerButton.backgroundColor = UIColor.systemRed
+        hammerButton.backgroundColor = DesignPalette.warmOrangeShade
 
         hammerAction(fromHold: true)
         autoHammerTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
@@ -1243,7 +1244,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         autoHammerTimer?.invalidate()
         autoHammerTimer = nil
         isAutoHammering = false
-        hammerButton.backgroundColor = ConstructionTheme.safetyOrange
+        hammerButton.backgroundColor = DesignPalette.warmOrange
     }
 
     // MARK: - Menu Actions (Original logic, Updated Customize action)
@@ -1258,19 +1259,18 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
             overlayView.isHidden = false
             menuView.isHidden = false
-            menuView.transform = CGAffineTransform(scaleX: 0.9, y: 0.9).translatedBy(x: 0, y: -20)
+            menuView.transform = DesignMotion.entranceTransform(scale: 0.92)
             menuView.alpha = 0
 
             UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0.5, options: [], animations: {
                 self.overlayView.alpha = 1
                 self.menuView.transform = .identity
                 self.menuView.alpha = 1
-                self.menuButton.transform = CGAffineTransform(rotationAngle: .pi / 2) // 90° when open
             })
         } else {
             UIView.animate(withDuration: 0.25, animations: {
                 self.overlayView.alpha = 0
-                self.menuView.transform = CGAffineTransform(scaleX: 0.9, y: 0.9).translatedBy(x: 0, y: -20)
+                self.menuView.transform = DesignMotion.entranceTransform(scale: 0.92)
                 self.menuView.alpha = 0
                 self.menuButton.transform = .identity
             }) { _ in
@@ -1347,7 +1347,9 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         previewHammerHandleNode = previewRoot.childNode(withName: "hammerHandle", recursively: true)
         previewScene.rootNode.addChildNode(previewRoot)
         let rotateAction = SCNAction.repeatForever(SCNAction.rotateBy(x: 0, y: CGFloat.pi * 2, z: 0, duration: 16))
-        previewRoot.runAction(rotateAction, forKey: "previewRotation")
+        if !DesignMotion.reduceMotion {
+            previewRoot.runAction(rotateAction, forKey: "previewRotation")
+        }
 
         // Sync preview selection to currently equipped paints, then refresh chrome.
         selectedHeadColorIndex = equippedHeadColorIndex
@@ -1368,7 +1370,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             customizationContainerView.transform = .identity
         } else {
             customizationContainerView.alpha = 0
-            customizationContainerView.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+            customizationContainerView.transform = DesignMotion.entranceTransform(scale: 0.9)
 
             UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0.5, options: [], animations: {
                 self.overlayView.alpha = 1
@@ -1393,7 +1395,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         UIView.animate(withDuration: duration, animations: {
             self.overlayView.alpha = 0 // Fade out overlay
             self.customizationContainerView.alpha = 0
-            self.customizationContainerView.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+            self.customizationContainerView.transform = DesignMotion.entranceTransform(scale: 0.9)
         }) { _ in
             self.customizationContainerView.isHidden = true
             self.overlayView.isHidden = true // Hide overlay completely
@@ -1643,9 +1645,10 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         let canSave = (head.map { CustomizeColorCatalog.canEquip($0, purchasedProductIDs: purchased) } ?? false)
             && (handle.map { CustomizeColorCatalog.canEquip($0, purchasedProductIDs: purchased) } ?? false)
         customizeSaveButton?.isEnabled = canSave
-        customizeSaveButton?.alpha = canSave ? 1 : 0.55
         customizeSaveButton?.setTitle(canSave ? "Save & Close" : "Unlock in Shop to Save", for: .normal)
-        customizeSaveButton?.backgroundColor = canSave ? ConstructionTheme.ownedBadgeFill : ConstructionTheme.shopBuyFill
+        customizeSaveButton?.setTitleColor(DesignPalette.walnutSoft, for: .disabled)
+        customizeSaveButton?.backgroundColor = canSave ? DesignPalette.warmOrange : DesignPalette.parchment
+        customizeSaveButton?.layer.borderColor = (canSave ? DesignPalette.warmOrangeShade : DesignPalette.borderStrong).cgColor
     }
 
     // MARK: - UICollectionViewDataSource
@@ -1877,11 +1880,11 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     func refreshHUD() {
         guard bucksLabel != nil else { return }
         let state = gameModel.state
-        bucksLabel.text = "Builder Bucks: \(ConstructionTheme.formatBucks(state.builderBucks))"
+        bucksLabel.text = "\(ConstructionTheme.formatBucks(state.builderBucks)) Builder Bucks"
         let nails = ConstructionTheme.formatBucks(state.totalNailsHammered)
         // Shorter label once Blueprints exist, so the line never runs under the menu button.
         nailsLabel.text = state.totalBlueprintsEarned > 0
-            ? "Nails: \(nails) · BP \(state.blueprints)/\(state.totalBlueprintsEarned)"
+            ? "Nails: \(nails) · Blueprints: \(state.blueprints)/\(state.totalBlueprintsEarned)"
             : "Nails Hammered: \(nails)"
         let wood = gameModel.currentWoodSpecies.displayName
         // Foreman Rush uses its own amber pill — keep the rate line clean.
@@ -1926,7 +1929,15 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         case .none:
             title = cue.title
         }
-        nextGoalButton.configuration?.title = title
+        if nextGoalButton.configuration?.title != title {
+            let ready = title.hasPrefix("Ready")
+            var config = nextGoalButton.configuration
+            config?.title = title
+            config?.image = DesignArt.icon(ready ? .sparkle : .clock, size: 20)
+            config?.background.backgroundColor = ready ? DesignPalette.honeyWash : DesignPalette.card
+            config?.background.strokeColor = ready ? DesignPalette.honeyShade : DesignPalette.borderStrong
+            nextGoalButton.configuration = config
+        }
         nextGoalButton.accessibilityLabel = "Next goal: \(cue.title). \(cue.detail). Opens Yard."
     }
 
@@ -2313,17 +2324,20 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         let label = UILabel()
         label.text = perfect ? "+\(amount)  Sweet Spot!" : "+\(amount)"
         label.font = DesignTypography.roundedFixed(size: perfect ? 22 : 20, weight: .heavy)
-        label.textColor = perfect
-            ? UIColor(red: 0.85, green: 0.62, blue: 0.08, alpha: 1)
-            : ConstructionTheme.darkWood
+        label.textColor = perfect ? DesignPalette.orangeInk : DesignPalette.walnut
         label.textAlignment = .center
-        label.layer.shadowColor = UIColor.black.cgColor
-        label.layer.shadowOpacity = 0.25
-        label.layer.shadowRadius = 2
-        label.layer.shadowOffset = CGSize(width: 0, height: 1)
         label.sizeToFit()
         if perfect {
-            label.bounds.size.width += 8
+            label.bounds.size.width += 24
+            label.bounds.size.height += 8
+            label.backgroundColor = DesignPalette.honeyWash
+            label.layer.cornerRadius = label.bounds.height / 2
+            label.clipsToBounds = true
+        } else {
+            label.layer.shadowColor = DesignPalette.card.cgColor
+            label.layer.shadowOpacity = 0.9
+            label.layer.shadowRadius = 2
+            label.layer.shadowOffset = .zero
         }
 
         let anchor = projectedNailScreenPoint()
@@ -2469,24 +2483,21 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
         let banner = UIView()
         banner.accessibilityIdentifier = "dailyJobsiteBonusBanner"
-        banner.backgroundColor = Phase3Chrome.clipboard
-        banner.layer.cornerRadius = 14
-        banner.layer.cornerCurve = .continuous
-        banner.layer.borderWidth = 1.5
-        banner.layer.borderColor = Phase3Chrome.clipboardEdge.cgColor
+        DesignChrome.styleCard(banner, radius: DesignRadius.card, borderColor: DesignPalette.honeyShade, borderWidth: DesignStroke.bold, shadowed: true)
         banner.translatesAutoresizingMaskIntoConstraints = false
 
         let header = UILabel()
         header.text = "Morning Toolbox Check-In"
-        header.font = ConstructionTheme.yardTitleFont()
+        header.font = DesignTypography.hudSecondary()
+        header.numberOfLines = 0
         header.textColor = ConstructionTheme.ink
         header.adjustsFontForContentSizeCategory = true
         header.translatesAutoresizingMaskIntoConstraints = false
 
         let payout = UILabel()
         payout.text = dailyBonusPayoutText(preview)
-        payout.font = ConstructionTheme.yardTitleFont()
-        payout.textColor = ConstructionTheme.ink
+        payout.font = DesignTypography.hudMeta()
+        payout.textColor = DesignPalette.walnutSoft
         payout.numberOfLines = 0
         payout.adjustsFontForContentSizeCategory = true
         payout.translatesAutoresizingMaskIntoConstraints = false
@@ -2496,17 +2507,9 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         )
 
         let claim = UIButton(type: .system)
-        var claimConfig = UIButton.Configuration.filled()
-        claimConfig.title = "Stamp In"
-        claimConfig.baseBackgroundColor = ConstructionTheme.safetyOrange
-        claimConfig.baseForegroundColor = .white
-        claimConfig.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12)
-        claimConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var outgoing = incoming
-            outgoing.font = ConstructionTheme.yardBuyFont()
-            return outgoing
-        }
-        claim.configuration = claimConfig
+        DesignChrome.styleButton(claim, .pill, title: "Stamp In")
+        claim.setContentCompressionResistancePriority(.required, for: .horizontal)
+        claim.setContentHuggingPriority(.required, for: .horizontal)
         claim.translatesAutoresizingMaskIntoConstraints = false
         claim.addTarget(self, action: #selector(claimDailyBonusTapped), for: .touchUpInside)
 
@@ -2528,7 +2531,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             maxWidth,
             banner.bottomAnchor.constraint(equalTo: yardButton.topAnchor, constant: -10),
 
-            header.topAnchor.constraint(equalTo: banner.topAnchor, constant: 8),
+            header.topAnchor.constraint(equalTo: banner.topAnchor, constant: 12),
             header.leadingAnchor.constraint(equalTo: banner.leadingAnchor, constant: 12),
             header.trailingAnchor.constraint(equalTo: claim.leadingAnchor, constant: -8),
 
@@ -2536,14 +2539,14 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             payout.leadingAnchor.constraint(equalTo: header.leadingAnchor),
             payout.trailingAnchor.constraint(equalTo: header.trailingAnchor),
 
-            punch.topAnchor.constraint(equalTo: payout.bottomAnchor, constant: 6),
+            punch.topAnchor.constraint(greaterThanOrEqualTo: payout.bottomAnchor, constant: 8),
+            punch.topAnchor.constraint(greaterThanOrEqualTo: claim.bottomAnchor, constant: 8),
             punch.leadingAnchor.constraint(equalTo: banner.leadingAnchor, constant: 12),
             punch.trailingAnchor.constraint(equalTo: banner.trailingAnchor, constant: -12),
-            punch.bottomAnchor.constraint(equalTo: banner.bottomAnchor, constant: -8),
+            punch.bottomAnchor.constraint(equalTo: banner.bottomAnchor, constant: -12),
 
             claim.trailingAnchor.constraint(equalTo: banner.trailingAnchor, constant: -10),
-            claim.topAnchor.constraint(equalTo: banner.topAnchor, constant: 8),
-            claim.widthAnchor.constraint(lessThanOrEqualToConstant: 110),
+            claim.topAnchor.constraint(equalTo: banner.topAnchor, constant: 12),
         ])
 
         dailyBonusBanner = banner

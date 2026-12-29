@@ -89,7 +89,7 @@ final class ASCScreenshotUITests: XCTestCase {
         dismissSheet(app)
     }
 
-    /// Extra design-system shots (Settings + Welcome Back) — kept out of the ASC scene set.
+    /// Extra design-system shots (menu, Settings, Welcome Back) — kept out of the ASC scene set.
     @MainActor
     func testCaptureDesignSystemExtras() throws {
         let app = XCUIApplication()
@@ -101,6 +101,7 @@ final class ASCScreenshotUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
 
         openMenu(app)
+        capture(name: "09-menu")
         tapMenuOption(app, title: "Jobsite Settings")
         XCTAssertTrue(
             app.navigationBars["Jobsite Settings"].waitForExistence(timeout: 8)

@@ -74,21 +74,14 @@ final class ProductCell: UITableViewCell {
         contentView.layoutMargins = UIEdgeInsets(top: 6, left: 4, bottom: 6, right: 4)
 
         cardView.translatesAutoresizingMaskIntoConstraints = false
-        cardView.backgroundColor = ConstructionTheme.cardFill
-        cardView.layer.cornerRadius = 16
-        cardView.layer.cornerCurve = .continuous
-        cardView.layer.borderWidth = 1.5
-        cardView.layer.borderColor = ConstructionTheme.wood.withAlphaComponent(0.28).cgColor
-        cardView.layer.shadowColor = ConstructionTheme.darkWood.cgColor
-        cardView.layer.shadowOpacity = 0.12
-        cardView.layer.shadowRadius = 6
-        cardView.layer.shadowOffset = CGSize(width: 0, height: 2)
+        DesignChrome.styleCard(cardView)
+        DesignShadow.softPill(on: cardView.layer)
         contentView.addSubview(cardView)
 
         iconView.translatesAutoresizingMaskIntoConstraints = false
         iconView.contentMode = .scaleAspectFit
         iconView.clipsToBounds = true
-        iconView.layer.cornerRadius = 14
+        iconView.layer.cornerRadius = DesignRadius.card
         iconView.layer.cornerCurve = .continuous
         iconView.accessibilityIgnoresInvertColors = true
         iconView.setContentHuggingPriority(.required, for: .horizontal)
@@ -109,8 +102,8 @@ final class ProductCell: UITableViewCell {
         priceLabel.adjustsFontForContentSizeCategory = true
         priceLabel.setContentHuggingPriority(.required, for: .horizontal)
         priceLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-        priceLabel.backgroundColor = ConstructionTheme.sawdust
-        priceLabel.layer.cornerRadius = 10
+        priceLabel.backgroundColor = DesignPalette.parchment
+        priceLabel.layer.cornerRadius = DesignRadius.button
         priceLabel.layer.cornerCurve = .continuous
         priceLabel.clipsToBounds = true
 
@@ -220,7 +213,7 @@ final class ProductCell: UITableViewCell {
         priceLabel.accessibilityLabel = "Price \(product.displayPrice)"
         purchaseAction = purchaseHandler
 
-        iconView.image = ShopProductArtwork.image(forProductID: product.id, pointSize: 88)
+        iconView.image = Self.artwork(forProductID: product.id)
         iconView.accessibilityLabel = "\(product.displayName) icon"
         iconView.isAccessibilityElement = true
 
@@ -239,19 +232,30 @@ final class ProductCell: UITableViewCell {
         applyControlStyle(.processing)
     }
 
+    /// Illustrated art for tools and crates. Color packs keep their painted swatch.
+    static func artwork(forProductID id: String) -> UIImage {
+        let side: CGFloat = 88
+        switch ShopProductArtwork.kind(forProductID: id) {
+        case .proHammer:
+            return DesignArt.tile(.foremanRush, size: side, wash: DesignPalette.honeyWash)
+        case .crate(let tier):
+            return UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
+                DesignArt.tile(.supplyCrate, size: side, wash: DesignPalette.orangeWash).draw(at: .zero)
+                let coin = DesignArt.icon(.coin, size: 20)
+                for index in 0...min(max(tier, 0), 3) {
+                    coin.draw(at: CGPoint(x: side - 24 - CGFloat(index) * 13, y: side - 24))
+                }
+            }
+        case .colorPack, .unknown:
+            return ShopProductArtwork.image(forProductID: id, pointSize: side)
+        }
+    }
+
     private func applyCardChrome(featured: Bool) {
         if featured {
-            cardView.layer.borderWidth = 2.5
-            cardView.layer.borderColor = ConstructionTheme.hardHat.cgColor
-            cardView.backgroundColor = UIColor(
-                red: 0.995, green: 0.975, blue: 0.90, alpha: 1
-            )
-            cardView.layer.shadowOpacity = 0.18
+            DesignChrome.styleCard(cardView, fill: DesignPalette.hex(0xFFF3D6), borderColor: DesignPalette.honeyShade, borderWidth: DesignStroke.bold)
         } else {
-            cardView.layer.borderWidth = 1.5
-            cardView.layer.borderColor = ConstructionTheme.wood.withAlphaComponent(0.28).cgColor
-            cardView.backgroundColor = ConstructionTheme.cardFill
-            cardView.layer.shadowOpacity = 0.12
+            DesignChrome.styleCard(cardView)
         }
     }
 
@@ -264,19 +268,7 @@ final class ProductCell: UITableViewCell {
             processing: style == .processing
         )
 
-        var config = UIButton.Configuration.filled()
-        config.title = title
-        config.baseForegroundColor = ShopRowCopy.foregroundColor(for: style)
-        config.baseBackgroundColor = ShopRowCopy.backgroundColor(for: style)
-        config.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16)
-        // Owned uses a slightly rounder pill so it reads as a status badge, not a tappable Buy.
-        config.cornerStyle = style == .owned ? .capsule : .medium
-        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var outgoing = incoming
-            outgoing.font = ConstructionTheme.yardBuyFont()
-            return outgoing
-        }
-        buyButton.configuration = config
+        DesignChrome.styleButton(buyButton, style == .owned ? .pillSuccess : .pill, title: title)
         // Keep `isEnabled == true` for Owned so UIButton.Configuration does not grey-wash
         // the high-contrast badge; block taps with userInteractionEnabled instead.
         buyButton.isEnabled = true
@@ -296,7 +288,7 @@ final class ProductCell: UITableViewCell {
         priceLabel.isHidden = !showPrice
         priceLabel.alpha = showPrice ? 1 : 0
         priceLabel.textColor = ConstructionTheme.ink
-        priceLabel.backgroundColor = ConstructionTheme.sawdust
+        priceLabel.backgroundColor = DesignPalette.parchment
     }
 }
 
@@ -330,7 +322,7 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = ConstructionTheme.sawdust
+        view.backgroundColor = DesignArt.paperBackground
 
         guard storeManager != nil else {
             fatalError("StoreManager instance was not provided to ShopViewController.")
@@ -397,13 +389,6 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
             target: self,
             action: #selector(closeButtonTapped)
         )
-        navigationItem.leftBarButtonItem = UIBarButtonItem(
-            title: "Restore Purchases",
-            style: .plain,
-            target: self,
-            action: #selector(restoreTapped)
-        )
-        navigationItem.leftBarButtonItem?.accessibilityHint = "Restores color packs and Pro Hammer. Does not re-grant supply crates."
         if let nav = navigationController {
             // The Shop palette is fixed and light; in Dark Mode system bar buttons turn white on cream.
             nav.overrideUserInterfaceStyle = .light
@@ -422,6 +407,7 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
         tableView.backgroundColor = .clear
         tableView.separatorStyle = .none
         tableView.contentInset = UIEdgeInsets(top: 8, left: 0, bottom: 24, right: 0)
+        tableView.tableFooterView = makeFooter()
         // Grouped (not plain) so tall Dynamic Type headers scroll away instead of pinning over cards.
         view.addSubview(tableView)
 
@@ -431,6 +417,59 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
             tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard let footer = tableView.tableFooterView, tableView.bounds.width > 0 else { return }
+        let size = footer.systemLayoutSizeFitting(
+            CGSize(width: tableView.bounds.width, height: 0),
+            withHorizontalFittingPriority: .required,
+            verticalFittingPriority: .fittingSizeLevel
+        )
+        if abs(footer.frame.height - size.height) > 0.5 {
+            footer.frame.size.height = size.height
+            tableView.tableFooterView = footer
+        }
+    }
+
+    /// Restore Purchases and Privacy Policy sit together below the catalog.
+    private func makeFooter() -> UIView {
+        let note = DesignChrome.makeLabel(
+            "Purchases are processed by Apple. " + SettingsAboutCopy.restoreNote,
+            font: DesignTypography.footnote(), color: DesignPalette.walnutSoft, alignment: .center
+        )
+        let restore = DesignChrome.makeButton(.quiet, title: SettingsAboutCopy.restoreTitle, image: DesignArt.icon(.restore, size: 22))
+        restore.addTarget(self, action: #selector(restoreTapped), for: .touchUpInside)
+        restore.accessibilityIdentifier = "shop.restorePurchases"
+        restore.accessibilityHint = "Restores color packs and Pro Hammer. Does not re-grant supply crates."
+
+        var link = UIButton.Configuration.plain()
+        link.title = SettingsAboutCopy.privacyTitle
+        link.baseForegroundColor = DesignPalette.orangeInk
+        link.titleTextAttributesTransformer = DesignTypography.transformer(DesignTypography.buttonPill())
+        let privacy = UIButton(configuration: link)
+        privacy.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        privacy.addAction(UIAction { [weak self] _ in
+            self?.navigationController?.pushViewController(PrivacyPolicyViewController(), animated: true)
+        }, for: .touchUpInside)
+
+        let stack = UIStackView(arrangedSubviews: [restore, note, privacy])
+        stack.axis = .vertical
+        stack.alignment = .center
+        stack.spacing = DesignSpacing.xs
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        let footer = UIView(frame: CGRect(x: 0, y: 0, width: 320, height: 200))
+        footer.addSubview(stack)
+        let bottom = stack.bottomAnchor.constraint(equalTo: footer.bottomAnchor)
+        bottom.priority = .init(999)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: footer.topAnchor, constant: DesignSpacing.md),
+            stack.leadingAnchor.constraint(equalTo: footer.leadingAnchor, constant: DesignSpacing.lg),
+            stack.trailingAnchor.constraint(equalTo: footer.trailingAnchor, constant: -DesignSpacing.lg),
+            bottom
+        ])
+        return footer
     }
 
     private func setupEmptyState() {
@@ -446,17 +485,8 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
         statusMessageLabel.textAlignment = .center
         statusMessageLabel.numberOfLines = 0
 
-        var retryConfig = UIButton.Configuration.filled()
-        retryConfig.title = "Retry"
-        retryConfig.baseForegroundColor = .white
-        retryConfig.baseBackgroundColor = ConstructionTheme.safetyOrange
-        retryConfig.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 24, bottom: 12, trailing: 24)
-        retryConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var outgoing = incoming
-            outgoing.font = ConstructionTheme.yardBuyFont()
-            return outgoing
-        }
-        retryButton.configuration = retryConfig
+        DesignChrome.styleButton(retryButton, .primary, title: "Retry")
+        retryButton.configuration?.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 32, bottom: 12, trailing: 32)
         retryButton.addTarget(self, action: #selector(retryTapped), for: .touchUpInside)
         retryButton.accessibilityIdentifier = "shop.retry"
 
@@ -465,6 +495,7 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
         emptyStateStack.spacing = 14
         emptyStateStack.translatesAutoresizingMaskIntoConstraints = false
         emptyStateStack.isHidden = true
+        emptyStateStack.addArrangedSubview(DesignArt.imageView(.supplyCrate, height: 120))
         emptyStateStack.addArrangedSubview(statusTitleLabel)
         emptyStateStack.addArrangedSubview(statusMessageLabel)
         emptyStateStack.addArrangedSubview(retryButton)
@@ -480,6 +511,7 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
     private func setupActivityIndicator() {
         activityIndicator.translatesAutoresizingMaskIntoConstraints = false
         activityIndicator.hidesWhenStopped = true
+        activityIndicator.color = DesignPalette.walnutSoft
         view.addSubview(activityIndicator)
         NSLayoutConstraint.activate([
             activityIndicator.centerXAnchor.constraint(equalTo: view.centerXAnchor),
@@ -615,8 +647,8 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
         }
 
         let label = UILabel()
-        label.text = title
-        label.font = ConstructionTheme.yardSectionFont()
+        label.text = title.capitalized
+        label.font = ConstructionTheme.yardHeaderFont()
         label.textColor = ConstructionTheme.ink
         label.adjustsFontForContentSizeCategory = true
         label.numberOfLines = 0
@@ -630,10 +662,6 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
         subtitle.numberOfLines = 0
         subtitle.isHidden = (subtitle.text ?? "").isEmpty
 
-        let rule = UIView()
-        rule.backgroundColor = ConstructionTheme.wood.withAlphaComponent(0.35)
-        rule.translatesAutoresizingMaskIntoConstraints = false
-
         let footnote = UILabel()
         footnote.text = footnoteCopy(for: sectionKind, hasProducts: hasProducts)
         footnote.font = ConstructionTheme.yardMetaFont()
@@ -642,18 +670,15 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
         footnote.numberOfLines = 0
         footnote.isHidden = (footnote.text ?? "").isEmpty
 
-        let stack = UIStackView(arrangedSubviews: [label, subtitle, rule, footnote])
+        let stack = UIStackView(arrangedSubviews: [label, subtitle, footnote])
         stack.axis = .vertical
-        stack.spacing = 6
-        stack.setCustomSpacing(8, after: subtitle)
-        stack.setCustomSpacing(6, after: rule)
+        stack.spacing = 4
         stack.translatesAutoresizingMaskIntoConstraints = false
 
         let container = UIView()
-        container.backgroundColor = ConstructionTheme.sawdust
+        container.backgroundColor = .clear
         container.addSubview(stack)
         NSLayoutConstraint.activate([
-            rule.heightAnchor.constraint(equalToConstant: 2),
             stack.topAnchor.constraint(equalTo: container.topAnchor, constant: 16),
             stack.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -8),
             stack.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 20),
@@ -678,7 +703,7 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
         case .crates:
             return "Consumable crates credit Builder Bucks immediately. Restore Purchases does not re-grant crates."
         case .colors:
-            return "Purchases are processed by Apple. Restore recovers color packs and Pro Hammer. See Settings → Privacy Policy."
+            return nil
         }
     }
 

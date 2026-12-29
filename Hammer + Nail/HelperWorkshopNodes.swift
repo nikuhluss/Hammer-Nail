@@ -107,125 +107,78 @@ enum HelperWorkshopNodes {
         }
     }
 
-    private static func makeApprentice(tintShift: Int) -> SCNNode {
+    private static func part(_ geometry: SCNGeometry, _ color: UIColor, at position: SCNVector3, in root: SCNNode) -> SCNNode {
+        geometry.materials = [solid(color)]
+        let node = SCNNode(geometry: geometry)
+        node.position = position
+        root.addChildNode(node)
+        return node
+    }
+
+    private static func sphere(_ radius: CGFloat) -> SCNSphere {
+        let sphere = SCNSphere(radius: radius)
+        sphere.segmentCount = 16
+        return sphere
+    }
+
+    /// Round-headed worker with a domed hard hat and two dot eyes.
+    private static func makeWorker(body: UIColor, skin: UIColor, hat: UIColor, size: Float) -> SCNNode {
         let root = SCNNode()
-        let body = SCNBox(width: 0.22, height: 0.38, length: 0.16, chamferRadius: 0.04)
-        let vest = DesignPalette.honey
-        let jeans = UIColor(red: 0.32, green: 0.48, blue: 0.62, alpha: 1)
-        body.materials = [solid(tintShift == 0 ? vest : jeans)]
-        let bodyNode = SCNNode(geometry: body)
-        bodyNode.position = SCNVector3(0, 0.19, 0)
-        root.addChildNode(bodyNode)
-
-        let head = SCNSphere(radius: 0.09)
-        head.materials = [solid(UIColor(red: 0.92, green: 0.76, blue: 0.62, alpha: 1))]
-        let headNode = SCNNode(geometry: head)
-        headNode.position = SCNVector3(0, 0.46, 0)
-        root.addChildNode(headNode)
-
-        let hat = SCNCylinder(radius: 0.1, height: 0.06)
-        hat.materials = [solid(ConstructionTheme.hardHat)]
-        let hatNode = SCNNode(geometry: hat)
-        hatNode.position = SCNVector3(0, 0.54, 0)
-        root.addChildNode(hatNode)
+        let s = CGFloat(size)
+        _ = part(SCNCapsule(capRadius: 0.11 * s, height: 0.36 * s), body, at: SCNVector3(0, 0.18 * size, 0), in: root)
+        _ = part(sphere(0.12 * s), skin, at: SCNVector3(0, 0.43 * size, 0), in: root)
+        let dome = part(sphere(0.125 * s), hat, at: SCNVector3(0, 0.49 * size, 0), in: root)
+        dome.scale = SCNVector3(1, 0.7, 1)
+        _ = part(SCNCylinder(radius: 0.145 * s, height: 0.025 * s), hat, at: SCNVector3(0, 0.485 * size, 0.01), in: root)
+        for x: Float in [-0.042, 0.042] {
+            _ = part(sphere(0.016 * s), DesignPalette.outline, at: SCNVector3(x * size, 0.43 * size, 0.11 * size), in: root)
+        }
         return root
+    }
+
+    private static func makeApprentice(tintShift: Int) -> SCNNode {
+        makeWorker(
+            body: tintShift == 0 ? DesignPalette.blueprintSoft : DesignPalette.sageSoft,
+            skin: DesignPalette.hex(0xF2C9A0), hat: DesignPalette.hex(0xF4B81F), size: 1
+        )
     }
 
     private static func makeNailGun() -> SCNNode {
         let root = SCNNode()
-        let body = SCNBox(width: 0.34, height: 0.16, length: 0.18, chamferRadius: 0.03)
-        body.materials = [solid(UIColor(red: 0.25, green: 0.28, blue: 0.32, alpha: 1))]
-        let bodyNode = SCNNode(geometry: body)
-        bodyNode.position = SCNVector3(0, 0.12, 0)
-        root.addChildNode(bodyNode)
-
-        let nose = SCNBox(width: 0.18, height: 0.08, length: 0.08, chamferRadius: 0.02)
-        nose.materials = [solid(ConstructionTheme.safetyOrange)]
-        let noseNode = SCNNode(geometry: nose)
-        noseNode.position = SCNVector3(0.22, 0.12, 0)
-        root.addChildNode(noseNode)
+        _ = part(SCNBox(width: 0.34, height: 0.16, length: 0.18, chamferRadius: 0.07), DesignPalette.hex(0xF4B81F), at: SCNVector3(0, 0.12, 0), in: root)
+        _ = part(SCNBox(width: 0.18, height: 0.08, length: 0.08, chamferRadius: 0.035), DesignPalette.tangerine, at: SCNVector3(0.22, 0.12, 0), in: root)
         return root
     }
 
     private static func makeFramingCrew(tintShift: Int) -> SCNNode {
-        let root = SCNNode()
-        let torso = SCNBox(width: 0.28, height: 0.42, length: 0.18, chamferRadius: 0.04)
-        let shirt = tintShift % 2 == 0
-            ? UIColor(red: 0.28, green: 0.48, blue: 0.58, alpha: 1)
-            : UIColor(red: 0.58, green: 0.40, blue: 0.26, alpha: 1)
-        torso.materials = [solid(shirt)]
-        let torsoNode = SCNNode(geometry: torso)
-        torsoNode.position = SCNVector3(0, 0.22, 0)
-        root.addChildNode(torsoNode)
-
-        let head = SCNSphere(radius: 0.1)
-        head.materials = [solid(UIColor(red: 0.80, green: 0.60, blue: 0.45, alpha: 1))]
-        let headNode = SCNNode(geometry: head)
-        headNode.position = SCNVector3(0, 0.52, 0)
-        root.addChildNode(headNode)
-
-        let hat = SCNCylinder(radius: 0.11, height: 0.06)
-        hat.materials = [solid(ConstructionTheme.hardHat)]
-        let hatNode = SCNNode(geometry: hat)
-        hatNode.position = SCNVector3(0, 0.61, 0)
-        root.addChildNode(hatNode)
-
-        let beam = SCNBox(width: 0.55, height: 0.06, length: 0.08, chamferRadius: 0.01)
-        beam.materials = [solid(UIColor(red: 0.72, green: 0.52, blue: 0.28, alpha: 1))]
-        let beamNode = SCNNode(geometry: beam)
-        beamNode.position = SCNVector3(0, 0.3, 0.13)
-        root.addChildNode(beamNode)
+        let root = makeWorker(
+            body: tintShift % 2 == 0 ? DesignPalette.tangerine : DesignPalette.blueprintSoft,
+            skin: DesignPalette.hex(0xD9A47C), hat: DesignPalette.hex(0xF4B81F), size: 1.15
+        )
+        _ = part(SCNBox(width: 0.55, height: 0.07, length: 0.08, chamferRadius: 0.025), DesignPalette.hex(0xE8B57A), at: SCNVector3(0, 0.24, 0.15), in: root)
         return root
     }
 
     private static func makePneumaticRig() -> SCNNode {
         let root = SCNNode()
-        let tank = SCNCylinder(radius: 0.14, height: 0.36)
-        tank.materials = [solid(UIColor(red: 0.62, green: 0.28, blue: 0.24, alpha: 1))]
-        let tankNode = SCNNode(geometry: tank)
-        tankNode.position = SCNVector3(0, 0.18, 0)
-        root.addChildNode(tankNode)
-
-        let hose = SCNTorus(ringRadius: 0.16, pipeRadius: 0.025)
-        hose.materials = [solid(UIColor(red: 0.15, green: 0.15, blue: 0.18, alpha: 1))]
-        let hoseNode = SCNNode(geometry: hose)
-        hoseNode.position = SCNVector3(0.18, 0.22, 0)
-        hoseNode.eulerAngles = SCNVector3(0, 0, Float.pi / 2)
-        root.addChildNode(hoseNode)
+        _ = part(SCNCapsule(capRadius: 0.14, height: 0.38), DesignPalette.hex(0xE8735F), at: SCNVector3(0, 0.19, 0), in: root)
+        let hose = part(SCNTorus(ringRadius: 0.16, pipeRadius: 0.025), DesignPalette.walnutMuted, at: SCNVector3(0.18, 0.22, 0), in: root)
+        hose.eulerAngles = SCNVector3(0, 0, Float.pi / 2)
         return root
     }
 
     private static func makeCraneCrew() -> SCNNode {
         let root = SCNNode()
-        let base = SCNBox(width: 0.3, height: 0.12, length: 0.3, chamferRadius: 0.02)
-        base.materials = [solid(DesignPalette.honey)]
-        let baseNode = SCNNode(geometry: base)
-        baseNode.position = SCNVector3(0, 0.06, 0)
-        root.addChildNode(baseNode)
-
-        let mast = SCNBox(width: 0.06, height: 0.55, length: 0.06, chamferRadius: 0.01)
-        mast.materials = [solid(UIColor(red: 0.35, green: 0.35, blue: 0.38, alpha: 1))]
-        let mastNode = SCNNode(geometry: mast)
-        mastNode.position = SCNVector3(0, 0.35, 0)
-        root.addChildNode(mastNode)
-
-        let boom = SCNBox(width: 0.5, height: 0.05, length: 0.05, chamferRadius: 0.01)
-        boom.materials = [solid(ConstructionTheme.safetyOrange)]
-        let boomNode = SCNNode(geometry: boom)
-        boomNode.position = SCNVector3(0.2, 0.58, 0)
-        root.addChildNode(boomNode)
+        _ = part(SCNBox(width: 0.3, height: 0.12, length: 0.3, chamferRadius: 0.05), DesignPalette.hex(0xF4B81F), at: SCNVector3(0, 0.06, 0), in: root)
+        _ = part(SCNBox(width: 0.07, height: 0.55, length: 0.07, chamferRadius: 0.025), DesignPalette.honeyShade, at: SCNVector3(0, 0.35, 0), in: root)
+        _ = part(SCNBox(width: 0.5, height: 0.06, length: 0.06, chamferRadius: 0.025), DesignPalette.tangerine, at: SCNVector3(0.2, 0.58, 0), in: root)
         return root
     }
 
     private static func solid(_ color: UIColor) -> SCNMaterial {
         let material = SCNMaterial()
         material.diffuse.contents = color
-        material.lightingModel = .blinn
-        // Soft ambient so helpers match warm parchment lighting.
-        material.ambient.contents = color.withAlphaComponent(0.55)
-        material.locksAmbientWithDiffuse = false
-        material.specular.contents = UIColor(white: 0.28, alpha: 1)
-        material.shininess = 0.08
+        material.lightingModel = .lambert
         return material
     }
 

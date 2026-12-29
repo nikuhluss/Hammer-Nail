@@ -77,136 +77,103 @@ enum BuildCardRenderer {
 
     // MARK: - Drawing
 
-    private static func drawBackground(in rect: CGRect, context: CGContext) {
-        let colors = [
-            UIColor(red: 0.93, green: 0.88, blue: 0.78, alpha: 1).cgColor,
-            UIColor(red: 0.86, green: 0.74, blue: 0.55, alpha: 1).cgColor,
-            UIColor(red: 0.72, green: 0.52, blue: 0.30, alpha: 1).cgColor
-        ]
-        let gradient = CGGradient(
-            colorsSpace: CGColorSpaceCreateDeviceRGB(),
-            colors: colors as CFArray,
-            locations: [0, 0.55, 1]
-        )!
-        context.drawLinearGradient(
-            gradient,
-            start: CGPoint(x: 0, y: 0),
-            end: CGPoint(x: 0, y: rect.height),
-            options: []
-        )
-
-        // Parchment certificate panel
-        let panel = rect.insetBy(dx: 48, dy: 56)
-        let path = UIBezierPath(roundedRect: panel, cornerRadius: 28)
-        UIColor(red: 0.99, green: 0.97, blue: 0.93, alpha: 0.96).setFill()
+    private static func shape(_ rect: CGRect, radius: CGFloat, fill: UIColor, stroke: UIColor = DesignPalette.outline, width: CGFloat = 7) {
+        let path = UIBezierPath(roundedRect: rect, cornerRadius: radius)
+        fill.setFill()
         path.fill()
-        UIColor(red: 0.32, green: 0.20, blue: 0.10, alpha: 0.35).setStroke()
-        path.lineWidth = 3
+        stroke.setStroke()
+        path.lineWidth = width
         path.stroke()
+    }
 
-        // Inner brass rule
-        let inner = panel.insetBy(dx: 14, dy: 14)
-        let innerPath = UIBezierPath(roundedRect: inner, cornerRadius: 18)
-        UIColor(red: 0.72, green: 0.52, blue: 0.18, alpha: 0.55).setStroke()
-        innerPath.lineWidth = 2
-        innerPath.stroke()
+    private static func text(_ string: String, in box: CGRect, size: CGFloat, weight: UIFont.Weight = .semibold, color: UIColor = DesignPalette.walnut) {
+        var font = DesignTypography.roundedFixed(size: size, weight: weight)
+        let ns = string as NSString
+        let measured = ns.size(withAttributes: [.font: font]).width
+        if measured > box.width {
+            font = DesignTypography.roundedFixed(size: max(size * 0.6, size * box.width / measured), weight: weight)
+        }
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        paragraph.lineBreakMode = .byTruncatingTail
+        let y = box.midY - font.lineHeight / 2
+        ns.draw(in: CGRect(x: box.minX, y: y, width: box.width, height: font.lineHeight + 2),
+                withAttributes: [.font: font, .foregroundColor: color, .paragraphStyle: paragraph])
+    }
+
+    private static func doodle(_ doodle: DesignDoodle, x: CGFloat, y: CGFloat, size: CGFloat) {
+        UIImage(named: doodle.assetName)?.draw(in: CGRect(x: x - size / 2, y: y - size / 2, width: size, height: size))
+    }
+
+    private static func drawBackground(in rect: CGRect, context: CGContext) {
+        DesignPalette.wood.setFill()
+        context.fill(rect)
+        let panel = rect.insetBy(dx: 40, dy: 40)
+        shape(panel, radius: 72, fill: DesignPalette.card, width: 8)
+
+        let stitch = UIBezierPath(roundedRect: panel.insetBy(dx: 20, dy: 20), cornerRadius: 54)
+        stitch.setLineDash([16, 16], count: 2, phase: 0)
+        stitch.lineCapStyle = .round
+        stitch.lineWidth = 4
+        DesignPalette.wood.setStroke()
+        stitch.stroke()
     }
 
     private static func drawHeader(in rect: CGRect) {
-        let title = "Hammer!" as NSString
-        let titleAttrs: [NSAttributedString.Key: Any] = [
-            .font: DesignTypography.roundedFixed(size: 72, weight: .bold),
-            .foregroundColor: ConstructionTheme.ink
-        ]
-        let titleSize = title.size(withAttributes: titleAttrs)
-        title.draw(
-            at: CGPoint(x: (rect.width - titleSize.width) / 2, y: 110),
-            withAttributes: titleAttrs
-        )
-
-        let subtitle = "Workshop Build Card" as NSString
-        let subAttrs: [NSAttributedString.Key: Any] = [
-            .font: DesignTypography.roundedFixed(size: 28, weight: .semibold),
-            .foregroundColor: ConstructionTheme.blueprint
-        ]
-        let subSize = subtitle.size(withAttributes: subAttrs)
-        subtitle.draw(
-            at: CGPoint(x: (rect.width - subSize.width) / 2, y: 185),
-            withAttributes: subAttrs
-        )
+        text("Hammer!", in: CGRect(x: 100, y: 84, width: rect.width - 200, height: 100), size: 84, weight: .heavy)
+        let ribbon = CGRect(x: rect.midX - 230, y: 192, width: 460, height: 60)
+        shape(ribbon, radius: 30, fill: DesignPalette.warmOrange, stroke: DesignPalette.warmOrangeShade, width: 5)
+        text("Workshop Build Card", in: ribbon.insetBy(dx: 20, dy: 0), size: 32, weight: .heavy, color: DesignPalette.onAccent)
     }
 
     private static func drawHammer(snapshot: Snapshot, in rect: CGRect) {
-        let centerX = rect.width / 2
-        let top = CGFloat(260)
+        let centerX = rect.width / 2 - 40
+        let top: CGFloat = 300
+        DesignPalette.honeyWash.setFill()
+        UIBezierPath(ovalIn: CGRect(x: rect.midX - 300, y: top - 20, width: 600, height: 340)).fill()
+        doodle(.sparkle, x: 250, y: 360, size: 80)
+        doodle(.sparkle, x: 830, y: 330, size: 56)
+        doodle(.star, x: 800, y: 450, size: 70)
 
-        // Board stain swatch behind hammer
-        let boardRect = CGRect(x: centerX - 220, y: top + 210, width: 440, height: 90)
-        UIColor(red: 0.55, green: 0.36, blue: 0.20, alpha: 1).setFill()
-        UIBezierPath(roundedRect: boardRect, cornerRadius: 12).fill()
-
-        // Handle
-        let handleRect = CGRect(x: centerX - 28, y: top + 40, width: 56, height: 260)
-        snapshot.handleColor.setFill()
-        UIBezierPath(roundedRect: handleRect, cornerRadius: 14).fill()
-
-        // Head
-        let headRect = CGRect(x: centerX - 110, y: top, width: 220, height: 70)
-        snapshot.headColor.setFill()
-        UIBezierPath(roundedRect: headRect, cornerRadius: 10).fill()
-
-        // Nail finish accent
-        let nailRect = CGRect(x: centerX + 90, y: top + 160, width: 18, height: 120)
-        snapshot.nailFinishColor.setFill()
-        UIBezierPath(roundedRect: nailRect, cornerRadius: 4).fill()
-        let nailHead = CGRect(x: centerX + 82, y: top + 148, width: 34, height: 16)
-        snapshot.nailFinishColor.setFill()
-        UIBezierPath(ovalIn: nailHead).fill()
+        shape(CGRect(x: rect.midX - 250, y: top + 220, width: 500, height: 84), radius: 28, fill: DesignPalette.wood)
+        let nailX = centerX + 170
+        shape(CGRect(x: nailX - 11, y: top + 150, width: 22, height: 76), radius: 8, fill: snapshot.nailFinishColor, width: 5)
+        shape(CGRect(x: nailX - 28, y: top + 138, width: 56, height: 22), radius: 11, fill: snapshot.nailFinishColor, width: 5)
+        shape(CGRect(x: centerX - 28, y: top + 50, width: 56, height: 230), radius: 26, fill: snapshot.handleColor)
+        shape(CGRect(x: centerX - 120, y: top, width: 240, height: 88), radius: 30, fill: snapshot.headColor)
     }
 
     private static func drawStats(snapshot: Snapshot, in rect: CGRect) {
-        let ink = UIColor(red: 0.14, green: 0.09, blue: 0.05, alpha: 1)
-        let secondary = UIColor(red: 0.28, green: 0.20, blue: 0.14, alpha: 1)
-        var y: CGFloat = 640
-
-        func line(_ text: String, size: CGFloat = 30, weight: UIFont.Weight = .medium, color: UIColor = ink) {
-            let ns = text as NSString
-            let attrs: [NSAttributedString.Key: Any] = [
-                .font: DesignTypography.roundedFixed(size: size, weight: weight),
-                .foregroundColor: color
-            ]
-            let sizeValue = ns.size(withAttributes: attrs)
-            ns.draw(at: CGPoint(x: (rect.width - sizeValue.width) / 2, y: y), withAttributes: attrs)
-            y += sizeValue.height + 14
+        let width: CGFloat = 420, gap: CGFloat = 24, height: CGFloat = 132
+        let left = (rect.width - width * 2 - gap) / 2
+        let tiles: [(String, String, UIColor)] = [
+            ("Lifetime nails", format(snapshot.totalNails), DesignPalette.honeyWash),
+            ("Trophy Shelf", "\(snapshot.trophyCount)/\(snapshot.trophyTotal)", DesignPalette.sageWash),
+            ("Blueprints · \(snapshot.blueprintsUnspent) unspent", format(snapshot.blueprintsEarned), DesignPalette.blueprintWash),
+            ("Crew · \(snapshot.renovationCount) renovations", format(snapshot.crewSize), DesignPalette.orangeWash)
+        ]
+        for (index, tile) in tiles.enumerated() {
+            let box = CGRect(x: left + CGFloat(index % 2) * (width + gap), y: 650 + CGFloat(index / 2) * (height + gap), width: width, height: height)
+            shape(box, radius: 36, fill: tile.2, stroke: DesignPalette.border, width: 4)
+            text(tile.1, in: CGRect(x: box.minX + 20, y: box.minY + 16, width: width - 40, height: 64), size: 52, weight: .heavy)
+            text(tile.0, in: CGRect(x: box.minX + 20, y: box.minY + 80, width: width - 40, height: 36), size: 27, color: DesignPalette.walnutSoft)
         }
 
-        line("Latest build: \(snapshot.latestTrophyTitle)", size: 28, weight: .semibold)
-        line(
-            "Trophy Shelf \(snapshot.trophyCount)/\(snapshot.trophyTotal)",
-            size: 24,
-            color: secondary
-        )
-        y += 8
-        line("Lifetime nails: \(format(snapshot.totalNails))")
-        line("Blueprints: \(snapshot.blueprintsUnspent) unspent · \(snapshot.blueprintsEarned) lifetime")
-        line("Crew: \(snapshot.crewSize) · Renovations: \(snapshot.renovationCount)")
-        line("Chapter: \(snapshot.currentJobName)", size: 26, color: secondary)
-        y += 6
-        line("Handle: \(snapshot.handleName)", size: 26)
-        line("Nail: \(snapshot.nailFinishName) · Board: \(snapshot.boardStainName)", size: 24, color: secondary)
+        let lines = [
+            "Latest build: \(snapshot.latestTrophyTitle)",
+            "Chapter: \(snapshot.currentJobName)",
+            "Handle: \(snapshot.handleName)",
+            "Nail: \(snapshot.nailFinishName) · Board: \(snapshot.boardStainName)"
+        ]
+        for (index, line) in lines.enumerated() {
+            text(line, in: CGRect(x: left, y: 966 + CGFloat(index) * 52, width: width * 2 + gap, height: 44),
+                 size: index == 0 ? 32 : 28, weight: index == 0 ? .heavy : .semibold,
+                 color: index == 0 ? DesignPalette.walnut : DesignPalette.walnutSoft)
+        }
     }
 
     private static func drawFooter(in rect: CGRect) {
-        let footer = "Jobsite showcase · Built with pride" as NSString
-        let attrs: [NSAttributedString.Key: Any] = [
-            .font: DesignTypography.roundedFixed(size: 22, weight: .medium),
-            .foregroundColor: ConstructionTheme.darkWood.withAlphaComponent(0.75)
-        ]
-        let size = footer.size(withAttributes: attrs)
-        footer.draw(
-            at: CGPoint(x: (rect.width - size.width) / 2, y: rect.height - 120),
-            withAttributes: attrs
-        )
+        text("Built with pride", in: CGRect(x: 100, y: rect.height - 140, width: rect.width - 200, height: 40), size: 26, weight: .bold, color: DesignPalette.orangeInk)
     }
 
     private static func format(_ value: Int) -> String {

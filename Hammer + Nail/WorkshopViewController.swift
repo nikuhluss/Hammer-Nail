@@ -32,7 +32,7 @@ final class WorkshopViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = ConstructionTheme.sawdust
+        view.backgroundColor = DesignArt.paperBackground
         title = "Workshop Trophy Shelf"
 
         navigationItem.rightBarButtonItem = UIBarButtonItem(
@@ -49,7 +49,7 @@ final class WorkshopViewController: UIViewController {
         view.addSubview(scrollView)
 
         contentStack.axis = .vertical
-        contentStack.spacing = 18
+        contentStack.spacing = 12
         contentStack.translatesAutoresizingMaskIntoConstraints = false
         scrollView.addSubview(contentStack)
 
@@ -103,6 +103,7 @@ final class WorkshopViewController: UIViewController {
         titleLabel.font = ConstructionTheme.yardHeaderFont()
         titleLabel.textColor = ConstructionTheme.ink
         titleLabel.adjustsFontForContentSizeCategory = true
+        titleLabel.numberOfLines = 0
         titleLabel.accessibilityTraits = .header
 
         let detailLabel = UILabel()
@@ -119,15 +120,11 @@ final class WorkshopViewController: UIViewController {
 
     private func makeTrophyShelf() -> UIView {
         let card = UIView()
-        card.backgroundColor = UIColor(red: 0.42, green: 0.26, blue: 0.14, alpha: 1)
-        card.layer.cornerRadius = 16
-        card.layer.borderWidth = 2
-        card.layer.borderColor = UIColor(red: 0.28, green: 0.16, blue: 0.08, alpha: 1).cgColor
+        DesignChrome.styleCard(card, radius: DesignRadius.sheet, fill: DesignPalette.wood, borderColor: DesignPalette.outline.withAlphaComponent(0.6), borderWidth: DesignStroke.bold, shadowed: true)
         card.accessibilityIdentifier = "workshop.trophyShelf"
 
         let grain = UIView()
-        grain.backgroundColor = UIColor(red: 0.55, green: 0.36, blue: 0.20, alpha: 0.35)
-        grain.layer.cornerRadius = 12
+        DesignChrome.styleCard(grain, fill: DesignPalette.hex(0xEBC898), borderColor: DesignPalette.borderStrong)
         grain.translatesAutoresizingMaskIntoConstraints = false
         card.addSubview(grain)
 
@@ -138,7 +135,7 @@ final class WorkshopViewController: UIViewController {
         card.addSubview(grid)
 
         let plaques = WorkshopTrophyCatalog.plaques
-        let columns = 3
+        let columns = traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? 2 : 3
         var row = UIStackView()
         row.axis = .horizontal
         row.spacing = 10
@@ -184,63 +181,65 @@ final class WorkshopViewController: UIViewController {
 
     private func makeTrophyTile(_ trophy: TrophyDefinition) -> UIButton {
         let unlocked = WorkshopTrophyCatalog.isUnlocked(trophy, state: gameModel.state)
-        let button = UIButton(type: .system)
+        let button = UIButton(type: .custom)
         button.tag = WorkshopTrophyCatalog.plaques.firstIndex(where: { $0.id == trophy.id }) ?? 0
         button.addTarget(self, action: #selector(trophyTapped(_:)), for: .touchUpInside)
         button.accessibilityIdentifier = "workshop.trophy.\(trophy.id)"
-        button.accessibilityLabel = unlocked
-            ? "\(trophy.title), unlocked"
-            : "\(trophy.title), locked blueprint outline"
+        button.accessibilityLabel = unlocked ? "\(trophy.title), unlocked" : "\(trophy.title), locked"
         button.accessibilityHint = unlocked
             ? "Shows finished-build details"
             : "Finish this job to unlock the trophy"
-        button.layer.cornerRadius = 12
-        button.clipsToBounds = true
-        button.heightAnchor.constraint(equalToConstant: 92).isActive = true
+        DesignMotion.attachPressAnimation(to: button)
 
-        if unlocked {
-            button.backgroundColor = ConstructionTheme.cardFill
-            button.layer.borderWidth = 1.5
-            button.layer.borderColor = Phase3Chrome.brassDark.cgColor
+        let art: CelebrationArtKind
+        if let index = trophy.jobIndex, GameCatalog.jobs.indices.contains(index) {
+            art = .job(jobID: GameCatalog.jobs[index].id)
         } else {
-            // Navy silhouette on the dark shelf — high contrast blueprint outline.
-            button.backgroundColor = ConstructionTheme.blueprint.withAlphaComponent(0.55)
-            button.layer.borderWidth = 1.5
-            button.layer.borderColor = UIColor(red: 0.70, green: 0.82, blue: 0.94, alpha: 0.85).cgColor
+            art = .renovated
         }
-
-        let icon = UIImageView()
+        let icon = UIImageView(image: UIImage(named: art.assetName))
         icon.translatesAutoresizingMaskIntoConstraints = false
         icon.contentMode = .scaleAspectFit
         if unlocked {
-            icon.image = UIImage(systemName: trophy.jobIndex == nil ? "scroll.fill" : "house.fill")
-            icon.tintColor = Phase3Chrome.brassDark
+            DesignChrome.styleCard(button, radius: DesignRadius.pill, borderColor: DesignPalette.honeyShade)
         } else {
-            icon.image = UIImage(systemName: "square.dashed")
-            icon.tintColor = UIColor(red: 0.86, green: 0.92, blue: 0.98, alpha: 0.95)
+            DesignChrome.styleCard(button, radius: DesignRadius.pill, fill: DesignPalette.blueprintWash, borderColor: nil)
+            DesignChrome.addStitchBorder(to: button, color: DesignPalette.blueprint.withAlphaComponent(0.45), inset: 3)
+            icon.alpha = 0.35
         }
 
         let label = UILabel()
         label.translatesAutoresizingMaskIntoConstraints = false
         label.text = shortTitle(trophy.title)
-        label.font = DesignTypography.rounded(.caption2, weight: .medium)
+        label.font = DesignTypography.rounded(.caption1, weight: .bold, maximumPointSize: 18)
         label.textAlignment = .center
         label.numberOfLines = 2
+        label.adjustsFontSizeToFitWidth = true
+        label.minimumScaleFactor = 0.8
         label.adjustsFontForContentSizeCategory = true
-        label.textColor = unlocked ? ConstructionTheme.ink : UIColor(red: 0.94, green: 0.96, blue: 0.99, alpha: 1)
+        label.textColor = unlocked ? DesignPalette.walnut : DesignPalette.blueprint
 
         button.addSubview(icon)
         button.addSubview(label)
+        if !unlocked {
+            let lock = DesignArt.imageView(.lock, size: 22)
+            button.addSubview(lock)
+            NSLayoutConstraint.activate([
+                lock.topAnchor.constraint(equalTo: button.topAnchor, constant: 6),
+                lock.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -6)
+            ])
+        }
         NSLayoutConstraint.activate([
-            icon.topAnchor.constraint(equalTo: button.topAnchor, constant: 12),
-            icon.centerXAnchor.constraint(equalTo: button.centerXAnchor),
-            icon.widthAnchor.constraint(equalToConstant: 28),
-            icon.heightAnchor.constraint(equalToConstant: 28),
+            icon.topAnchor.constraint(equalTo: button.topAnchor, constant: 8),
+            icon.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 8),
+            icon.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -8),
+            icon.heightAnchor.constraint(equalToConstant: 54),
 
-            label.topAnchor.constraint(equalTo: icon.bottomAnchor, constant: 6),
-            label.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 4),
-            label.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -4),
-            label.bottomAnchor.constraint(lessThanOrEqualTo: button.bottomAnchor, constant: -8)
+            label.topAnchor.constraint(equalTo: icon.bottomAnchor, constant: 4),
+            label.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 6),
+            label.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -6),
+            label.bottomAnchor.constraint(lessThanOrEqualTo: button.bottomAnchor, constant: -8),
+            button.heightAnchor.constraint(greaterThanOrEqualToConstant: 108)
         ])
 
         return button
@@ -261,16 +260,14 @@ final class WorkshopViewController: UIViewController {
 
     private func makeAchievementRow(_ progress: AchievementProgress) -> UIView {
         let card = UIView()
-        card.backgroundColor = ConstructionTheme.cardFill
-        card.layer.cornerRadius = 12
-        card.layer.borderWidth = 1
-        card.layer.borderColor = ConstructionTheme.steel.withAlphaComponent(0.28).cgColor
+        DesignChrome.styleCard(card, borderColor: progress.isComplete ? DesignPalette.sageSoft : DesignPalette.border)
         card.accessibilityIdentifier = "workshop.achievement.\(progress.id.rawValue)"
 
         let title = UILabel()
         title.text = progress.id.title
         title.font = ConstructionTheme.yardTitleFont()
         title.textColor = ConstructionTheme.ink
+        title.numberOfLines = 0
         title.adjustsFontForContentSizeCategory = true
         title.translatesAutoresizingMaskIntoConstraints = false
 
@@ -283,28 +280,22 @@ final class WorkshopViewController: UIViewController {
         detail.translatesAutoresizingMaskIntoConstraints = false
 
         let bar = UIProgressView(progressViewStyle: .default)
-        bar.progressTintColor = progress.isComplete ? ConstructionTheme.ownedBadgeFill : ConstructionTheme.safetyOrange
-        // Darker empty track so 0% progress is still visible on parchment cards.
-        bar.trackTintColor = ConstructionTheme.steel.withAlphaComponent(0.38)
+        DesignChrome.styleProgressBar(bar, tint: progress.isComplete ? DesignPalette.sage : DesignPalette.tangerine)
         bar.progress = Float(progress.percentComplete / 100)
-        // Ensure a hairline fill at 0 so the track reads as a bar, not a blank line.
-        if !progress.isComplete, progress.percentComplete <= 0 {
-            bar.progress = 0.02
-            bar.progressTintColor = ConstructionTheme.steel.withAlphaComponent(0.45)
-        }
         bar.translatesAutoresizingMaskIntoConstraints = false
 
         let percent = UILabel()
         if progress.isComplete {
             percent.text = "Complete"
-            percent.textColor = ConstructionTheme.ownedBadgeFill
+            percent.textColor = DesignPalette.sageInk
         } else {
             let current = Int(progress.current.rounded())
             let target = Int(progress.target.rounded())
             percent.text = "\(current)/\(target)"
             percent.textColor = ConstructionTheme.inkSecondary
         }
-        percent.font = ConstructionTheme.yardMetaFont()
+        percent.font = DesignTypography.footnoteSemibold()
+        percent.setContentCompressionResistancePriority(.required, for: .horizontal)
         percent.adjustsFontForContentSizeCategory = true
         percent.translatesAutoresizingMaskIntoConstraints = false
 
@@ -314,28 +305,36 @@ final class WorkshopViewController: UIViewController {
             : "\(Int(progress.current.rounded())) of \(Int(progress.target.rounded()))"
         card.accessibilityLabel = "\(progress.id.title). \(progressSpoken). \(progress.id.blurb)"
 
+        let icon = UIImageView(image: DesignArt.tile(.achievement, size: 48, wash: progress.isComplete ? DesignPalette.sageWash : DesignPalette.honeyWash))
+        icon.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(icon)
         card.addSubview(title)
         card.addSubview(detail)
         card.addSubview(bar)
         card.addSubview(percent)
 
         NSLayoutConstraint.activate([
+            icon.centerYAnchor.constraint(equalTo: card.centerYAnchor),
+            icon.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 14),
+            icon.widthAnchor.constraint(equalToConstant: 48),
+            icon.heightAnchor.constraint(equalToConstant: 48),
+
             title.topAnchor.constraint(equalTo: card.topAnchor, constant: 12),
-            title.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 14),
+            title.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 12),
             title.trailingAnchor.constraint(lessThanOrEqualTo: percent.leadingAnchor, constant: -8),
 
-            percent.centerYAnchor.constraint(equalTo: title.centerYAnchor),
+            percent.firstBaselineAnchor.constraint(equalTo: title.firstBaselineAnchor),
             percent.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -14),
 
             detail.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 4),
-            detail.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 14),
+            detail.leadingAnchor.constraint(equalTo: title.leadingAnchor),
             detail.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -14),
 
             bar.topAnchor.constraint(equalTo: detail.bottomAnchor, constant: 10),
-            bar.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 14),
+            bar.leadingAnchor.constraint(equalTo: title.leadingAnchor),
             bar.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -14),
             bar.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -14),
-            bar.heightAnchor.constraint(equalToConstant: 6)
+            bar.heightAnchor.constraint(equalToConstant: 8)
         ])
 
         return card

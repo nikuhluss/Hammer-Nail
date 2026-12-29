@@ -8,31 +8,21 @@
 import UIKit
 
 enum ConstructionTheme {
-    /// Soft walnut wood midtone (icons, secondary accents).
-    static let wood = UIColor(red: 0.58, green: 0.40, blue: 0.24, alpha: 1)
-    static let darkWood = UIColor(red: 0.30, green: 0.19, blue: 0.10, alpha: 1)
-    /// Soft walnut ink for primary body text on light cards (high contrast, banner-matched).
-    static let ink = UIColor(red: 0.22, green: 0.14, blue: 0.08, alpha: 1)
-    /// Secondary copy that stays readable on parchment / cream cards (~7:1 on white).
-    static let inkSecondary = UIColor(red: 0.38, green: 0.28, blue: 0.18, alpha: 1)
-    /// Honey — secondary actions / Contractor Yard.
-    static let hardHat = UIColor(red: 0.94, green: 0.76, blue: 0.28, alpha: 1)
-    /// Warm orange — primary CTA (matches celebration ribbon warmth).
-    static let safetyOrange = UIColor(red: 0.88, green: 0.42, blue: 0.12, alpha: 1)
-    /// Soft blueprint blue.
-    static let blueprint = UIColor(red: 0.18, green: 0.38, blue: 0.58, alpha: 1)
-    /// Cream / parchment wash.
-    static let sawdust = UIColor(red: 0.97, green: 0.93, blue: 0.86, alpha: 1)
-    /// Soft mist steel for borders (warmer than cool gray).
-    static let steel = UIColor(red: 0.58, green: 0.54, blue: 0.48, alpha: 1)
-    /// Opaque card fill — cream parchment (never translucent).
-    static let cardFill = UIColor(red: 0.995, green: 0.98, blue: 0.945, alpha: 1)
-    /// Deep sage-green for Owned badges — pairs with near-white label for WCAG AAA contrast.
-    static let ownedBadgeFill = UIColor(red: 0.08, green: 0.36, blue: 0.26, alpha: 1)
-    /// Near-white mint on `ownedBadgeFill` (not dimmed gray-on-gray).
-    static let ownedBadgeLabel = UIColor(red: 0.94, green: 0.99, blue: 0.95, alpha: 1)
-    /// Shop Buy pill — deeper warm orange so white label clears large-text AA (3:1).
-    static let shopBuyFill = UIColor(red: 0.85, green: 0.38, blue: 0.08, alpha: 1)
+    // Aliases kept for existing call sites. Values live in `DesignPalette`.
+    static let wood = DesignPalette.wood
+    static let darkWood = DesignPalette.outline
+    static let ink = DesignPalette.walnut
+    static let inkSecondary = DesignPalette.walnutSoft
+    static let hardHat = DesignPalette.honey
+    /// Decorative orange. Use `DesignPalette.warmOrange` behind white text.
+    static let safetyOrange = DesignPalette.tangerine
+    static let blueprint = DesignPalette.blueprint
+    static let sawdust = DesignPalette.cream
+    static let steel = DesignPalette.mist
+    static let cardFill = DesignPalette.card
+    static let ownedBadgeFill = DesignPalette.ownedFill
+    static let ownedBadgeLabel = DesignPalette.ownedLabel
+    static let shopBuyFill = DesignPalette.warmOrange
 
     // MARK: - Dynamic Type (SF Pro Rounded — matches illustrated banners)
 

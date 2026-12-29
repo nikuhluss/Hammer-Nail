@@ -14,6 +14,6 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         options connectionOptions: UIScene.ConnectionOptions
     ) {
         // Window and root GameViewController come from Main.storyboard via the scene configuration.
-        _ = scene
+        DesignChrome.applyAppAppearance(to: window)
     }
 }
