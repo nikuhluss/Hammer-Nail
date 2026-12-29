@@ -158,7 +158,7 @@ struct CelebrationsAndRenovationTests {
     @Test func renovationSummaryPitchAndBeforeAfterNumbers() throws {
         var state = GameState.fresh()
         state.currentJobIndex = GameCatalog.jobs.count
-        state.runNailsHammered = 3_000_000
+        state.runNailsHammered = 60_000_000
         state.blueprints = 2
         state.totalBlueprintsEarned = 2
         // Purchased bucks are clamped to wallet on migrate — keep them consistent.

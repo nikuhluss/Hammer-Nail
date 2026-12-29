@@ -128,14 +128,15 @@ struct CrewSynergyDefinition: Equatable, Identifiable {
      // MARK: Golden Nail
 
      /// Base seconds between spawn attempts (before Lucky Jobsite).
-     static let goldenNailBaseMinInterval: TimeInterval = 75
+     static let goldenNailBaseMinInterval: TimeInterval = 80
      static let goldenNailBaseMaxInterval: TimeInterval = 140
      /// How long the Golden Nail stays tappable.
      static let goldenNailCatchWindow: TimeInterval = 12
      static let foremanRushMultiplier: Double = 5.0
      static let foremanRushBaseDuration: TimeInterval = 20
      /// Burst is this fraction of the active job's Builder Bucks reward.
-     static let goldenNailBurstJobShare: Double = 0.28
+     /// Sized for jobs that last several minutes, so bursts stay a bonus.
+     static let goldenNailBurstJobShare: Double = 0.15
      /// Chance the reward is Foreman Rush (else BB burst).
      static let foremanRushChance: Double = 0.55
 
@@ -188,8 +189,8 @@ struct CrewSynergyDefinition: Equatable, Identifiable {
 
      // MARK: Synergies
 
-     /// +2% Framing Crew output per owned Apprentice.
-     static let apprenticeFramingBonusPerApprentice: Double = 0.02
+     /// +4% Framing Crew output per owned Apprentice.
+     static let apprenticeFramingBonusPerApprentice: Double = 0.04
      /// Each tap gains this fraction of current idle nails/sec as bonus nails.
      static let nailgunTapIdleFraction: Double = 0.12
      /// +8% Crane Crew output per owned Pneumatic Rig.
@@ -203,7 +204,7 @@ struct CrewSynergyDefinition: Equatable, Identifiable {
                  CrewSynergyPrerequisite(helperID: "apprentice", ownedRequired: 5),
                  CrewSynergyPrerequisite(helperID: "framing", ownedRequired: 1),
              ],
-             blurb: "Each Apprentice boosts Framing Crew nails/sec by +2%."
+             blurb: "Each Apprentice boosts Framing Crew nails/sec by +4%."
          ),
          CrewSynergyDefinition(
              id: .nailgunTapAssist,
@@ -262,13 +263,16 @@ struct CrewSynergyDefinition: Equatable, Identifiable {
          baseOfflineEfficiency + 0.10 * Double(max(0, min(rank, 5)))
      }
 
+     /// A rank bought before this many jobs are done in a run also pays out for the current run.
+     static let starterToolboxGraceJobs: Int = 3
+
      /// Starting Builder Bucks after renovation for Starter Toolbox.
      static func starterToolboxBuilderBucks(rank: Int) -> Int {
          switch max(0, min(rank, 5)) {
-         case 1: return 50
-         case 2: return 200
-         case 3: return 1_000
-         case 4: return 5_000
+         case 1: return 500
+         case 2: return 1_500
+         case 3: return 4_000
+         case 4: return 10_000
          case 5: return 25_000
          default: return 0
          }

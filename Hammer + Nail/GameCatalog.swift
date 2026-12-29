@@ -114,46 +114,85 @@ enum GameCatalog {
         HandleDefinition(id: "hickory", name: "Hickory Handle", nailsPerHit: 8, cost: 250, blurb: "Classic hardwood snap and rebound."),
         HandleDefinition(id: "fiberglass", name: "Fiberglass Shaft", nailsPerHit: 16, cost: 800, blurb: "Light, tough, and ready for all-day framing."),
         HandleDefinition(id: "shock", name: "Shock-Absorbing", nailsPerHit: 35, cost: 2_500, blurb: "Cushioned core so every hit lands clean."),
-        HandleDefinition(id: "titanium", name: "Titanium Core", nailsPerHit: 75, cost: 10_000, blurb: "Jobsite legend. Drives nails like a nail gun."),
+        HandleDefinition(id: "titanium", name: "Titanium Core", nailsPerHit: 100, cost: 10_000, blurb: "Jobsite legend. Drives nails like a nail gun."),
     ]
 
     static let helpers: [HelperDefinition] = [
-        HelperDefinition(id: "apprentice", name: "Apprentice", baseCost: 50, nailsPerSecond: 0.5, blurb: "Eager helper with a pouch full of nails."),
-        HelperDefinition(id: "nailgun", name: "Nail Gun", baseCost: 200, nailsPerSecond: 2.0, blurb: "Pneumatic pop that keeps the board busy."),
-        HelperDefinition(id: "framing", name: "Framing Crew", baseCost: 1_000, nailsPerSecond: 10.0, blurb: "Three carpenters, one rhythm."),
-        HelperDefinition(id: "pneumatic", name: "Pneumatic Rig", baseCost: 5_000, nailsPerSecond: 50.0, blurb: "Compressor, hose, and serious throughput."),
-        HelperDefinition(id: "crane", name: "Crane Crew", baseCost: 25_000, nailsPerSecond: 250.0, blurb: "Heavy lift team for the biggest builds."),
+        HelperDefinition(id: "apprentice", name: "Apprentice", baseCost: 40, nailsPerSecond: 1.0, blurb: "Eager helper with a pouch full of nails."),
+        HelperDefinition(id: "nailgun", name: "Nail Gun", baseCost: 200, nailsPerSecond: 3.5, blurb: "Pneumatic pop that keeps the board busy."),
+        HelperDefinition(id: "framing", name: "Framing Crew", baseCost: 1_000, nailsPerSecond: 15.0, blurb: "Three carpenters, one rhythm."),
+        HelperDefinition(id: "pneumatic", name: "Pneumatic Rig", baseCost: 5_000, nailsPerSecond: 75.0, blurb: "Compressor, hose, and serious throughput."),
+        HelperDefinition(id: "crane", name: "Crane Crew", baseCost: 22_000, nailsPerSecond: 300.0, blurb: "Heavy lift team for the biggest builds."),
     ]
 
-    /// Phase 3 pacing notes (first 5–10 minutes + mid-game):
-    /// - Jobs 1–3: slightly higher early BB so the first Apprentice (50) and Worn Grip (15)
-    ///   land before the Birdhouse drag; Fence nails trimmed to keep the first helper in reach.
-    /// - Shed → Cabin: Treehouse reward bumped and Barn nails eased so the mid-game handoff
-    ///   into Timber Barn / Tiny House does not stall after Shed helpers come online.
+    /// Job lengths are fitted with `ci_scripts/pacing_sim.py` so each chapter takes a little
+    /// longer than the one before and the first renovation lands near 40 minutes.
+    /// See docs/pacing-analysis.md.
     static let jobs: [JobDefinition] = [
-        JobDefinition(id: "picture", name: "Hang a Picture Frame", nailsRequired: 25, builderBucksReward: 30, blurb: "Level it twice, nail it once."),
-        JobDefinition(id: "fence", name: "Fix a Fence Board", nailsRequired: 55, builderBucksReward: 55, blurb: "Replace the warped picket."),
-        JobDefinition(id: "birdhouse", name: "Build a Birdhouse", nailsRequired: 140, builderBucksReward: 110, blurb: "Tiny roof, big pride."),
-        JobDefinition(id: "porch", name: "Repair a Porch Step", nailsRequired: 350, builderBucksReward: 250, blurb: "Safe footing for the front stoop."),
-        JobDefinition(id: "closet", name: "Frame a Closet", nailsRequired: 800, builderBucksReward: 600, blurb: "Studs, shelves, and square corners."),
-        JobDefinition(id: "picnic", name: "Build a Picnic Table", nailsRequired: 2_000, builderBucksReward: 1_600, blurb: "Family dinners under the sky."),
-        JobDefinition(id: "kitchen", name: "Renovate a Kitchen Wall", nailsRequired: 5_000, builderBucksReward: 4_500, blurb: "Open concept, closed gaps."),
-        JobDefinition(id: "deck", name: "Raise a Deck", nailsRequired: 15_000, builderBucksReward: 15_000, blurb: "Joists, ledger, and weekend BBQs."),
-        JobDefinition(id: "shed", name: "Build a Backyard Shed", nailsRequired: 50_000, builderBucksReward: 60_000, blurb: "The contractor crown jewel."),
+        JobDefinition(id: "picture", name: "Hang a Picture Frame", nailsRequired: 35, builderBucksReward: 30, blurb: "Level it twice, nail it once."),
+        JobDefinition(id: "fence", name: "Fix a Fence Board", nailsRequired: 100, builderBucksReward: 60, blurb: "Replace the warped picket."),
+        JobDefinition(id: "birdhouse", name: "Build a Birdhouse", nailsRequired: 300, builderBucksReward: 110, blurb: "Tiny roof, big pride."),
+        JobDefinition(id: "porch", name: "Repair a Porch Step", nailsRequired: 600, builderBucksReward: 250, blurb: "Safe footing for the front stoop."),
+        JobDefinition(id: "closet", name: "Frame a Closet", nailsRequired: 1_600, builderBucksReward: 600, blurb: "Studs, shelves, and square corners."),
+        JobDefinition(id: "picnic", name: "Build a Picnic Table", nailsRequired: 4_500, builderBucksReward: 1_600, blurb: "Family dinners under the sky."),
+        JobDefinition(id: "kitchen", name: "Renovate a Kitchen Wall", nailsRequired: 17_000, builderBucksReward: 4_500, blurb: "Open concept, closed gaps."),
+        JobDefinition(id: "deck", name: "Raise a Deck", nailsRequired: 65_000, builderBucksReward: 15_000, blurb: "Joists, ledger, and weekend BBQs."),
+        JobDefinition(id: "shed", name: "Build a Backyard Shed", nailsRequired: 320_000, builderBucksReward: 60_000, blurb: "The contractor crown jewel."),
         // Phase 2 late-game chapters
-        JobDefinition(id: "treehouse", name: "Build a Treehouse", nailsRequired: 110_000, builderBucksReward: 175_000, blurb: "Platform, railing, and a rope ladder."),
-        JobDefinition(id: "barn", name: "Raise a Timber Barn", nailsRequired: 280_000, builderBucksReward: 420_000, blurb: "Mortise, tenon, and a loft for hay."),
-        JobDefinition(id: "tinyhouse", name: "Finish a Tiny House", nailsRequired: 750_000, builderBucksReward: 1_000_000, blurb: "Compact living, full contractor pride."),
-        JobDefinition(id: "cabin", name: "Build a Mountain Cabin", nailsRequired: 2_000_000, builderBucksReward: 2_500_000, blurb: "Snow-ready framing at the timberline."),
+        JobDefinition(id: "treehouse", name: "Build a Treehouse", nailsRequired: 1_100_000, builderBucksReward: 175_000, blurb: "Platform, railing, and a rope ladder."),
+        JobDefinition(id: "barn", name: "Raise a Timber Barn", nailsRequired: 4_000_000, builderBucksReward: 420_000, blurb: "Mortise, tenon, and a loft for hay."),
+        JobDefinition(id: "tinyhouse", name: "Finish a Tiny House", nailsRequired: 15_000_000, builderBucksReward: 1_000_000, blurb: "Compact living, full contractor pride."),
+        JobDefinition(id: "cabin", name: "Build a Mountain Cabin", nailsRequired: 34_000_000, builderBucksReward: 2_500_000, blurb: "Snow-ready framing at the timberline."),
     ]
 
     /// Index of the first Phase 2 chapter ("Build a Treehouse").
     static let firstPhase2JobIndex: Int = 9
 
     /// Base nails / reward for Work Order #1; each subsequent order scales by `workOrderGrowth`.
-    static let workOrderBaseNails: Double = 100_000
-    static let workOrderBaseReward: Double = 80_000
-    static let workOrderGrowth: Double = 1.35
+    static let workOrderBaseNails: Double = 15_000_000
+    static let workOrderBaseReward: Double = 900_000
+    static let workOrderGrowth: Double = 1.2
+    /// Keeps very deep Work Orders (possible on older saves) inside `Int`.
+    static let workOrderValueCap: Double = 1e15
+
+    // MARK: - Stage payments
+
+    /// Number of payments a job makes before completion, keyed by job ID.
+    /// Longer jobs pay in more stages so there is always something to buy within a minute or two.
+    static let jobStagePayments: [String: Int] = [
+        "closet": 2,
+        "picnic": 3,
+        "kitchen": 4,
+        "deck": 5,
+        "shed": 6,
+        "treehouse": 6,
+        "barn": 7,
+        "tinyhouse": 7,
+        "cabin": 9,
+    ]
+    static let workOrderStagePayments: Int = 4
+    /// Percent of a job's reward paid across its stages. The rest arrives on completion.
+    static let stagePaymentPercent: Int = 70
+
+    static func stagePaymentCount(for job: JobDefinition) -> Int {
+        job.id.hasPrefix("workorder-") ? workOrderStagePayments : (jobStagePayments[job.id] ?? 0)
+    }
+
+    static func stagePaymentAmount(for job: JobDefinition) -> Int {
+        let count = stagePaymentCount(for: job)
+        guard count > 0 else { return 0 }
+        return (job.builderBucksReward * stagePaymentPercent / 100) / count
+    }
+
+    /// Builder Bucks already paid in stages once `progress` nails are in the job.
+    /// Derived from progress alone, so saves need no extra field.
+    static func stagePaymentsEarned(for job: JobDefinition, progress: Int) -> Int {
+        let count = stagePaymentCount(for: job)
+        guard count > 0, progress > 0, job.nailsRequired > 0 else { return 0 }
+        let clamped = min(progress, job.nailsRequired)
+        let done = min(count, clamped * (count + 1) / job.nailsRequired)
+        return done * stagePaymentAmount(for: job)
+    }
 
     /// Builder Bucks granted by each consumable Supply Crate product ID.
     static let crateBuilderBucks: [String: Int] = [
@@ -272,8 +311,9 @@ enum GameCatalog {
 
     static func workOrder(number: Int) -> JobDefinition {
         let n = max(1, number)
-        let nails = max(1, Int((workOrderBaseNails * pow(workOrderGrowth, Double(n - 1))).rounded()))
-        let reward = max(1, Int((workOrderBaseReward * pow(workOrderGrowth, Double(n - 1))).rounded()))
+        let scale = pow(workOrderGrowth, Double(n - 1))
+        let nails = max(1, Int(min(workOrderValueCap, (workOrderBaseNails * scale).rounded())))
+        let reward = max(1, Int(min(workOrderValueCap, (workOrderBaseReward * scale).rounded())))
         return JobDefinition(
             id: "workorder-\(n)",
             name: "Work Order #\(n)",
@@ -312,6 +352,9 @@ enum GameCatalog {
         1.0 + blueprintBonusPerBlueprint * Double(max(0, blueprints))
     }
 
+    /// Nail bonus is floor(sqrt(run nails / divisor)). Finishing the board gives 5, for 11 in total.
+    static let blueprintNailDivisor: Double = 2_000_000
+
     /// Blueprints earned if the player renovates now. Requires finishing the final main chapter.
     static func blueprintsEarnedForRenovation(
         currentJobIndex: Int,
@@ -322,7 +365,7 @@ enum GameCatalog {
 
         let mainJobsCompleted = jobs.count
         let workOrdersCompleted = max(0, currentJobIndex - jobs.count)
-        let nailTier = Int(floor(sqrt(Double(max(0, runNailsHammered)) / 100_000.0)))
+        let nailTier = Int(floor(sqrt(Double(max(0, runNailsHammered)) / blueprintNailDivisor)))
         let fromJobs = mainJobsCompleted / 2 // 6 from finishing all 13 chapters
         let fromOrders = workOrdersCompleted
         return max(1, fromJobs + fromOrders + nailTier)
