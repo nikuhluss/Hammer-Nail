@@ -771,6 +771,8 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
             leadingImage: UIImage(systemName: "scroll.fill"),
             effect: YardRowCopy.renovationGainEffect(preview)
         )
+        cell.accessibilityIdentifier = "renovationYardRow"
+        cell.accessoryView?.accessibilityIdentifier = "renovationReviewButton"
     }
 
     private func configurePerk(_ cell: YardItemCell, at row: Int) {

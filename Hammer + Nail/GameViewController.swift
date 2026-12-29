@@ -433,7 +433,11 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         setupMenuButton()
         setupCustomizationUI()
         setupSceneTapToHammer()
-        HammerFeedbackPlayer.shared.prepare()
+        // AudioQueue priming can stall the main thread on simulators, which
+        // leaves the launch screen up and blocks App Store screenshot UITests.
+        if !DemoScreenshotSeed.isEnabled {
+            HammerFeedbackPlayer.shared.prepare()
+        }
 
         if !DemoScreenshotSeed.isEnabled {
             authenticateLocalPlayer()
@@ -458,12 +462,14 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             performiCloudSync(showToast: false)
         }
 
-        Task {
-            try? await Task.sleep(nanoseconds: 1_000_000_000)
-            await storeManager.updatePurchasedStatus()
-            await storeManager.requestProducts()
-            syncProEntitlement()
-            updateAvailableColors()
+        if !DemoScreenshotSeed.isEnabled {
+            Task {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                await storeManager.updatePurchasedStatus()
+                await storeManager.requestProducts()
+                syncProEntitlement()
+                updateAvailableColors()
+            }
         }
     }
 
@@ -1317,14 +1323,20 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         scrollToSelected(collectionView: handleColorCollectionView, index: selectedHandleColorIndex)
 
         customizationContainerView.isHidden = false
-        customizationContainerView.alpha = 0
-        customizationContainerView.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        if DemoScreenshotSeed.isEnabled || !UIView.areAnimationsEnabled {
+            overlayView.alpha = 1
+            customizationContainerView.alpha = 1
+            customizationContainerView.transform = .identity
+        } else {
+            customizationContainerView.alpha = 0
+            customizationContainerView.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
 
-        UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0.5, options: [], animations: {
-            self.overlayView.alpha = 1
-            self.customizationContainerView.alpha = 1
-            self.customizationContainerView.transform = .identity
-        })
+            UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0.5, options: [], animations: {
+                self.overlayView.alpha = 1
+                self.customizationContainerView.alpha = 1
+                self.customizationContainerView.transform = .identity
+            })
+        }
     }
 
     // --- NEW: Hide Customization Screen Function ---

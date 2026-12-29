@@ -69,6 +69,11 @@ for entry in manifest if isinstance(manifest, list) else []:
         safe = "".join(c if c.isalnum() or c in "._-" else "_" for c in human)
         if not safe.lower().endswith((".png", ".jpg", ".jpeg")):
             safe += ".png"
+        # xcresult suggested names append _0_<UUID>; keep the stable scene stem.
+        stem = Path(safe).stem
+        if "_0_" in stem:
+            stem = stem.split("_0_")[0]
+        safe = f"{stem}.png"
         shutil.copy2(src, out / safe)
         count += 1
 print(f"Renamed {count} attachment(s)")
