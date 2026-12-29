@@ -159,6 +159,7 @@ enum CelebrationPresenter {
 
         let stamp = UILabel()
         stamp.text = content.stamp
+        stamp.accessibilityIdentifier = "celebrationStamp"
         stamp.font = UIFont.systemFont(ofSize: content.intensity == .major ? 15 : 12, weight: .heavy)
         stamp.textColor = theme.ribbonInk
         stamp.textAlignment = .center

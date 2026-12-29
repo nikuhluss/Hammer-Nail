@@ -1,0 +1,66 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'site/**'
+      - '.github/workflows/deploy-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy site/ to GitHub Pages
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure Pages
+        id: pages
+        uses: actions/configure-pages@v5
+        continue-on-error: true
+
+      - name: Upload site artifact
+        if: steps.pages.outcome == 'success'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        if: steps.pages.outcome == 'success'
+        uses: actions/deploy-pages@v4
+
+      - name: Pages unavailable fallback
+        if: steps.pages.outcome != 'success'
+        run: |
+          {
+            echo "## GitHub Pages not enabled"
+            echo ""
+            echo "This workflow could not configure Pages (repo/org permissions)."
+            echo "Enable **Settings → Pages → GitHub Actions** as the source, then re-run."
+            echo ""
+            echo "Stable public fallback URLs until Pages is live:"
+            echo ""
+            echo "- Privacy: https://github.com/nikuhluss/Hammer-Nail/blob/main/site/privacy.html"
+            echo "- Support: https://github.com/nikuhluss/Hammer-Nail/blob/main/site/support.html"
+            echo ""
+            echo "The ASC sync script prefers Pages URLs when \`SITE_BASE_URL\` is set;"
+            echo "otherwise it uses the blob URLs above."
+          } >> "$GITHUB_STEP_SUMMARY"
+          # Do not fail the job — Pages may be enabled later without blocking merges.
+          exit 0

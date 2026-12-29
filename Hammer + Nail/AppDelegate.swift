@@ -14,7 +14,12 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
-        true
+        // Screenshot UITests need a quiet run loop so XCUI queries don't time out
+        // while SceneKit / idle ticks keep the app "busy".
+        if DemoScreenshotSeed.isEnabled {
+            UIView.setAnimationsEnabled(false)
+        }
+        return true
     }
 
     // MARK: UISceneSession Lifecycle

@@ -24,6 +24,7 @@ final class HammerFeedbackPlayer {
     private init() {}
 
     func prepare() {
+        if DemoScreenshotSeed.isEnabled { return }
         configureSessionIfNeeded()
         lightImpact.prepare()
         mediumImpact.prepare()
@@ -96,6 +97,7 @@ final class HammerFeedbackPlayer {
 
     private func configureSessionIfNeeded() {
         guard !sessionConfigured else { return }
+        if DemoScreenshotSeed.isEnabled { return }
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])

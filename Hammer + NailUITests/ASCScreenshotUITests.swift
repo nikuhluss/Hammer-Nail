@@ -1,0 +1,224 @@
+import XCTest
+
+/// Captures App Store screenshot scenes as XCTAttachments (lifetime: keepAlways).
+/// Launch arg `-ASCScreenshots` seeds a demo save in an isolated directory (no effect on real saves).
+/// Host script: `ci_scripts/capture_asc_screenshots.sh` exports attachments via xcresulttool.
+final class ASCScreenshotUITests: XCTestCase {
+    private let launchArgument = "-ASCScreenshots"
+    private let scenes = [
+        "01-main-hammering",
+        "02-contractor-yard",
+        "03-customize",
+        "04-blueprint-renovation",
+        "05-renovated-celebration",
+        "06-workshop-trophies",
+    ]
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    @MainActor
+    func testCaptureAppStoreScreenshots() throws {
+        let app = XCUIApplication()
+        app.launchArguments.append(launchArgument)
+        app.launch()
+
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20))
+        XCTAssertTrue(app.buttons["Menu"].waitForExistence(timeout: 20), "Menu button missing after launch")
+        Thread.sleep(forTimeInterval: 1)
+
+        capture(name: scenes[0])
+
+        openMenu(app)
+        tapMenuOption(app, title: "Contractor Yard")
+        XCTAssertTrue(
+            app.navigationBars["Contractor Yard"].waitForExistence(timeout: 8)
+                || app.staticTexts["Contractor Yard"].waitForExistence(timeout: 2),
+            "Contractor Yard did not appear"
+        )
+        Thread.sleep(forTimeInterval: 1)
+        capture(name: scenes[1])
+        dismissSheet(app)
+
+        openMenu(app)
+        tapMenuOption(app, title: "Customize Workshop")
+        XCTAssertTrue(
+            app.buttons["Close customize"].waitForExistence(timeout: 5)
+                || app.staticTexts["Customize Workshop"].waitForExistence(timeout: 1),
+            "Customize Workshop did not appear"
+        )
+        // Overlay starts at alpha 0; wait until the card is actually drawn.
+        Thread.sleep(forTimeInterval: 1.2)
+        capture(name: scenes[2])
+        dismissCustomize(app)
+
+        openRenovationConfirm(app)
+        let confirmScreen = app.descendants(matching: .any)["renovationConfirmScreen"]
+        XCTAssertTrue(confirmScreen.waitForExistence(timeout: 8), "Renovation confirm screen missing")
+        let confirmCTA = renovationConfirmButton(app)
+        XCTAssertTrue(confirmCTA.waitForExistence(timeout: 4), "Renovate CTA missing on confirm screen")
+        // The KEEP/RESET card is taller than the phone viewport; scroll so the new CTA is in frame.
+        if app.scrollViews.element.exists {
+            app.scrollViews.element.swipeUp()
+            Thread.sleep(forTimeInterval: 0.4)
+        }
+        scrollUntilHittable(confirmCTA, in: app)
+        Thread.sleep(forTimeInterval: 0.8)
+        capture(name: scenes[3])
+
+        completeRenovationForCelebration(app)
+        let renovated = app.staticTexts["RENOVATED!"]
+        let stamp = app.descendants(matching: .any)["celebrationStamp"]
+        XCTAssertTrue(
+            renovated.waitForExistence(timeout: 6) || stamp.waitForExistence(timeout: 1),
+            "RENOVATED! celebration missing"
+        )
+        // Major flourish holds ~3.6s; capture while the stamp is still on screen.
+        Thread.sleep(forTimeInterval: 0.6)
+        capture(name: scenes[4])
+
+        // Wait out the flourish so the Yard sheet can close cleanly.
+        Thread.sleep(forTimeInterval: 3.2)
+        dismissSheet(app)
+
+        openMenu(app)
+        tapMenuOption(app, title: "Workshop Trophy Shelf")
+        Thread.sleep(forTimeInterval: 1)
+        capture(name: scenes[5])
+        dismissSheet(app)
+    }
+
+    @MainActor
+    private func openRenovationConfirm(_ app: XCUIApplication) {
+        openMenu(app)
+        tapMenuOption(app, title: "Contractor Yard")
+        Thread.sleep(forTimeInterval: 1)
+
+        let jobsTab = app.segmentedControls.buttons["Jobs"]
+        XCTAssertTrue(jobsTab.waitForExistence(timeout: 5), "Jobs tab missing")
+        jobsTab.tap()
+        Thread.sleep(forTimeInterval: 0.8)
+
+        let table = app.tables.element
+        XCTAssertTrue(table.waitForExistence(timeout: 5), "Yard jobs table missing")
+        var swipes = 0
+        var review = renovationReviewButton(app)
+        while !(review.exists && review.isHittable) && swipes < 16 {
+            table.swipeUp()
+            Thread.sleep(forTimeInterval: 0.35)
+            review = renovationReviewButton(app)
+            swipes += 1
+        }
+        XCTAssertTrue(
+            review.waitForExistence(timeout: 2) && review.isHittable,
+            "Blueprint Renovation Review button not found on Jobs tab"
+        )
+        review.tap()
+        Thread.sleep(forTimeInterval: 1)
+    }
+
+    @MainActor
+    private func renovationReviewButton(_ app: XCUIApplication) -> XCUIElement {
+        let byID = app.buttons["renovationReviewButton"]
+        if byID.exists { return byID }
+        let bySpoken = app.buttons["Open Blueprint Renovation. See what you gain, what resets, and what you keep."]
+        if bySpoken.exists { return bySpoken }
+        return app.buttons["Review"]
+    }
+
+    @MainActor
+    private func renovationConfirmButton(_ app: XCUIApplication) -> XCUIElement {
+        let byID = app.buttons["renovationConfirmButton"]
+        if byID.exists { return byID }
+        return app.buttons["Renovate & build faster"]
+    }
+
+    @MainActor
+    private func isFullyOnScreen(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+        guard element.exists else { return false }
+        let frame = element.frame
+        let screen = app.frame
+        return frame.minY >= screen.minY + 8
+            && frame.maxY <= screen.maxY - 8
+            && frame.minX >= screen.minX
+            && frame.maxX <= screen.maxX
+            && element.isHittable
+    }
+
+    @MainActor
+    private func scrollUntilHittable(_ element: XCUIElement, in app: XCUIApplication) {
+        let scroller = app.scrollViews.element
+        var swipes = 0
+        while element.exists && !isFullyOnScreen(element, in: app) && swipes < 8 {
+            if scroller.exists {
+                scroller.swipeUp()
+            } else {
+                app.swipeUp()
+            }
+            Thread.sleep(forTimeInterval: 0.3)
+            swipes += 1
+        }
+    }
+
+    @MainActor
+    private func completeRenovationForCelebration(_ app: XCUIApplication) {
+        let cta = renovationConfirmButton(app)
+        XCTAssertTrue(cta.waitForExistence(timeout: 4), "Renovate CTA missing")
+        scrollUntilHittable(cta, in: app)
+        cta.tap()
+
+        let alertCTA = app.alerts.buttons["Renovate & build faster"]
+        XCTAssertTrue(alertCTA.waitForExistence(timeout: 5), "Second renovation confirmation missing")
+        alertCTA.tap()
+    }
+
+    @MainActor
+    private func openMenu(_ app: XCUIApplication) {
+        let menu = app.buttons["Menu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), "Menu button missing")
+        menu.tap()
+        Thread.sleep(forTimeInterval: 1)
+    }
+
+    @MainActor
+    private func tapMenuOption(_ app: XCUIApplication, title: String) {
+        let button = app.buttons[title]
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "Menu option \(title) missing")
+        button.tap()
+        Thread.sleep(forTimeInterval: 1)
+    }
+
+    @MainActor
+    private func dismissSheet(_ app: XCUIApplication) {
+        if app.buttons["Close"].waitForExistence(timeout: 1) {
+            app.buttons["Close"].tap()
+        } else if app.navigationBars.buttons.element(boundBy: 0).waitForExistence(timeout: 1) {
+            let navButton = app.navigationBars.buttons.element(boundBy: 0)
+            if navButton.isHittable { navButton.tap() }
+        } else {
+            app.swipeDown()
+        }
+        Thread.sleep(forTimeInterval: 1)
+    }
+
+    @MainActor
+    private func dismissCustomize(_ app: XCUIApplication) {
+        let close = app.buttons["Close customize"]
+        if close.waitForExistence(timeout: 2) {
+            close.tap()
+        } else {
+            dismissSheet(app)
+        }
+        Thread.sleep(forTimeInterval: 1)
+    }
+
+    @MainActor
+    private func capture(name: String) {
+        let shot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = "\(name).png"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

@@ -107,22 +107,42 @@ Apple includes **25 compute hours/month** of [Xcode Cloud](https://developer.app
 
 Xcode Cloud and this GitHub Actions release workflow both talk to the same App Store Connect app; use one or both. Neither requires a paid third-party service.
 
-## App Store Connect IAP + image sync
+## App Store Connect IAP + image sync + pre-submission
 
-Workflow: [`.github/workflows/sync-app-store-connect.yml`](../.github/workflows/sync-app-store-connect.yml) (manual **Actions → Sync App Store Connect**).
+Workflow: [`.github/workflows/sync-app-store-connect.yml`](../.github/workflows/sync-app-store-connect.yml) (push to `main` on sync/site paths, or manual **Actions → Sync App Store Connect**).
 
 `ci_scripts/sync_app_store_connect.py` creates/verifies the 13 IAPs, Game Center leaderboard/achievements, App Store name/subtitle (`appInfoLocalizations`), and uploads App Store Connect–compliant promotional images from `ci_scripts/asc_iap_images/<product_id>.png` (used on Apple’s payment sheet). It never submits an IAP for App Review. Name/subtitle updates are skipped with a clear log when no editable App Info exists. Use **dry_run** to preview; **force_images** to replace existing matching images.
+
+Pre-submission helpers in `ci_scripts/asc_presubmission.py` (same workflow):
+
+- Verify en-US name/subtitle (read-only report + sync when editable)
+- Privacy / support / marketing URLs (`site/` → GitHub Pages or blob fallbacks)
+- Age rating declaration (honest 4+ answers)
+- Availability: all territories except EU-27; `availableInNewTerritories=false`
+- App price Free (IAPs unchanged)
+- Enable iCloud (XCODE_6) on the bundle ID if missing
+- Upload screenshots from `ci_scripts/asc_screenshots/{iphone69,ipad13}/`
+
+Full checklist + App Privacy click-through answers: [`docs/app-store-submission.md`](app-store-submission.md).
 
 ```bash
 # Regenerate StoreKit (512) + ASC (1024 RGB) artwork
 swift ci_scripts/generate_shop_artwork.swift
 
-# Unit tests for the sync script (no live Apple calls)
+# Unit tests for the sync scripts (no live Apple calls)
 python3 ci_scripts/test_sync_app_store_connect.py
+python3 ci_scripts/test_asc_presubmission.py
+
+# Capture 6.9" iPhone + 13" iPad screenshots
+./ci_scripts/capture_asc_screenshots.sh
 
 # Preview sync (read-only)
 python3 ci_scripts/sync_app_store_connect.py --dry-run
 ```
+
+### Public privacy / support site
+
+Sources: [`site/`](../site/). Workflow [`.github/workflows/deploy-pages.yml`](../.github/workflows/deploy-pages.yml) deploys to GitHub Pages when Pages is enabled (**Settings → Pages → GitHub Actions**). Until then, use the blob URLs documented in `docs/app-store-submission.md`.
 
 ## Local commands
 

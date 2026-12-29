@@ -1,0 +1,52 @@
+name: Capture ASC Screenshots
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'Hammer + NailUITests/ASCScreenshotUITests.swift'
+      - 'Hammer + Nail/DemoScreenshotSeed.swift'
+      - 'ci_scripts/capture_asc_screenshots.sh'
+      - '.github/workflows/capture-asc-screenshots.yml'
+
+concurrency:
+  group: capture-asc-screenshots
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    name: Generate 6.9" + 13" screenshots
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          XCODE_APP="$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)"
+          if [[ -z "$XCODE_APP" ]]; then
+            echo "No Xcode.app found" >&2
+            exit 1
+          fi
+          echo "Using $XCODE_APP"
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+
+      - name: Capture screenshots
+        run: |
+          set -euo pipefail
+          chmod +x ci_scripts/capture_asc_screenshots.sh
+          ./ci_scripts/capture_asc_screenshots.sh
+
+      - name: Upload screenshot PNGs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: asc-screenshots-${{ github.run_id }}
+          path: |
+            ci_scripts/asc_screenshots/iphone69/*.png
+            ci_scripts/asc_screenshots/ipad13/*.png
+          if-no-files-found: warn

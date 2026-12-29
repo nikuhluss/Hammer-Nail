@@ -66,6 +66,7 @@ jobs:
             -scheme "Hammer + Nail" \
             -destination "${{ steps.sim.outputs.destination }}" \
             -only-testing:"Hammer + NailTests" \
+            -skip-testing:"Hammer + NailUITests" \
             -resultBundlePath TestResults.xcresult \
             CODE_SIGNING_ALLOWED=NO \
             | tee xcodebuild-test.log

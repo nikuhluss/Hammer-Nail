@@ -85,6 +85,10 @@ enum GamePersistence {
                 }
                 return directoryOverride
             }
+            // ASC screenshot UI tests use an isolated folder so real player saves are untouched.
+            if DemoScreenshotSeed.isEnabled {
+                return DemoScreenshotSeed.isolatedDirectory
+            }
             let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
                 ?? FileManager.default.temporaryDirectory
             let dir = folder.appendingPathComponent("HammerNail", isDirectory: true)
@@ -110,6 +114,9 @@ enum GamePersistence {
             }
             return directoryOverride
         }
+        if DemoScreenshotSeed.isEnabled {
+            return DemoScreenshotSeed.isolatedDirectory
+        }
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         let dir = folder.appendingPathComponent("HammerNail", isDirectory: true)
@@ -130,6 +137,10 @@ enum GamePersistence {
     /// Convenience used by the app: returns a playable state or `nil` (caller starts fresh).
     static func load() -> GameState? {
         locked {
+            if DemoScreenshotSeed.isEnabled {
+                // Always seed the demo board for ASC screenshots; never read production saves.
+                return GameState.migrated(from: DemoScreenshotSeed.makeState())
+            }
             switch loadDetailedUnlocked() {
             case .loaded(let state), .recoveredFromBackup(let state):
                 return state

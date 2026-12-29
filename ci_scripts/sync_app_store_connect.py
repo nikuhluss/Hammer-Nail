@@ -6,6 +6,10 @@ verifies matching In-App Purchases, the lifetime high-score leaderboard,
 Phase 4 Game Center achievements, and App Store name/subtitle
 (appInfoLocalizations) via the official App Store Connect REST API.
 
+Also runs pre-submission steps from asc_presubmission.py: name/subtitle verify,
+privacy/support URLs, age rating, EU-excluded availability, Free price,
+iCloud KVS capability, and screenshot upload.
+
 Never logs secret values or JWT tokens.
 """
 
@@ -1331,6 +1335,22 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
         action="store_true",
         help="Re-upload IAP images even when a matching image already exists.",
     )
+    parser.add_argument(
+        "--skip-presubmission",
+        action="store_true",
+        help="Skip age rating, availability, URLs, iCloud, screenshot steps.",
+    )
+    parser.add_argument(
+        "--skip-screenshots",
+        action="store_true",
+        help="Skip App Store screenshot upload (other pre-submission steps still run).",
+    )
+    parser.add_argument(
+        "--screenshots-dir",
+        type=Path,
+        default=ROOT / "ci_scripts" / "asc_screenshots",
+        help="Directory with iphone69/ and ipad13/ PNG folders for ASC upload.",
+    )
     return parser.parse_args(argv)
 
 
@@ -1341,6 +1361,9 @@ def run_sync(
     client: Optional[ASCClient] = None,
     images_dir: Optional[Path] = DEFAULT_ASC_IMAGES,
     force_images: bool = False,
+    skip_presubmission: bool = False,
+    skip_screenshots: bool = False,
+    screenshots_dir: Optional[Path] = None,
 ) -> int:
     products = load_products(storekit_path)
     if len(products) != 13:
@@ -1412,6 +1435,21 @@ def run_sync(
         print(f"  {item.status}: {item.key} ({item.detail})")
         results.append(item)
 
+    if not skip_presubmission:
+        import asc_presubmission as presub
+
+        results.extend(
+            presub.run_presubmission(
+                client,
+                app_id,
+                screenshots_dir=screenshots_dir
+                or (ROOT / "ci_scripts" / "asc_screenshots"),
+                skip_screenshots=skip_screenshots,
+            )
+        )
+    else:
+        print("\n→ Pre-submission steps skipped (--skip-presubmission)")
+
     print_summary(results)
     write_github_summary(results, dry_run=dry_run)
 
@@ -1434,6 +1472,9 @@ def main(argv: Optional[list[str]] = None) -> int:
         storekit_path=args.storekit,
         images_dir=images_dir,
         force_images=args.force_images,
+        skip_presubmission=args.skip_presubmission,
+        skip_screenshots=args.skip_screenshots,
+        screenshots_dir=args.screenshots_dir,
     )
 
 

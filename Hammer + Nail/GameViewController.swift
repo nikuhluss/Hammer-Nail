@@ -433,27 +433,43 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         setupMenuButton()
         setupCustomizationUI()
         setupSceneTapToHammer()
-        HammerFeedbackPlayer.shared.prepare()
-
-        authenticateLocalPlayer()
-        startIdleTimer()
-        startAutosaveTimer()
-
-        let offline = gameModel.applyOfflineProgress()
-        refreshHUD()
-        updateNailDepth(animated: false, presentFreshNail: false)
-        if let offline, offline.nailsEarned > 0 || offline.builderBucksEarned > 0 {
-            pendingOfflineSummary = offline
+        // AudioQueue priming can stall the main thread on simulators, which
+        // leaves the launch screen up and blocks App Store screenshot UITests.
+        if !DemoScreenshotSeed.isEnabled {
+            HammerFeedbackPlayer.shared.prepare()
         }
-        persistGame()
-        performiCloudSync(showToast: false)
 
-        Task {
-            try? await Task.sleep(nanoseconds: 1_000_000_000)
-            await storeManager.updatePurchasedStatus()
-            await storeManager.requestProducts()
-            syncProEntitlement()
-            updateAvailableColors()
+        if !DemoScreenshotSeed.isEnabled {
+            authenticateLocalPlayer()
+        }
+        if !DemoScreenshotSeed.isEnabled {
+            startIdleTimer()
+            startAutosaveTimer()
+        }
+
+        if DemoScreenshotSeed.isEnabled {
+            // Freeze the 3D board so App Store screenshot UITests can query controls.
+            scnView.isPlaying = false
+            scnView.rendersContinuously = false
+        } else {
+            let offline = gameModel.applyOfflineProgress()
+            refreshHUD()
+            updateNailDepth(animated: false, presentFreshNail: false)
+            if let offline, offline.nailsEarned > 0 || offline.builderBucksEarned > 0 {
+                pendingOfflineSummary = offline
+            }
+            persistGame()
+            performiCloudSync(showToast: false)
+        }
+
+        if !DemoScreenshotSeed.isEnabled {
+            Task {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                await storeManager.updatePurchasedStatus()
+                await storeManager.requestProducts()
+                syncProEntitlement()
+                updateAvailableColors()
+            }
         }
     }
 
@@ -1307,14 +1323,20 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         scrollToSelected(collectionView: handleColorCollectionView, index: selectedHandleColorIndex)
 
         customizationContainerView.isHidden = false
-        customizationContainerView.alpha = 0
-        customizationContainerView.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        if DemoScreenshotSeed.isEnabled || !UIView.areAnimationsEnabled {
+            overlayView.alpha = 1
+            customizationContainerView.alpha = 1
+            customizationContainerView.transform = .identity
+        } else {
+            customizationContainerView.alpha = 0
+            customizationContainerView.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
 
-        UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0.5, options: [], animations: {
-            self.overlayView.alpha = 1
-            self.customizationContainerView.alpha = 1
-            self.customizationContainerView.transform = .identity
-        })
+            UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0.5, options: [], animations: {
+                self.overlayView.alpha = 1
+                self.customizationContainerView.alpha = 1
+                self.customizationContainerView.transform = .identity
+            })
+        }
     }
 
     // --- NEW: Hide Customization Screen Function ---
@@ -1982,6 +2004,9 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
     func startIdleTimer() {
         idleTimer?.invalidate()
+        if DemoScreenshotSeed.isEnabled {
+            return
+        }
         lastTickDate = Date()
         idleTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             self?.idleTick()
@@ -2373,6 +2398,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     /// Shift report first, then the punch card. Runs from the idle tick too, so both wait for
     /// covering screens to close and the punch card also appears when the day rolls over mid-session.
     private func presentReturnSurfacesIfNeeded() {
+        if DemoScreenshotSeed.isEnabled { return }
         guard view.window != nil, !isJobsiteCovered else { return }
         if let summary = pendingOfflineSummary {
             pendingOfflineSummary = nil
@@ -2390,6 +2416,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
     /// Non-intrusive Morning Toolbox punch-card — never blocks hammering.
     func presentDailyBonusIfNeeded() {
+        if DemoScreenshotSeed.isEnabled { return }
         guard let preview = gameModel.dailyBonusPreview() else { return }
         if dailyBonusBanner != nil {
             // The payout follows the current job, and the streak can lapse while the card is up.
