@@ -263,26 +263,24 @@ final class RenovationConfirmViewController: UIViewController {
             icon.heightAnchor.constraint(equalToConstant: 20),
         ])
 
-        let title = UILabel()
-        title.text = "Is now a good time?"
-        title.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
-        title.textColor = ConstructionTheme.ink
-        title.numberOfLines = 0
-        title.setContentHuggingPriority(.required, for: .vertical)
+        let text = UILabel()
+        text.numberOfLines = 0
+        text.setContentHuggingPriority(.required, for: .vertical)
+        text.attributedText = {
+            let titleAttrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 16, weight: .semibold),
+                .foregroundColor: ConstructionTheme.ink
+            ]
+            let bodyAttrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 14, weight: .regular),
+                .foregroundColor: ConstructionTheme.inkSecondary
+            ]
+            let result = NSMutableAttributedString(string: "Is now a good time?\n", attributes: titleAttrs)
+            result.append(NSAttributedString(string: summary.timingHint.text, attributes: bodyAttrs))
+            return result
+        }()
 
-        let body = UILabel()
-        body.text = summary.timingHint.text
-        body.font = UIFont.systemFont(ofSize: 14, weight: .regular)
-        body.textColor = ConstructionTheme.inkSecondary
-        body.numberOfLines = 0
-        body.setContentHuggingPriority(.required, for: .vertical)
-
-        let textStack = UIStackView(arrangedSubviews: [title, body])
-        textStack.axis = .vertical
-        textStack.spacing = 2
-        textStack.alignment = .fill
-
-        let row = UIStackView(arrangedSubviews: [icon, textStack])
+        let row = UIStackView(arrangedSubviews: [icon, text])
         row.axis = .horizontal
         row.alignment = .top
         row.spacing = 10
@@ -336,9 +334,12 @@ final class RenovationConfirmViewController: UIViewController {
 
         let label = UILabel()
         label.text = item.title
-        label.font = ConstructionTheme.yardBodyFont()
+        label.font = UIFont.systemFont(ofSize: 15, weight: .regular)
         label.textColor = ConstructionTheme.ink
         label.numberOfLines = 0
+        label.lineBreakMode = .byWordWrapping
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        label.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
         let row = UIStackView(arrangedSubviews: [badge, label])
         row.axis = .horizontal
