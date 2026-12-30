@@ -77,26 +77,13 @@ enum ConstructionTheme {
         DesignChrome.applyReadableNavigationBar(to: navigationController)
     }
 
+    /// On-screen short form — always goes through `ShortNumberFormatter`.
     static func formatBucks(_ value: Int) -> String {
-        if value >= 1_000_000 {
-            return String(format: "%.1fM", Double(value) / 1_000_000)
-        }
-        if value >= 10_000 {
-            return String(format: "%.1fK", Double(value) / 1_000)
-        }
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        return formatter.string(from: NSNumber(value: value)) ?? "\(value)"
+        ShortNumberFormatter.string(value)
     }
 
     static func formatNailsPerSecond(_ value: Double) -> String {
-        if value < 0.1 {
-            return String(format: "%.2f", value)
-        }
-        if value < 10 {
-            return String(format: "%.1f", value)
-        }
-        return String(format: "%.0f", value)
+        ShortNumberFormatter.string(value)
     }
 
     static func formatDuration(_ seconds: TimeInterval) -> String {
@@ -144,15 +131,15 @@ enum YardRowCopy {
         "\(nailsPerHit) nails/hit — \(blurb)"
     }
 
-    /// Egg, Inc.–style one-line effect for handle rows (big readable number).
+    /// Icon+number effect for handle rows.
     static func handleEffect(nailsPerHit: Int) -> String {
-        "\(nailsPerHit) \(nailsPerHit == 1 ? "nail" : "nails") per hit"
+        "\(ShortNumberFormatter.string(nailsPerHit))/hit"
     }
 
     /// Current → next nails/hit when buying the next grip.
     static func handleUpgradeEffect(from: Int, to: Int) -> String {
         if from > 0 {
-            return "\(from) → \(to) nails per hit"
+            return "\(ShortNumberFormatter.string(from)) → \(ShortNumberFormatter.string(to))/hit"
         }
         return handleEffect(nailsPerHit: to)
     }
@@ -166,21 +153,21 @@ enum YardRowCopy {
         "Locked — unlock \(previousHandleName) first."
     }
 
-    /// Compact helper rate line — numbers first, milestone note second (Egg, Inc. research style).
+    /// Compact helper rate line — icon-friendly numbers only.
     static func helperEffectLine(
         eachPerSecond: Double,
         totalPerSecond: Double,
         owned: Int,
         milestoneMultiplier: Double
     ) -> String {
-        var line = "+\(ConstructionTheme.formatNailsPerSecond(eachPerSecond))/s each"
+        var line = "+\(ShortNumberFormatter.rate(eachPerSecond))"
         if owned > 0 {
-            line += " · \(ConstructionTheme.formatNailsPerSecond(totalPerSecond))/s total"
+            line += " · \(ShortNumberFormatter.rate(totalPerSecond))"
         }
         if milestoneMultiplier > 1.0 {
-            line += " · \(Int(milestoneMultiplier))× milestone"
+            line += " · \(Int(milestoneMultiplier))×"
         } else if let next = GameCatalog.nextCrewMilestone(owned: owned) {
-            line += " · next milestone at \(next.ownedRequired)"
+            line += " · →\(next.ownedRequired)"
         }
         return line
     }
@@ -196,12 +183,13 @@ enum YardRowCopy {
     }
 
     static func jobCurrentEffect(progress: Int, required: Int, reward: Int) -> String {
-        "\(progress)/\(required) nails · Pays \(ShopProductCopy.formatExactCount(reward)) Builder Bucks"
+        let bar = ShortNumberFormatter.progress(current: progress, total: required)
+        return "\(bar) · +\(ShortNumberFormatter.string(reward))"
     }
 
-    /// Prestige headline — Egg, Inc. Soul Egg gain number, adapted to Blueprints.
+    /// Prestige headline — boost as +% above base, matching Progress / Renovation.
     static func renovationGainEffect(_ preview: BlueprintRenovationPreview) -> String {
-        "+\(preview.blueprintsToEarn) Blueprints · \(formatMultiplier(preview.currentMultiplier)) → \(formatMultiplier(preview.resultingMultiplier)) production"
+        "+\(preview.blueprintsToEarn) · \(BlueprintCopy.boostLabel(multiplier: preview.currentMultiplier)) → \(BlueprintCopy.boostLabel(multiplier: preview.resultingMultiplier))"
     }
 
     static func helperTitle(name: String, owned: Int) -> String {
@@ -247,10 +235,9 @@ enum YardRowCopy {
         case .one:
             return buyButtonTitle(cost: totalCost)
         case .ten:
-            return "Hire 10 · \(ConstructionTheme.formatBucks(totalCost))"
+            return "×10 · \(ShortNumberFormatter.string(totalCost))"
         case .max:
-            // With nothing affordable the quote is the price of the next one.
-            return "Hire \(max(quantity, 1)) · \(ConstructionTheme.formatBucks(totalCost))"
+            return "×\(max(quantity, 1)) · \(ShortNumberFormatter.string(totalCost))"
         }
     }
 
@@ -278,28 +265,29 @@ enum YardRowCopy {
     }
 
     static func jobCompletedDetail(reward: Int) -> String {
-        "Completed · +\(ShopProductCopy.formatExactCount(reward)) Builder Bucks"
+        "+\(ShortNumberFormatter.string(reward))"
     }
 
     static func jobUnlockedDetail(required: Int, reward: Int) -> String {
-        "Ready · \(ShopProductCopy.formatExactCount(required)) nails · \(ShopProductCopy.formatExactCount(reward)) Builder Bucks"
+        "\(ShortNumberFormatter.string(required)) · +\(ShortNumberFormatter.string(reward))"
     }
 
     static func jobLockedDetail() -> String {
-        "Locked — finish earlier jobs to unlock"
+        "Locked"
     }
 
-    /// Compact cost on the buy pill; full “Builder Bucks” lives in spokenTitle / detail.
+    /// Compact cost on the buy pill (coin icon + short number in the cell).
+    /// Full “Builder Bucks” lives in spokenTitle / VoiceOver.
     static func buyButtonTitle(cost: Int, wallet: Int? = nil) -> String {
         if let wallet, wallet < cost {
             return cantAffordButtonTitle(cost: cost, wallet: wallet)
         }
-        return "Buy · \(ConstructionTheme.formatBucks(cost))"
+        return ShortNumberFormatter.string(cost)
     }
 
     static func cantAffordButtonTitle(cost: Int, wallet: Int) -> String {
         let shortfall = max(cost - wallet, 0)
-        return "Need \(ConstructionTheme.formatBucks(shortfall)) more"
+        return "+\(ShortNumberFormatter.string(shortfall))"
     }
 
     static func buySpokenTitle(itemName: String, cost: Int, wallet: Int) -> String {
@@ -313,9 +301,9 @@ enum YardRowCopy {
     static func blueprintPerkButtonTitle(cost: Int, unspentBlueprints: Int) -> String {
         if unspentBlueprints < cost {
             let shortfall = cost - unspentBlueprints
-            return "Need \(shortfall) more BP"
+            return "+\(shortfall)"
         }
-        return "Draft · \(cost) BP"
+        return "\(cost)"
     }
 
     static func blueprintPerkSpokenTitle(name: String, cost: Int, unspentBlueprints: Int) -> String {
@@ -390,10 +378,9 @@ enum YardRowCopy {
             effect = "\(pct)% cheaper helpers"
         }
         if rank >= perk.maxRank {
-            return "Maxed · \(effect)"
+            return effect
         }
-        // Cost / shortfall lives on the Draft button — effect line stays the Egg, Inc.–style number preview.
-        return "Next: \(effect)"
+        return effect
     }
 
     static func crewSynergyDetail(
@@ -435,11 +422,13 @@ enum MenuClarityCopy {
         Option(title: "Leaderboard", accessibilityHint: "Opens Game Center leaderboard for Hammer!"),
         Option(title: "Workshop Trophy Shelf", accessibilityHint: "Opens trophies and Craftsmanship Marks"),
         Option(title: "Customize Workshop", accessibilityHint: "Paint hammer colors, nail finishes, and board stains"),
-        Option(title: "Jobsite Shop", accessibilityHint: "Buy Builder Bucks crates, Pro Hammer, and color packs"),
-        Option(title: "Contractor Yard", accessibilityHint: "Spend Builder Bucks on handles, helpers, perks, and jobs"),
+        Option(title: "Progress", accessibilityHint: "Opens a glanceable summary of your jobsite"),
         Option(title: "Jobsite Settings", accessibilityHint: "Sound, haptics, Hammer Side, Game Center, and Restore Purchases"),
         Option(title: "Share Build Card", accessibilityHint: "Share your Workshop Build Card image")
     ]
+
+    /// Titles that must never appear in the burger menu (they live on the side nail Shop).
+    static let shopHubMenuTitles: Set<String> = ["Jobsite Shop", "Contractor Yard"]
 }
 
 /// Pure Shop row / section copy — unit-tested without StoreKit Product cells.

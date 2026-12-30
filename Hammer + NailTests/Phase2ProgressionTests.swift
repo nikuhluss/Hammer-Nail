@@ -314,7 +314,8 @@ struct Phase2ProgressionTests {
         #expect(detail.contains("earned Builder Bucks"))
         #expect(detail.contains("350 unspent purchased Builder Bucks"))
         #expect(!YardRowCopy.renovationPreviewDetail(preview, purchasedBuilderBucks: 0).contains("purchased Builder Bucks"))
-        #expect(YardRowCopy.renovationGainEffect(preview).contains("Blueprints"))
+        #expect(YardRowCopy.renovationGainEffect(preview).contains("+"))
+        #expect(YardRowCopy.renovationGainEffect(preview).contains("%"))
 
         #expect(model.performBlueprintRenovation().success)
         #expect(model.state.builderBucks == 350)

@@ -13,6 +13,7 @@ enum PlayerFeedbackPreferences {
     private static let soundKey = "jobsite.soundEnabled"
     private static let hapticsKey = "jobsite.hapticsEnabled"
     private static let hammerSideKey = "jobsite.hammerSide"
+    private static let blueprintsTipKey = "jobsite.blueprintsTipSeen"
     /// Separate from the GameState save blob so schema v1–v4 stays untouched.
     private static let hammerSideiCloudKey = "jobsite.hammerSide"
 
@@ -125,6 +126,12 @@ enum PlayerFeedbackPreferences {
         }
     }
 
+    /// First-time Blueprints tip — shown once, never again. Not part of the GameState save.
+    static var hasSeenBlueprintsTip: Bool {
+        get { locked { store.bool(forKey: blueprintsTipKey) } }
+        set { locked { store.set(newValue, forKey: blueprintsTipKey) } }
+    }
+
     static func resetToDefaults() {
         locked { resetToDefaultsUnlocked() }
     }
@@ -133,6 +140,7 @@ enum PlayerFeedbackPreferences {
         store.removeObject(forKey: soundKey)
         store.removeObject(forKey: hapticsKey)
         store.removeObject(forKey: hammerSideKey)
+        store.removeObject(forKey: blueprintsTipKey)
         iCloudStore()?.removeObject(forKey: hammerSideiCloudKey)
     }
 }

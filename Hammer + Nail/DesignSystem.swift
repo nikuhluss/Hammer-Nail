@@ -543,7 +543,7 @@ final class DesignStitchView: UIView {
 
 /// Small vector icons in Assets.xcassets/Doodles, drawn in the celebration art style.
 enum DesignDoodle: String, CaseIterable {
-    case lock, check, coin, sparkle, hammer, star, palette, gear, card, menu, close
+    case lock, check, coin, sparkle, hammer, nail, star, palette, gear, card, menu, close
     case sound, haptics, controller, cloud, restore, shield, help, heart, info, clock, house
 
     var assetName: String { "doodle-" + rawValue }

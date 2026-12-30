@@ -128,7 +128,7 @@ enum NextGoalAdvisor {
         if let preview = model.renovationPreview {
             let cue = NextGoalCue(
                 kind: .renovation,
-                title: "Blueprint Renovation",
+                title: "Renovate",
                 detail: "Ready · Open Yard",
                 progress: nil
             )

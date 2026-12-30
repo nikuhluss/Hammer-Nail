@@ -7,25 +7,26 @@ struct MenuClarityCopyTests {
     @Test func burgerMenuUsesBrandAndDestinationTitles() {
         #expect(MenuClarityCopy.panelTitle == "Hammer!")
         #expect(MenuClarityCopy.panelSubtitle == "Jobsite menu")
-        #expect(MenuClarityCopy.options.count == 7)
+        #expect(MenuClarityCopy.options.count == 6)
         #expect(MenuClarityCopy.options.map(\.title) == [
             "Leaderboard",
             "Workshop Trophy Shelf",
             "Customize Workshop",
-            "Jobsite Shop",
-            "Contractor Yard",
+            "Progress",
             "Jobsite Settings",
             "Share Build Card"
         ])
         for option in MenuClarityCopy.options {
             #expect(!option.accessibilityHint.isEmpty)
         }
+        #expect(!MenuClarityCopy.options.map(\.title).contains("Jobsite Shop"))
+        #expect(!MenuClarityCopy.options.map(\.title).contains("Contractor Yard"))
     }
 
     @Test func yardBuyButtonsPreferBuyVerbAndShortfallCopy() {
-        #expect(YardRowCopy.buyButtonTitle(cost: 15) == "Buy · 15")
-        #expect(YardRowCopy.buyButtonTitle(cost: 15, wallet: 15) == "Buy · 15")
-        #expect(YardRowCopy.buyButtonTitle(cost: 15, wallet: 10) == "Need 5 more")
+        #expect(YardRowCopy.buyButtonTitle(cost: 15) == "15")
+        #expect(YardRowCopy.buyButtonTitle(cost: 15, wallet: 15) == "15")
+        #expect(YardRowCopy.buyButtonTitle(cost: 15, wallet: 10) == "+5")
         #expect(
             YardRowCopy.buySpokenTitle(itemName: "Worn Grip", cost: 15, wallet: 10)
                 == "Can't afford Worn Grip. Need 5 more Builder Bucks"
@@ -39,11 +40,11 @@ struct MenuClarityCopyTests {
     @Test func helperHireButtonsSpellOutBulkAndShortfall() {
         #expect(
             YardRowCopy.helperBuyButtonTitle(quantity: 1, totalCost: 50, buyQuantity: .one)
-                == "Buy · 50"
+                == "50"
         )
         #expect(
             YardRowCopy.helperBuyButtonTitle(quantity: 10, totalCost: 1_200, buyQuantity: .ten)
-                == "Hire 10 · \(ConstructionTheme.formatBucks(1_200))"
+                == "×10 · \(ConstructionTheme.formatBucks(1_200))"
         )
         #expect(
             YardRowCopy.helperBuyButtonTitle(
@@ -51,7 +52,7 @@ struct MenuClarityCopyTests {
                 totalCost: 1_200,
                 buyQuantity: .ten,
                 wallet: 100
-            ) == "Need \(ConstructionTheme.formatBucks(1_100)) more"
+            ) == "+\(ConstructionTheme.formatBucks(1_100))"
         )
         #expect(
             YardRowCopy.helperBuySpokenTitle(

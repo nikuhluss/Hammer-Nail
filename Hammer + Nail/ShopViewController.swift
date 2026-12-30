@@ -295,6 +295,8 @@ final class ProductCell: UITableViewCell {
 final class ShopViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
 
     var storeManager: StoreManager!
+    /// When true, close is owned by `ShopHubViewController`.
+    var embedsInShopHub = false
 
     private enum Section: Int, CaseIterable {
         case pro
@@ -383,16 +385,18 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
     }
 
     private func setupNavigationBar() {
-        navigationItem.title = "Jobsite Shop"
-        navigationItem.rightBarButtonItem = UIBarButtonItem(
-            barButtonSystemItem: .done,
-            target: self,
-            action: #selector(closeButtonTapped)
-        )
-        if let nav = navigationController {
-            // The Shop palette is fixed and light; in Dark Mode system bar buttons turn white on cream.
-            nav.overrideUserInterfaceStyle = .light
-            ConstructionTheme.applyReadableNavigationBar(to: nav)
+        navigationItem.title = embedsInShopHub ? nil : "Jobsite Shop"
+        if !embedsInShopHub {
+            navigationItem.rightBarButtonItem = UIBarButtonItem(
+                barButtonSystemItem: .done,
+                target: self,
+                action: #selector(closeButtonTapped)
+            )
+            if let nav = navigationController {
+                // The Shop palette is fixed and light; in Dark Mode system bar buttons turn white on cream.
+                nav.overrideUserInterfaceStyle = .light
+                ConstructionTheme.applyReadableNavigationBar(to: nav)
+            }
         }
     }
 

@@ -122,8 +122,8 @@ final class WelcomeBackViewController: UIViewController {
         continueButton.addTarget(self, action: #selector(continueTapped), for: .touchUpInside)
         continueButton.translatesAutoresizingMaskIntoConstraints = false
 
-        DesignChrome.styleButton(yardButton, .secondary, title: "Open Contractor Yard")
-        yardButton.accessibilityLabel = "Open Contractor Yard"
+        DesignChrome.styleButton(yardButton, .secondary, title: "Open Shop")
+        yardButton.accessibilityLabel = "Open Shop"
         yardButton.accessibilityHint = "Spend Builder Bucks on handles, helpers, and upgrades"
         yardButton.addTarget(self, action: #selector(yardTapped), for: .touchUpInside)
         yardButton.translatesAutoresizingMaskIntoConstraints = false
