@@ -78,9 +78,22 @@ let art = DesignArt.tile(.job(jobID: job.id))
 Use `styleLegacyButton` only where code changes a button's fill in place.
 
 HUD goal cues follow the same palette: honey wash for **Ready:**, sage wash
-with a star for **New:** nudges (helpers, synergies, perks), and cream for
-progress. Mid-job stage payments use a honey-wash floating chip
-(`+N Builder Bucks`) so they match Sweet Spot feedback without a job banner.
+with a star for **New:** nudges (helpers, perks), and cream for progress.
+
+## Nothing blocks a tap
+
+Four rules, defined in `JobsiteLayout.swift`:
+
+1. Every control has its own space. Two controls never overlap.
+2. Every control is at least 44 points tall and wide.
+3. Messages (toasts, job banners, the rush timer) never take touches and never sit on a control.
+4. The Golden Nail only lands in the open play area, above everything else in it.
+
+Two more follow from them. Only one message shows at a time, and it waits if another screen is open.
+A Store row that has just moved ignores taps for a moment, so nobody buys the wrong thing.
+
+`TapSafetyTests` builds every tab at four sizes, from a small iPhone to a 13-inch iPad, and fails if
+a button is too small, overlapped, or covered. A new screen should be added to that test.
 
 ## Illustrations
 

@@ -28,7 +28,7 @@ final class ASCScreenshotUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         capture(name: scenes[1])
 
-        openTab(app, "special")
+        openTab(app, "more")
         let customize = app.buttons["customize.hammer"]
         scrollUntilHittable(customize, in: app)
         XCTAssertTrue(customize.waitForExistence(timeout: 5), "Customize button missing")
@@ -63,7 +63,8 @@ final class ASCScreenshotUITests: XCTestCase {
         app.buttons["closeSkillTree"].tap()
         Thread.sleep(forTimeInterval: 1)
 
-        openTab(app, "stats")
+        openTab(app, "more")
+        app.buttons["more.stats"].tap()
         let marks = app.buttons["stats.marks"]
         scrollUntilHittable(marks, in: app)
         XCTAssertTrue(marks.waitForExistence(timeout: 5), "Trophy shelf button missing")
@@ -76,11 +77,8 @@ final class ASCScreenshotUITests: XCTestCase {
     @MainActor
     func testCaptureDesignSystemExtras() throws {
         let app = launch()
-        openTab(app, "special")
-        capture(name: "07-special")
-        openTab(app, "stats")
-        capture(name: "08-stats")
-        openTab(app, "special")
+        openTab(app, "renovate")
+        capture(name: "07-renovate")
         let tree = app.buttons["openSkillTree"]
         scrollUntilHittable(tree, in: app)
         tree.tap()
@@ -129,10 +127,10 @@ final class ASCScreenshotUITests: XCTestCase {
     @MainActor
     private func openRenovationConfirm(_ app: XCUIApplication) {
         openTab(app, "build")
-        openTab(app, "special")
+        openTab(app, "renovate")
         let review = app.buttons["renovationReviewButton"]
         XCTAssertTrue(review.waitForExistence(timeout: 5), "Renovation button missing")
-        // The Special tab keeps its scroll position, so come back to the top first.
+        // The Renovate tab keeps its scroll position, so come back to the top first.
         for _ in 0..<3 where !review.isHittable { app.scrollViews.firstMatch.swipeDown() }
         review.tap()
         let screen = app.descendants(matching: .any)["renovationConfirmScreen"]

@@ -8,13 +8,8 @@ struct StateTierTests {
         let old = Date(timeIntervalSinceReferenceDate: 500_000)
         var state = DemoScreenshotSeed.makeState(now: old)
         state.creditedTransactionIDs = ["tx-1"]
-        state.dailyCheckInDayKey = "2016-11-06"
-        state.dailyCheckInLastClaimDate = old
         state.equippedNailFinishID = "nail.brass"
         state.equippedBoardStainID = "stain.honeyOak"
-        state.lastFetchDate = old
-        state.nightShiftOn = true
-        state.powerSwingsOn = true
         state.saveEpoch = 3
         return GameState.migrated(from: state)
     }
@@ -27,7 +22,7 @@ struct StateTierTests {
     @Test func busyFixtureTouchesEveryField() throws {
         let busy = try fields(busyState())
         let fresh = try fields(.fresh(now: Date(timeIntervalSinceReferenceDate: 0)))
-        for key in GameState.CodingKeys.allCases where key != .schemaVersion {
+        for key in GameState.CodingKeys.allCases where key != .schemaVersion && key != .retiredSynergyIDs {
             #expect(busy[key.rawValue] != fresh[key.rawValue], "\(key.rawValue) is still at its default")
         }
     }
@@ -46,8 +41,6 @@ struct StateTierTests {
             switch (GameState.tier(of: key), key) {
             case (.run, .builderBucks):
                 #expect(after.builderBucks == before.purchasedBuilderBucks)
-            case (.run, .ownedUpgradeIDs):
-                #expect(after.ownedUpgradeIDs == before.keptUpgradeIDs)
             case (.run, _):
                 #expect(new[name] == fresh[name], "\(name) should reset")
             default:
@@ -70,15 +63,11 @@ struct StateTierTests {
     @Test func renovationNeverTouchesScreenPreferences() throws {
         let defaults = try #require(UserDefaults(suiteName: "tier-\(UUID().uuidString)"))
         PlayerFeedbackPreferences.withIsolatedTestStores(defaults: defaults) {
-            PlayerFeedbackPreferences.quickButtons = [.dog]
             PlayerFeedbackPreferences.wallColor = .meadow
             PlayerFeedbackPreferences.storeQuantity = .hundred
-            PlayerFeedbackPreferences.isSellingInStore = true
             GameModel(state: busyState()).performBlueprintRenovation()
-            #expect(PlayerFeedbackPreferences.quickButtons == [.dog])
             #expect(PlayerFeedbackPreferences.wallColor == .meadow)
             #expect(PlayerFeedbackPreferences.storeQuantity == .hundred)
-            #expect(PlayerFeedbackPreferences.isSellingInStore)
         }
     }
 
@@ -100,9 +89,8 @@ struct StateTierTests {
         var old = try fields(DemoScreenshotSeed.makeState())
         for key in GameState.CodingKeys.allCases {
             switch key {
-            case .ownedUpgradeIDs, .activeSeason, .dogLevel, .dogTrick, .nightShiftOn, .powerSwingsOn, .powerCharges,
-                 .runStartedAt, .unlockedSkillNodeIDs, .keptUpgradeIDs, .gameStartedAt, .lifetimeTaps,
-                 .lifetimeHandNails, .lastFetchDate, .saveEpoch:
+            case .ownedUpgradeIDs, .runStartedAt, .unlockedSkillNodeIDs, .gameStartedAt, .lifetimeTaps,
+                 .lifetimeHandNails, .saveEpoch:
                 old[key.rawValue] = nil
             default: break
             }
@@ -111,7 +99,7 @@ struct StateTierTests {
         let data = try JSONSerialization.data(withJSONObject: old)
         let state = GameState.migrated(from: try JSONDecoder().decode(GameState.self, from: data))
         #expect(state.schemaVersion == GameState.currentSchemaVersion)
-        #expect(state.totalNailsHammered == 62_000_000)
+        #expect(state.totalNailsHammered == 412_000_000)
         #expect(state.ownedUpgradeIDs.isEmpty)
         #expect(state.gameStartedAt == state.lastSaveDate)
         // Players who already renovated find the tree open, with the perks they bought.
@@ -222,9 +210,24 @@ struct StateTierTests {
     @Test func mergeKeepsTreeNodesFromBothDevices() {
         var phone = busyState()
         var pad = busyState()
-        phone.unlockedSkillNodeIDs = [SkillNodeID.shopDog.rawValue]
-        pad.unlockedSkillNodeIDs = [SkillNodeID.powerSwings.rawValue]
+        phone.unlockedSkillNodeIDs = [SkillNodeID.lastingShine.rawValue]
+        pad.unlockedSkillNodeIDs = [SkillNodeID.bulkSupplier.rawValue]
         let merged = GamePersistence.mergeSaves(local: phone, remote: pad)
-        #expect(Set(merged.unlockedSkillNodeIDs) == [SkillNodeID.shopDog.rawValue, SkillNodeID.powerSwings.rawValue])
+        #expect(Set(merged.unlockedSkillNodeIDs) == [SkillNodeID.lastingShine.rawValue, SkillNodeID.bulkSupplier.rawValue])
+    }
+
+    @Test func mergeNeverMixesTwoRuns() {
+        // The phone renovated and just started over. The pad still holds the old, richer run.
+        var pad = busyState()
+        pad.purchasedBuilderBucks = 0
+        var phone = pad
+        phone.renovationCount += 1
+        phone.beginNewRun(now: Date())
+        phone.totalNailsHammered += 10
+        let merged = GamePersistence.mergeSaves(local: phone, remote: pad)
+        #expect(merged.runNailsHammered == 0)
+        #expect(merged.builderBucks == 0)
+        #expect(merged.handleTier == 0)
+        #expect(merged.ownedUpgradeIDs.isEmpty)
     }
 }

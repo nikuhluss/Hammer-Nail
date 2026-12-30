@@ -25,24 +25,21 @@ extension GameState {
     static func tier(of key: CodingKeys) -> SaveTier {
         switch key {
         case .runNailsHammered, .builderBucks, .currentJobIndex, .currentJobProgress, .helperCounts,
-             .ownedUpgradeIDs, .activeSeason, .dogLevel, .dogTrick, .nightShiftOn, .powerSwingsOn,
-             .powerCharges, .runStartedAt:
+             .handleTier, .ownedUpgradeIDs, .runStartedAt:
             return .run
-        case .totalNailsHammered, .handleTier, .blueprints, .totalBlueprintsEarned, .renovationCount,
-             .blueprintPerkRanks, .unlockedSynergies, .dailyCheckInDayKey, .dailyCheckInStreak,
-             .dailyCheckInLastClaimDate, .lifetimeCompletedJobIDs, .lifetimeWorkOrdersCompleted,
+        case .totalNailsHammered, .blueprints, .totalBlueprintsEarned, .renovationCount,
+             .blueprintPerkRanks, .lifetimeCompletedJobIDs, .lifetimeWorkOrdersCompleted,
              .lifetimeGoldenNailsCaught, .unlockedCosmeticIDs, .equippedNailFinishID, .equippedBoardStainID,
-             .unlockedAchievementIDs, .unlockedSkillNodeIDs, .keptUpgradeIDs, .gameStartedAt, .lifetimeTaps,
-             .lifetimeHandNails, .lastFetchDate:
+             .unlockedAchievementIDs, .unlockedSkillNodeIDs, .gameStartedAt, .lifetimeTaps, .lifetimeHandNails:
             return .meta
         case .hasProHammer, .purchasedBuilderBucks, .creditedTransactionIDs:
             return .paid
-        case .schemaVersion, .lastSaveDate, .saveEpoch:
+        case .schemaVersion, .lastSaveDate, .saveEpoch, .retiredSynergyIDs:
             return .envelope
         }
     }
 
-    /// Soft reset. Unspent purchased Builder Bucks and Kept Tools carry into the new run.
+    /// Soft reset: the whole Store goes back on the shelf. Unspent purchased Builder Bucks carry over.
     mutating func beginNewRun(now: Date) {
         let clean = GameState.fresh(now: now)
         runNailsHammered = clean.runNailsHammered
@@ -50,13 +47,8 @@ extension GameState {
         currentJobIndex = clean.currentJobIndex
         currentJobProgress = clean.currentJobProgress
         helperCounts = clean.helperCounts
-        ownedUpgradeIDs = keptUpgradeIDs
-        activeSeason = clean.activeSeason
-        dogLevel = clean.dogLevel
-        dogTrick = clean.dogTrick
-        nightShiftOn = clean.nightShiftOn
-        powerSwingsOn = clean.powerSwingsOn
-        powerCharges = clean.powerCharges
+        handleTier = clean.handleTier
+        ownedUpgradeIDs = clean.ownedUpgradeIDs
         runStartedAt = now
     }
 

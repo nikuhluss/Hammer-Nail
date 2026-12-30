@@ -2,12 +2,12 @@
 //  StatsViewController.swift
 //  Hammer + Nail
 //
-//  The Stats tab. Reads the game, never changes it.
+//  Stats, opened from the More tab. Reads the game, never changes it.
 //
 
 import UIKit
 
-/// The numbers on the Stats tab, grouped. No views, so it can be tested on its own.
+/// The numbers on the Stats screen, grouped. No views, so it can be tested on its own.
 enum StatsReport {
     struct Row: Equatable {
         let label: String
@@ -108,6 +108,10 @@ final class StatsViewController: PageViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        title = "Stats"
+        navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in
+            self?.dismiss(animated: true)
+        })
         let column = installPageColumn(in: view, spacing: DesignSpacing.sm)
 
         let numbers = PageCard(title: "Numbers")
@@ -118,13 +122,19 @@ final class StatsViewController: PageViewController {
         let upgrades = PageCard(title: "Upgrades", art: .yardPurchase(.handle))
         let showUpgrades = DesignChrome.makeButton(.secondary, title: "View upgrades")
         showUpgrades.accessibilityIdentifier = "stats.upgrades"
-        showUpgrades.addAction(UIAction { [weak self] _ in self?.host.openOwnedUpgrades() }, for: .touchUpInside)
+        showUpgrades.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            self.navigationController?.pushViewController(OwnedUpgradesViewController(host: self.host), animated: true)
+        }, for: .touchUpInside)
         upgrades.add(upgradesLabel, upgradesBar, showUpgrades)
 
         let marks = PageCard(title: "Craftsmanship Marks", art: .achievement)
         let showMarks = DesignChrome.makeButton(.secondary, title: "View marks and trophies")
         showMarks.accessibilityIdentifier = "stats.marks"
-        showMarks.addAction(UIAction { [weak self] _ in self?.host.openWorkshop() }, for: .touchUpInside)
+        showMarks.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            self.navigationController?.pushViewController(WorkshopViewController(gameModel: self.model), animated: true)
+        }, for: .touchUpInside)
         marks.add(marksLabel, marksBar, sawdustLabel, showMarks)
 
         for bar in [upgradesBar, marksBar] {

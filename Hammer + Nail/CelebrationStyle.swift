@@ -150,7 +150,6 @@ struct CelebrationContent: Equatable {
         case .handle: title = "New Handle!"
         case .helper: title = "Crew Hired!"
         case .perk: title = "Perk Unlocked!"
-        case .synergy: title = "Synergy Unlocked!"
         }
         return CelebrationContent(
             stamp: success ? "EQUIPPED" : "HOLD UP",
@@ -184,19 +183,6 @@ struct CelebrationContent: Equatable {
             theme: .brass,
             artKind: .goldenNail,
             spokenMessage: "\(reward) from the Golden Nail."
-        )
-    }
-
-    static func toolboxStamped(streakDay: Int, bucks: Int, jobSharePercent: Int) -> CelebrationContent {
-        let line = "Day \(streakDay)/7 · +\(ConstructionTheme.formatBucks(bucks)) Builder Bucks"
-        return CelebrationContent(
-            stamp: "STAMPED!",
-            title: "Toolbox Stamped",
-            message: line,
-            intensity: .medium,
-            theme: .stampGreen,
-            artKind: .toolboxStamp,
-            spokenMessage: "\(line) (\(jobSharePercent)% of job)."
         )
     }
 

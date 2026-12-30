@@ -117,9 +117,6 @@ struct RenovationSummary: Equatable {
         renovationCount: Int
     ) -> RenovationTimingHint {
         let ratio = resultingMultiplier / max(currentMultiplier, 0.01)
-        if renovationCount == 0 {
-            return RenovationTimingHint(kind: .strong, text: "Great time!")
-        }
         if ratio >= 1.45 {
             return RenovationTimingHint(kind: .strong, text: "Great time!")
         }
@@ -134,22 +131,19 @@ struct RenovationSummary: Equatable {
 
     static func resetItems() -> [RenovationListItem] {
         [
-            RenovationListItem(symbolName: "list.bullet.clipboard", title: "Jobs"),
             RenovationListItem(symbolName: "person.3", title: "Helpers"),
+            RenovationListItem(symbolName: "hammer", title: "Upgrades"),
             RenovationListItem(symbolName: "dollarsign.circle", title: "Earned bucks"),
-            RenovationListItem(symbolName: "hammer", title: "Run nails"),
+            RenovationListItem(symbolName: "list.bullet.clipboard", title: "Jobs"),
         ]
     }
 
     static func keepItems(purchasedBuilderBucks: Int, starterToolboxBucks: Int) -> [RenovationListItem] {
         var items: [RenovationListItem] = [
-            RenovationListItem(symbolName: "hand.raised.fill", title: "Handles"),
-            RenovationListItem(symbolName: "star.circle.fill", title: "Perks"),
-            RenovationListItem(symbolName: "person.line.dotted.person.fill", title: "Synergies"),
+            RenovationListItem(symbolName: "star.circle.fill", title: "Blueprint tree"),
+            RenovationListItem(symbolName: "trophy.fill", title: "Achievements"),
             RenovationListItem(symbolName: "paintpalette.fill", title: "Looks"),
-            RenovationListItem(symbolName: "trophy.fill", title: "Trophies"),
-            RenovationListItem(symbolName: "bolt.badge.checkmark.fill", title: "Pro"),
-            RenovationListItem(symbolName: "sum", title: "All nails"),
+            RenovationListItem(symbolName: "bolt.badge.checkmark.fill", title: "Purchases"),
         ]
         if purchasedBuilderBucks > 0 {
             items.insert(
@@ -173,8 +167,8 @@ struct RenovationSummary: Equatable {
 
     private static func secondConfirmBody(preview: BlueprintRenovationPreview, purchasedBuilderBucks: Int) -> String {
         var lines = [
-            "+\(preview.blueprintsToEarn) Blueprints. Restart at Hang a Picture Frame.",
-            "Helpers, jobs, and earned Builder Bucks reset.",
+            "+\(preview.blueprintsToEarn) Blueprint\(preview.blueprintsToEarn == 1 ? "" : "s"). Back to the first nail.",
+            "Helpers, upgrades, jobs, and earned Builder Bucks reset.",
         ]
         if purchasedBuilderBucks > 0 {
             lines.append(

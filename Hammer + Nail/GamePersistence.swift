@@ -467,16 +467,13 @@ enum GamePersistence {
             return GameState.migrated(from: merged)
         }
 
-        // Prefer the save with higher lifetime nails; tie-break on lastSaveDate.
+        // The save that has renovated more is further along, then lifetime nails, then the later save.
         let primary: GameState
         let secondary: GameState
-        if localM.totalNailsHammered > remoteM.totalNailsHammered {
-            primary = localM
-            secondary = remoteM
-        } else if remoteM.totalNailsHammered > localM.totalNailsHammered {
-            primary = remoteM
-            secondary = localM
-        } else if localM.lastSaveDate >= remoteM.lastSaveDate {
+        func progress(_ state: GameState) -> (Int, Int, Date) {
+            (state.renovationCount, state.totalNailsHammered, state.lastSaveDate)
+        }
+        if progress(localM) >= progress(remoteM) {
             primary = localM
             secondary = remoteM
         } else {
@@ -487,21 +484,18 @@ enum GamePersistence {
         var merged = primary
 
         merged.totalNailsHammered = max(localM.totalNailsHammered, remoteM.totalNailsHammered)
-        merged.runNailsHammered = max(localM.runNailsHammered, remoteM.runNailsHammered)
         merged.totalBlueprintsEarned = max(localM.totalBlueprintsEarned, remoteM.totalBlueprintsEarned)
         merged.blueprints = max(localM.blueprints, remoteM.blueprints)
         merged.renovationCount = max(localM.renovationCount, remoteM.renovationCount)
-        merged.handleTier = max(localM.handleTier, remoteM.handleTier)
         merged.hasProHammer = localM.hasProHammer || remoteM.hasProHammer
         merged.lifetimeWorkOrdersCompleted = max(localM.lifetimeWorkOrdersCompleted, remoteM.lifetimeWorkOrdersCompleted)
         merged.lifetimeGoldenNailsCaught = max(localM.lifetimeGoldenNailsCaught, remoteM.lifetimeGoldenNailsCaught)
         merged.purchasedBuilderBucks = max(localM.purchasedBuilderBucks, remoteM.purchasedBuilderBucks)
-        merged.builderBucks = max(max(localM.builderBucks, remoteM.builderBucks), merged.purchasedBuilderBucks)
+        merged.builderBucks = max(merged.builderBucks, merged.purchasedBuilderBucks)
 
         merged.lifetimeCompletedJobIDs = Array(Set(localM.lifetimeCompletedJobIDs + remoteM.lifetimeCompletedJobIDs)).sorted()
         merged.unlockedCosmeticIDs = Array(Set(localM.unlockedCosmeticIDs + remoteM.unlockedCosmeticIDs)).sorted()
         merged.unlockedAchievementIDs = Array(Set(localM.unlockedAchievementIDs + remoteM.unlockedAchievementIDs)).sorted()
-        merged.unlockedSynergies = Array(Set(localM.unlockedSynergies + remoteM.unlockedSynergies)).sorted()
         merged.creditedTransactionIDs = Array(
             Set(localM.creditedTransactionIDs + remoteM.creditedTransactionIDs)
         ).sorted().suffix(200).map { $0 }
@@ -510,9 +504,12 @@ enum GamePersistence {
         merged.lifetimeTaps = max(localM.lifetimeTaps, remoteM.lifetimeTaps)
         merged.lifetimeHandNails = max(localM.lifetimeHandNails, remoteM.lifetimeHandNails)
         merged.gameStartedAt = min(localM.gameStartedAt, remoteM.gameStartedAt)
-        merged.lastFetchDate = [localM.lastFetchDate, remoteM.lastFetchDate].compactMap { $0 }.max()
-        // Upgrades follow the leading save, plus the other device's when both are on the same run.
+        // The run follows the leading save. A finished run on the other device must not leak into it,
+        // but when both are on the same run the player keeps the best of each.
         if localM.renovationCount == remoteM.renovationCount {
+            merged.runNailsHammered = max(localM.runNailsHammered, remoteM.runNailsHammered)
+            merged.builderBucks = max(localM.builderBucks, remoteM.builderBucks, merged.purchasedBuilderBucks)
+            merged.handleTier = max(localM.handleTier, remoteM.handleTier)
             merged.ownedUpgradeIDs = Array(Set(localM.ownedUpgradeIDs + remoteM.ownedUpgradeIDs))
         }
 
@@ -539,15 +536,6 @@ enum GamePersistence {
             } else {
                 merged.equippedBoardStainID = EarnableCosmeticCatalog.defaultBoardStainID
             }
-        }
-
-        // Daily check-in: keep the more recent claim.
-        let localClaim = localM.dailyCheckInLastClaimDate ?? .distantPast
-        let remoteClaim = remoteM.dailyCheckInLastClaimDate ?? .distantPast
-        if remoteClaim > localClaim {
-            merged.dailyCheckInDayKey = remoteM.dailyCheckInDayKey
-            merged.dailyCheckInStreak = remoteM.dailyCheckInStreak
-            merged.dailyCheckInLastClaimDate = remoteM.dailyCheckInLastClaimDate
         }
 
         merged.lastSaveDate = max(localM.lastSaveDate, remoteM.lastSaveDate)

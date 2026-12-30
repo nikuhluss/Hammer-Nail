@@ -39,13 +39,11 @@ class PageViewController: UIViewController {
 
 enum RowIcon: Equatable {
     case art(CelebrationArtKind)
-    case synergy(CrewSynergyID)
     case silhouette(CelebrationArtKind)
 
     var image: UIImage {
         switch self {
         case .art(let kind): return DesignArt.tile(kind, size: 52)
-        case .synergy(let id): return Phase3Chrome.synergyPairImage(id: id)
         case .silhouette(let kind):
             // A dark cut-out of the real art with a question mark: a hint, not a spoiler.
             let bounds = CGRect(x: 0, y: 0, width: 52, height: 52)
@@ -67,7 +65,6 @@ enum RowIcon: Equatable {
 struct StoreRowModel: Equatable {
     enum Kind: Equatable {
         case buy
-        case sell
         case mystery
     }
 
@@ -114,6 +111,8 @@ final class StoreRowView: UIView {
         infoButton.addAction(UIAction { [weak self] _ in self?.onInfo?() }, for: .touchUpInside)
         priceButton.addAction(UIAction { [weak self] _ in self?.onAction?() }, for: .touchUpInside)
         DesignMotion.attachPressAnimation(to: priceButton)
+        // The whole row buys, so the target is as wide as the screen.
+        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(rowTapped)))
 
         let text = UIStackView(arrangedSubviews: [titleLabel, effectLabel, flavourLabel, progressView])
         text.axis = .vertical
@@ -134,9 +133,9 @@ final class StoreRowView: UIView {
         NSLayoutConstraint.activate([
             iconView.widthAnchor.constraint(equalToConstant: 52),
             iconView.heightAnchor.constraint(equalToConstant: 52),
-            infoButton.widthAnchor.constraint(equalToConstant: 32),
-            infoButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
-            priceButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 40),
+            infoButton.widthAnchor.constraint(equalToConstant: JobsiteLayout.minimumTarget),
+            infoButton.heightAnchor.constraint(greaterThanOrEqualToConstant: JobsiteLayout.minimumTarget),
+            priceButton.heightAnchor.constraint(greaterThanOrEqualToConstant: JobsiteLayout.minimumTarget),
             priceButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 74),
             progressView.heightAnchor.constraint(equalToConstant: 6),
             row.topAnchor.constraint(equalTo: topAnchor, constant: 10),
@@ -147,6 +146,11 @@ final class StoreRowView: UIView {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    @objc private func rowTapped() {
+        guard shown?.isEnabled == true else { return }
+        onAction?()
+    }
 
     func show(_ model: StoreRowModel) {
         guard model != shown else { return }
@@ -181,10 +185,6 @@ final class StoreRowView: UIView {
             config.imagePadding = 4
             config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 10, bottom: 8, trailing: 10)
             config.titleLineBreakMode = .byClipping
-            if model.kind == .sell, model.isEnabled {
-                config.background.backgroundColor = DesignPalette.sage
-                config.background.strokeColor = DesignPalette.ownedFill
-            }
             priceButton.configuration = config
             priceButton.isEnabled = model.isEnabled
         }
@@ -212,6 +212,9 @@ final class StoreListView: UIView {
     private let emptyLabel = DesignChrome.makeLabel(font: DesignTypography.callout(), color: DesignPalette.walnutSoft, alignment: .center)
     private var rows: [String: StoreRowView] = [:]
     private var order: [String] = []
+    private var lastReorder = Date.distantPast
+    /// Rows that just moved ignore taps this long, so a tap aimed at one row can't buy its neighbor.
+    private static let settleTime: TimeInterval = 0.35
 
     init(emptyText: String) {
         stack = UIStackView()
@@ -237,6 +240,7 @@ final class StoreListView: UIView {
                 rows[id] = row
                 stack.insertArrangedSubview(row, at: index)
             }
+            if !order.isEmpty { lastReorder = Date() }
             order = ids
         }
         emptyLabel.isHidden = !models.isEmpty
@@ -247,7 +251,10 @@ final class StoreListView: UIView {
 
     private func makeRow(_ id: String) -> StoreRowView {
         let row = StoreRowView()
-        row.onAction = { [weak self] in self?.onAction?(id) }
+        row.onAction = { [weak self] in
+            guard let self, Date().timeIntervalSince(self.lastReorder) > Self.settleTime else { return }
+            self.onAction?(id)
+        }
         row.onInfo = { [weak self] in self?.onInfo?(id) }
         return row
     }

@@ -73,24 +73,24 @@ struct SkillTreeTests {
     @Test func statusFollowsParentsAndWallet() {
         let model = veteran(blueprints: 3)
         #expect(SkillTreeCatalog.status(.legacy, in: model.state) == .purchased)
-        #expect(SkillTreeCatalog.status(.perfectStrike, in: model.state) == .available)
-        #expect(SkillTreeCatalog.status(.powerSwings, in: model.state) == .locked)
-        #expect(!model.buySkillNode(.powerSwings).success)
+        #expect(SkillTreeCatalog.status(.luckyJobsite, in: model.state) == .available)
+        #expect(SkillTreeCatalog.status(.lastingShine, in: model.state) == .locked)
+        #expect(!model.buySkillNode(.lastingShine).success)
 
-        #expect(model.buySkillNode(.perfectStrike).success)
+        #expect(model.buySkillNode(.luckyJobsite).success)
         #expect(model.state.blueprints == 2)
-        #expect(SkillTreeCatalog.status(.powerSwings, in: model.state) == .tooExpensive)
-        #expect(!model.buySkillNode(.powerSwings).success)
+        #expect(SkillTreeCatalog.status(.lastingShine, in: model.state) == .tooExpensive)
+        #expect(!model.buySkillNode(.lastingShine).success)
         #expect(model.state.blueprints == 2)
     }
 
     @Test func buyingANodeSpendsItsPriceOnce() {
-        let model = veteran(blueprints: 20, ranks: [.perfectStrike])
-        #expect(model.buySkillNode(.powerSwings).success)
-        #expect(model.state.blueprints == 17)
-        #expect(!model.buySkillNode(.powerSwings).success)
-        #expect(model.state.blueprints == 17)
-        #expect(SkillTreeCatalog.status(.powerSwings, in: model.state) == .purchased)
+        let model = veteran(blueprints: 20, ranks: [.luckyJobsite])
+        #expect(model.buySkillNode(.lastingShine).success)
+        #expect(model.state.blueprints == 15)
+        #expect(!model.buySkillNode(.lastingShine).success)
+        #expect(model.state.blueprints == 15)
+        #expect(SkillTreeCatalog.status(.lastingShine, in: model.state) == .purchased)
         // Spending never lowers the lifetime bonus.
         #expect(model.state.totalBlueprintsEarned == 20)
     }
@@ -117,7 +117,7 @@ struct SkillTreeTests {
         #expect(model.state.helperCounts["nailgun"] == 3)
 
         var state = model.state
-        state.currentJobIndex = GameCatalog.jobs.count
+        state.runNailsHammered = GameCatalog.runNails(forBlueprints: 5)
         let next = GameModel(state: state)
         #expect(next.performBlueprintRenovation().success)
         #expect(next.state.helperCounts["apprentice"] == 5)
@@ -126,17 +126,15 @@ struct SkillTreeTests {
         #expect(next.state.helperCounts["crane"] == 0)
     }
 
-    @Test func crossTrainingBoostsNeighbours() {
-        let model = veteran(nodes: [.crossTraining], ranks: [.crewDiscount])
-        var state = model.state
-        state.helperCounts["apprentice"] = 4
-        state.helperCounts["nailgun"] = 1
-        state.helperCounts["framing"] = 6
-        let base = GameModifiers.resolve(state).perHelper["nailgun"] ?? 1
-        #expect(abs(base - 1.05) < 1e-9)
-        state.unlockedSkillNodeIDs.append(SkillNodeID.crossTrainingII.rawValue)
-        let doubled = GameModifiers.resolve(state).perHelper["nailgun"] ?? 1
-        #expect(abs(doubled - 1.10) < 1e-9)
+    @Test func strongArmBoostsSwingsOnly() {
+        var state = GameState.fresh()
+        state.handleTier = 4
+        state.helperCounts["framing"] = 3
+        let plain = GameModel(state: state)
+        state.blueprintPerkRanks[BlueprintPerkID.perfectStrike.rawValue] = 4
+        let strong = GameModel(state: state)
+        #expect(strong.nailsPerHit == plain.nailsPerHit * 2)
+        #expect(strong.nailsPerSecond == plain.nailsPerSecond)
     }
 
     @Test func bulkSupplierDiscountsEveryListedUpgrade() {
@@ -144,20 +142,6 @@ struct SkillTreeTests {
         for item in model.availableUpgrades {
             #expect(model.price(of: item) == Int((Double(item.baseCost) * 0.9).rounded()))
         }
-    }
-
-    @Test func nightShiftTradesGoldenNailsForOutput() {
-        let model = veteran(nodes: [.nightShift])
-        model.creditBuilderBucks(10_000, transactionID: nil)
-        model.buyHelper(id: "nailgun")
-        let before = model.nailsPerSecond
-        let hit = model.nailsPerHit
-        #expect(model.toggleNightShift())
-        #expect(abs(model.nailsPerSecond - before * 1.5) < 1e-6)
-        #expect(model.nailsPerHit == hit)
-        #expect(model.updateActiveEvents(now: Date().addingTimeInterval(9_999)) == nil)
-        #expect(model.toggleNightShift())
-        #expect(model.updateActiveEvents(now: Date().addingTimeInterval(9_999)) != nil)
     }
 
     @Test func lastingShineKeepsGoldenNailsUpLonger() throws {

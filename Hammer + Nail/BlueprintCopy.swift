@@ -8,7 +8,7 @@
 import Foundation
 
 enum BlueprintCopy {
-    static let oneLiner = "Blueprints = permanent boost. Renovate to cash them in."
+    static let oneLiner = "Start over with a permanent boost. Each Blueprint makes everything 10% faster, forever."
 
     /// Multiplier 1.0 → `+0%`, 2.4 → `+140%`.
     static func boostPercent(multiplier: Double) -> Int {

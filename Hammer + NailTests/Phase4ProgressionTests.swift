@@ -120,7 +120,7 @@ struct Phase4ProgressionTests {
 
     @Test func cosmeticsAndGoldenCountSurviveRenovation() {
         var state = GameState.fresh()
-        state.currentJobIndex = GameCatalog.jobs.count
+        state.runNailsHammered = GameCatalog.runNails(forBlueprints: 1)
         state.lifetimeGoldenNailsCaught = 7
         state.unlockedCosmeticIDs = [
             EarnableCosmeticCatalog.defaultNailFinishID,

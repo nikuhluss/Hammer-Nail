@@ -10,57 +10,39 @@ import UIKit
 
 /// Turns the game state into store rows. No views, so it can be tested on its own.
 enum StoreRows {
-    static func crew(model: GameModel, quantity: HelperBuyQuantity, selling: Bool) -> [StoreRowModel] {
+    static func crew(model: GameModel, quantity: HelperBuyQuantity) -> [StoreRowModel] {
         let state = model.state
         let visible = GameCatalog.helpers.prefix(ProgressionReveal.visibleHelperCount(state: state))
         var rows = visible.map { helper -> StoreRowModel in
             let owned = state.helperCounts[helper.id] ?? 0
             let total = model.helperTotalNailsPerSecond(id: helper.id)
-            let each = owned > 0 ? total / Double(owned) : helper.nailsPerSecond * model.modifiers.crew
+            let each = owned > 0 ? total / Double(owned) : helper.nailsPerSecond
                 * (model.modifiers.perHelper[helper.id] ?? 1) * model.productionMultiplier
             var row = StoreRowModel(
                 id: helper.id,
-                kind: selling ? .sell : .buy,
                 icon: .art(.yardPurchase(.helper(id: helper.id))),
                 title: helper.name,
                 count: owned > 0 ? ShortNumberFormatter.string(owned) : nil,
-                effect: StoreCopy.helperEffectLine(
-                    eachPerSecond: each,
-                    totalPerSecond: total,
-                    owned: owned,
-                    milestoneMultiplier: GameCatalog.crewMilestoneMultiplier(owned: owned)
-                ),
-                flavour: owned == 0 ? helper.blurb : "",
-                progress: owned > 0 ? StoreCopy.helperMilestoneProgress(owned: owned) : nil
+                effect: StoreCopy.helperEffectLine(eachPerSecond: each),
+                flavour: owned == 0 ? helper.blurb : ""
             )
-            if selling {
-                let quote = model.helperSellQuote(id: helper.id, quantity: quantity)
-                row.isEnabled = quote.affordable
-                row.price = quote.affordable ? "+\(ShortNumberFormatter.string(quote.totalCost))" : "–"
-                row.spokenPrice = quote.affordable
-                    ? StoreCopy.sellSpokenTitle(name: helper.name, quantity: quote.quantity, refund: quote.totalCost)
-                    : "No \(helper.name) to sell"
-            } else {
-                let quote = model.helperBulkQuote(id: helper.id, buyQuantity: quantity)
-                row.isEnabled = quote.affordable
-                row.price = StoreCopy.helperBuyButtonTitle(quantity: quote.quantity, totalCost: quote.totalCost, buyQuantity: quantity)
-                row.spokenPrice = StoreCopy.helperBuySpokenTitle(
-                    name: helper.name, quantity: quote.quantity, totalCost: quote.totalCost,
-                    buyQuantity: quantity, wallet: state.builderBucks
-                )
-            }
+            let quote = model.helperBulkQuote(id: helper.id, buyQuantity: quantity)
+            row.isEnabled = quote.affordable
+            row.price = StoreCopy.helperBuyButtonTitle(quantity: quote.quantity, totalCost: quote.totalCost, buyQuantity: quantity)
+            row.spokenPrice = StoreCopy.helperBuySpokenTitle(
+                name: helper.name, quantity: quote.quantity, totalCost: quote.totalCost,
+                buyQuantity: quantity, wallet: state.builderBucks
+            )
             return row
         }
-        if !selling {
-            rows += ProgressionReveal.silhouetteHelpers(state: state).map {
-                StoreRowModel(
-                    id: $0.id,
-                    kind: .mystery,
-                    icon: .silhouette(.yardPurchase(.helper(id: $0.id))),
-                    title: "???",
-                    effect: StoreCopy.lockedHelperHint(baseCost: $0.baseCost)
-                )
-            }
+        rows += ProgressionReveal.silhouetteHelpers(state: state).map {
+            StoreRowModel(
+                id: $0.id,
+                kind: .mystery,
+                icon: .silhouette(.yardPurchase(.helper(id: $0.id))),
+                title: "???",
+                effect: StoreCopy.lockedHelperHint(baseCost: $0.baseCost)
+            )
         }
         return rows
     }
@@ -85,7 +67,6 @@ enum StoreRows {
     static func icon(for item: StoreUpgradeItem) -> RowIcon {
         switch item {
         case .handle: return .art(.yardPurchase(.handle))
-        case .synergy(let synergy): return .synergy(synergy.id)
         case .upgrade(let upgrade): return icon(for: upgrade)
         }
     }
@@ -93,7 +74,7 @@ enum StoreRows {
     static func icon(for upgrade: UpgradeDefinition) -> RowIcon {
         switch upgrade.effect {
         case .helper(let id, _): return .art(.yardPurchase(.helper(id: id)))
-        case .swing, .swingFromCrew: return .art(.yardPurchase(.handle))
+        case .swingFromCrew: return .art(.yardPurchase(.handle))
         case .everything: return .art(.workshop)
         case .pride: return .art(.achievement)
         case .goldenInterval, .rushDuration: return .art(.goldenNail)
@@ -105,7 +86,6 @@ final class StoreViewController: PageViewController {
     private(set) var section: StoreSection = .crew
 
     private let sectionControl = UISegmentedControl(items: StoreSection.allCases.map(\.title))
-    private let modeControl = UISegmentedControl(items: ["Buy", "Sell"])
     private let quantityControl = UISegmentedControl(items: HelperBuyQuantity.allCases.map(\.title))
     private let buyAllButton = UIButton(type: .system)
     private let crewList = StoreListView(emptyText: "")
@@ -116,7 +96,6 @@ final class StoreViewController: PageViewController {
         return shop
     }()
     private let content = UIView()
-    private let crewControls = UIStackView()
     private var buyAllEnabled: Bool?
 
     override func viewDidLoad() {
@@ -127,12 +106,6 @@ final class StoreViewController: PageViewController {
             guard let self else { return }
             self.show(StoreSection(rawValue: self.sectionControl.selectedSegmentIndex) ?? .crew)
         }, for: .valueChanged)
-        modeControl.selectedSegmentIndex = PlayerFeedbackPreferences.isSellingInStore ? 1 : 0
-        modeControl.accessibilityLabel = "Buy or sell"
-        modeControl.addAction(UIAction { [weak self] _ in
-            PlayerFeedbackPreferences.isSellingInStore = self?.modeControl.selectedSegmentIndex == 1
-            self?.refresh()
-        }, for: .valueChanged)
         quantityControl.selectedSegmentIndex = HelperBuyQuantity.allCases.firstIndex(of: PlayerFeedbackPreferences.storeQuantity) ?? 0
         quantityControl.accessibilityLabel = "How many at a time"
         quantityControl.addAction(UIAction { [weak self] _ in
@@ -140,23 +113,18 @@ final class StoreViewController: PageViewController {
             PlayerFeedbackPreferences.storeQuantity = HelperBuyQuantity.allCases[self.quantityControl.selectedSegmentIndex]
             self.refresh()
         }, for: .valueChanged)
-        for control in [sectionControl, modeControl, quantityControl] {
+        for control in [sectionControl, quantityControl] {
             DesignChrome.styleSegmentedControl(control)
-            control.heightAnchor.constraint(greaterThanOrEqualToConstant: 38).isActive = true
+            control.heightAnchor.constraint(greaterThanOrEqualToConstant: JobsiteLayout.minimumTarget).isActive = true
         }
 
         buyAllButton.accessibilityIdentifier = "store.buyAll"
         buyAllButton.addAction(UIAction { [weak self] _ in self?.buyAll() }, for: .touchUpInside)
 
-        crewControls.addArrangedSubview(modeControl)
-        crewControls.addArrangedSubview(quantityControl)
-        crewControls.spacing = DesignSpacing.xs
-        modeControl.widthAnchor.constraint(equalTo: crewControls.widthAnchor, multiplier: 0.36).isActive = true
-
         let footer = UIView()
         footer.backgroundColor = DesignPalette.card
         DesignShadow.softPill(on: footer.layer)
-        let controls = UIStackView(arrangedSubviews: [crewControls, buyAllButton, sectionControl])
+        let controls = UIStackView(arrangedSubviews: [quantityControl, buyAllButton, sectionControl])
         controls.axis = .vertical
         controls.spacing = DesignSpacing.xs
 
@@ -185,7 +153,7 @@ final class StoreViewController: PageViewController {
             wide
         ])
 
-        crewList.onAction = { [weak self] in self?.tapCrew($0) }
+        crewList.onAction = { [weak self] in self?.hire($0) }
         crewList.onInfo = { [weak self] in self?.explainHelper($0) }
         upgradeList.onAction = { [weak self] in self?.buyUpgrade($0) }
         upgradeList.onInfo = { [weak self] in self?.explainUpgrade($0) }
@@ -213,7 +181,7 @@ final class StoreViewController: PageViewController {
         }
         sectionControl.selectedSegmentIndex = section.rawValue
         crewList.isHidden = section != .crew
-        crewControls.isHidden = section != .crew
+        quantityControl.isHidden = section != .crew
         upgradeList.isHidden = section != .upgrades
         buyAllButton.isHidden = section != .upgrades
         if supplies.parent != nil { supplies.view.isHidden = section != .supplies }
@@ -226,8 +194,7 @@ final class StoreViewController: PageViewController {
         case .crew:
             crewList.show(StoreRows.crew(
                 model: model,
-                quantity: PlayerFeedbackPreferences.storeQuantity,
-                selling: PlayerFeedbackPreferences.isSellingInStore
+                quantity: PlayerFeedbackPreferences.storeQuantity
             ))
         case .upgrades:
             let rows = StoreRows.upgrades(model: model)
@@ -245,11 +212,8 @@ final class StoreViewController: PageViewController {
 
     // MARK: Actions
 
-    private func tapCrew(_ id: String) {
-        let quantity = PlayerFeedbackPreferences.storeQuantity
-        let result = PlayerFeedbackPreferences.isSellingInStore
-            ? model.sellHelper(id: id, quantity: quantity)
-            : model.buyHelper(id: id, quantity: quantity)
+    private func hire(_ id: String) {
+        let result = model.buyHelper(id: id, quantity: PlayerFeedbackPreferences.storeQuantity)
         guard result.success else { return }
         finishPurchase(announcing: result.message)
         crewList.celebrate(id)
@@ -286,21 +250,18 @@ final class StoreViewController: PageViewController {
                 lines.append("That's \(Int((total / model.nailsPerSecond * 100).rounded()))% of all helper work.")
             }
         }
-        if let next = GameCatalog.nextCrewMilestone(owned: owned) {
-            lines.append("At \(next.ownedRequired) hired, all of them work \(Int(next.multiplier))× faster.")
-        }
         showInfo(title: helper.name, message: lines.joined(separator: "\n\n"))
     }
 
     private func explainUpgrade(_ id: String) {
         guard let item = model.availableUpgrades.first(where: { $0.id == id }) else { return }
-        showInfo(title: item.name, message: StoreCopy.upgradeInfo(item, state: model.state))
+        showInfo(title: item.name, message: StoreCopy.upgradeInfo(item))
     }
 }
 
 // MARK: - Owned upgrades
 
-/// Every upgrade bought this run. Kept Tool slots are filled here.
+/// Every upgrade bought this run.
 final class OwnedUpgradesViewController: PageViewController {
     private let stack = UIStackView()
 
@@ -319,32 +280,12 @@ final class OwnedUpgradesViewController: PageViewController {
 
     private func rebuild() {
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        let slots = model.keptToolSlots
-        let kept = model.state.keptUpgradeIDs
-        if slots > 0 {
-            stack.addArrangedSubview(DesignChrome.makeLabel(
-                "Kept Tools \(kept.count)/\(slots). Kept upgrades survive a renovation.",
-                font: DesignTypography.footnoteSemibold(), color: DesignPalette.walnutSoft
-            ))
-        }
         let owned = UpgradeCatalog.all.filter { model.state.ownedUpgradeIDs.contains($0.id) }
         if owned.isEmpty {
             stack.addArrangedSubview(DesignChrome.makeLabel("Nothing yet. Upgrades show up in the Store as your crew grows.", font: DesignTypography.callout(), color: DesignPalette.walnutSoft))
         }
         for upgrade in owned {
             let card = PageCard(title: upgrade.name, detail: "\(upgrade.effectLine)\n\(upgrade.flavour)")
-            if slots > 0 {
-                let isKept = kept.contains(upgrade.id)
-                card.add(makeChoiceButton(
-                    title: isKept ? "Kept" : "Keep this one",
-                    isSelected: isKept,
-                    isEnabled: isKept || kept.count < slots
-                ) { [weak self] in
-                    self?.model.toggleKeptUpgrade(id: upgrade.id)
-                    self?.host.gameDidChange()
-                    self?.rebuild()
-                })
-            }
             stack.addArrangedSubview(card)
         }
     }

@@ -31,7 +31,7 @@ struct ShellPageTests {
             let host = makeHost(state)
             let pages: [PageViewController] = [
                 StoreViewController(host: host),
-                SpecialViewController(host: host),
+                RenovateViewController(host: host),
                 StatsViewController(host: host),
                 MoreViewController(host: host),
                 SkillTreeViewController(host: host),
@@ -59,21 +59,21 @@ struct ShellPageTests {
         withExtendedLifetime(host) {}
     }
 
-    @Test func specialOffersRenovationWhenReady() {
+    @Test func renovateTabOffersRenovationWhenReady() {
         let host = makeHost(DemoScreenshotSeed.makeState())
-        let special = SpecialViewController(host: host)
-        layOut(special)
-        #expect(find("renovationReviewButton", in: special.view) != nil)
-        #expect(find("openSkillTree", in: special.view) != nil)
+        let page = RenovateViewController(host: host)
+        layOut(page)
+        #expect(find("renovationReviewButton", in: page.view) != nil)
+        #expect(find("openSkillTree", in: page.view) != nil)
         withExtendedLifetime(host) {}
     }
 
-    @Test func tabBarHasFiveTabs() {
+    @Test func tabBarHasFourTabs() {
         let bar = ShellTabBar()
         for tab in AppTab.allCases {
             #expect(find("tab.\(tab.title.lowercased())", in: bar) != nil)
         }
-        #expect(AppTab.allCases.count == 5)
+        #expect(AppTab.allCases.count == 4)
     }
 
     @Test func treeDrawsEveryNodeInsideTheCanvas() {

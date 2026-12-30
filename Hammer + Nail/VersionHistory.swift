@@ -11,17 +11,17 @@ enum VersionHistory {
     static let title = "Version History"
 
     static let entries: [(title: String, body: String)] = [
-        ("The Blueprint Tree", """
-        • Five tabs along the bottom: Build, Store, Special, Stats, and More.
-        • Spend Blueprints on a whole tree of permanent unlocks.
-        • Sawmills, prefab factories, and robot lines join the crew.
-        • Dozens of upgrades, seasons, Power Swings, and a Night Shift.
-        • Meet \(ShopDog.name), the Shop Dog.
-        • Export and import your save, or try things in the Test Workshop.
+        ("Back to Basics", """
+        • Every nail pays 1 Builder Buck. Jobs add a tip when you finish them.
+        • Four tabs: Build, Store, Renovate, and More.
+        • Upgrades follow one rule: hire more of a helper, and they can double.
+        • Renovate as soon as you earn a Blueprint. The whole Store starts fresh each time.
+        • A smaller, friendlier Blueprint tree. Everything you spent on retired perks is back in your pocket.
+        • Tap anywhere around the nail to hammer. Nothing covers a button anymore.
         """),
         ("Opening day", """
         • Drive nails, hire helpers, and finish jobs from a picture frame to a mountain cabin.
-        • Golden Nails, the Morning Toolbox, and Blueprint Renovation.
+        • Golden Nails and Blueprint Renovation.
         """),
     ]
 }

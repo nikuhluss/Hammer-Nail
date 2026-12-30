@@ -320,7 +320,6 @@ final class RenovationConfirmViewController: UIViewController {
         case "hammer": return DesignArt.icon(.hammer)
         case "hand.raised.fill": return art(.yardPurchase(.handle))
         case "star.circle.fill": return art(.yardPurchase(.perk))
-        case "person.line.dotted.person.fill": return art(.yardPurchase(.synergy))
         case "paintpalette.fill": return DesignArt.icon(.palette)
         case "trophy.fill": return art(.achievement)
         case "bolt.badge.checkmark.fill": return art(.foremanRush)

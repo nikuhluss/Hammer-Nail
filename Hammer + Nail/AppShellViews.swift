@@ -3,15 +3,15 @@
 //  Hammer + Nail
 //
 //  The parts of the screen that never go away: header, news ticker, tab bar,
-//  plus the Build screen's quick buttons and sawdust layer.
+//  plus the Build screen's sawdust layer.
 //
 
 import UIKit
 
 // MARK: - News ticker
 
-/// Scrolls one headline at a time. Tap for the next one.
-final class NewsTickerView: UIControl {
+/// Scrolls one headline at a time. Reading material, not a button.
+final class NewsTickerView: UIView {
     /// Returns the headline for a running index.
     var headline: ((Int) -> String)?
 
@@ -28,10 +28,9 @@ final class NewsTickerView: UIControl {
         label.isAccessibilityElement = false
         addSubview(label)
         isAccessibilityElement = true
-        accessibilityTraits = [.button, .updatesFrequently]
+        isUserInteractionEnabled = false
+        accessibilityTraits = [.staticText, .updatesFrequently]
         accessibilityIdentifier = "newsTicker"
-        accessibilityHint = "Shows the next headline"
-        addAction(UIAction { [weak self] _ in self?.showNext() }, for: .touchUpInside)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -201,8 +200,7 @@ final class ShellTabBar: UIView {
         switch tab {
         case .build: return .hammer
         case .store: return .house
-        case .special: return .sparkle
-        case .stats: return .star
+        case .renovate: return .sparkle
         case .more: return .menu
         }
     }
@@ -289,25 +287,17 @@ final class SawdustLayerView: UIView {
         isUserInteractionEnabled = false
         clipsToBounds = true
         isAccessibilityElement = false
+        front.fillColor = Self.pine.cgColor
+        back.fillColor = Self.pine.withAlphaComponent(0.55).cgColor
         layer.addSublayer(back)
         layer.addSublayer(front)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    static func color(_ choice: SawdustColor) -> UIColor {
-        switch choice {
-        case .pine: return DesignPalette.hex(0xE9C48A)
-        case .cherry: return DesignPalette.hex(0xD98A6A)
-        case .mint: return DesignPalette.hex(0xA9DCC0)
-        case .bubblegum: return DesignPalette.hex(0xF4A9C4)
-        }
-    }
+    private static let pine = DesignPalette.hex(0xE9C48A)
 
-    func update(level: Double, color: SawdustColor) {
-        let fill = Self.color(color)
-        front.fillColor = fill.cgColor
-        back.fillColor = fill.withAlphaComponent(0.55).cgColor
+    func update(level: Double) {
         guard level != self.level || drawnSize != bounds.size else { return }
         self.level = level
         redraw()
@@ -361,134 +351,6 @@ final class SawdustLayerView: UIView {
         drift.isRemovedOnCompletion = false
         drift.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         layer.add(drift, forKey: "drift")
-    }
-}
-
-// MARK: - Quick buttons
-
-/// What one round shortcut shows right now.
-struct QuickButtonState: Equatable {
-    let badge: String?
-    let isOn: Bool
-    let isEnabled: Bool
-    let spoken: String
-}
-
-extension QuickButton {
-    var doodle: DesignDoodle {
-        switch self {
-        case .powerSwings: return .hammer
-        case .dog: return .heart
-        case .nightShift: return .clock
-        case .season: return .palette
-        }
-    }
-
-    func currentState(model: GameModel) -> QuickButtonState {
-        let state = model.state
-        switch self {
-        case .powerSwings:
-            let charges = Int(state.powerCharges)
-            return QuickButtonState(
-                badge: "\(charges)",
-                isOn: state.powerSwingsOn,
-                isEnabled: state.powerSwingsOn || charges > 0,
-                spoken: "\(state.powerSwingsOn ? "On" : "Off"), \(charges) charges"
-            )
-        case .dog:
-            return QuickButtonState(
-                badge: model.canFetch() ? "!" : nil,
-                isOn: state.dogTrick != nil,
-                isEnabled: true,
-                spoken: state.dogTrick?.title ?? "No trick yet"
-            )
-        case .nightShift:
-            return QuickButtonState(badge: nil, isOn: state.nightShiftOn, isEnabled: true, spoken: state.nightShiftOn ? "On" : "Off")
-        case .season:
-            return QuickButtonState(badge: nil, isOn: state.activeSeason != nil, isEnabled: true, spoken: state.activeSeason?.title ?? "None")
-        }
-    }
-
-    /// Pinned by the player and unlocked in the tree.
-    static func visible(in state: GameState) -> [QuickButton] {
-        PlayerFeedbackPreferences.quickButtons.filter { SkillTreeCatalog.isOwned($0.requiredNode, in: state) }
-    }
-}
-
-/// Column of round buttons in the bottom right corner of the Build screen.
-final class QuickDockView: UIStackView {
-    var onTap: ((QuickButton) -> Void)?
-    private var shown: [QuickButton] = []
-    private var buttons: [QuickButton: UIButton] = [:]
-    private var badges: [QuickButton: UILabel] = [:]
-    private var states: [QuickButton: QuickButtonState] = [:]
-    static let side: CGFloat = 50
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        axis = .vertical
-        spacing = 10
-    }
-
-    required init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    func update(model: GameModel) {
-        let visible = QuickButton.visible(in: model.state)
-        if visible != shown { rebuild(visible) }
-        for item in visible {
-            let state = item.currentState(model: model)
-            guard states[item] != state, let button = buttons[item], let badge = badges[item] else { continue }
-            states[item] = state
-            button.backgroundColor = state.isOn ? DesignPalette.honey : DesignPalette.card
-            button.layer.borderColor = (state.isOn ? DesignPalette.honeyShade : DesignPalette.borderStrong).cgColor
-            button.alpha = state.isEnabled ? 1 : 0.6
-            button.accessibilityValue = state.spoken
-            badge.text = state.badge.map { " \($0) " }
-            badge.isHidden = state.badge == nil
-        }
-    }
-
-    private func rebuild(_ items: [QuickButton]) {
-        arrangedSubviews.forEach { $0.removeFromSuperview() }
-        buttons.removeAll()
-        badges.removeAll()
-        states.removeAll()
-        shown = items
-        for item in items {
-            let button = UIButton(type: .custom)
-            button.setImage(DesignArt.icon(item.doodle, size: 30), for: .normal)
-            button.layer.cornerRadius = Self.side / 2
-            button.layer.borderWidth = DesignStroke.bold
-            DesignShadow.softPill(on: button.layer)
-            DesignMotion.attachPressAnimation(to: button)
-            button.accessibilityLabel = item.title
-            button.accessibilityIdentifier = "quick.\(item.rawValue)"
-            button.addAction(UIAction { [weak self] _ in self?.onTap?(item) }, for: .touchUpInside)
-            NSLayoutConstraint.activate([
-                button.widthAnchor.constraint(equalToConstant: Self.side),
-                button.heightAnchor.constraint(equalToConstant: Self.side)
-            ])
-
-            let badge = UILabel()
-            badge.font = DesignTypography.roundedFixed(size: 11, weight: .heavy).withMonospacedDigits
-            badge.textColor = .white
-            badge.textAlignment = .center
-            badge.backgroundColor = DesignPalette.walnut
-            badge.layer.cornerRadius = 8
-            badge.clipsToBounds = true
-            badge.isAccessibilityElement = false
-            badge.translatesAutoresizingMaskIntoConstraints = false
-            button.addSubview(badge)
-            NSLayoutConstraint.activate([
-                badge.centerXAnchor.constraint(equalTo: button.centerXAnchor),
-                badge.bottomAnchor.constraint(equalTo: button.bottomAnchor, constant: 5),
-                badge.heightAnchor.constraint(equalToConstant: 16),
-                badge.widthAnchor.constraint(greaterThanOrEqualToConstant: 16)
-            ])
-            buttons[item] = button
-            badges[item] = badge
-            addArrangedSubview(button)
-        }
     }
 }
 

@@ -17,7 +17,7 @@ Notes for the celebration toast redesign and Blueprint Renovation clarity pass. 
 | Intensity | Moments | Motion | Confetti | Haptics / sound |
 | --- | --- | --- | --- | --- |
 | **Minor** | Store purchase or shortfall | Short slide or fade | None | Light impact only |
-| **Medium** | Job / Work Order complete, Craftsmanship Mark, Golden Nail, Toolbox stamp, Supply Crate | Ribbon slide-in + art motion | Sawdust / wood-chip / nail burst | Job-complete knock + success haptic |
+| **Medium** | Job / Work Order complete, Craftsmanship Mark, Golden Nail, Supply Crate | Ribbon slide-in + art motion | Sawdust / wood-chip / nail burst | Job-complete knock + success haptic |
 | **Major** | Blueprint Renovation complete | Dimmed flourish, hammer-shake, longer hold | Dense brass + wood burst | Heavy + success; job-complete knock |
 
 ### Visual language (illustrated woodshop banners)
@@ -25,7 +25,7 @@ Notes for the celebration toast redesign and Blueprint Renovation clarity pass. 
 - Everyday celebrations are **wide ribbon banners** with folded, notched tails. They slide in from the left and out to the right.
 - **RENOVATED!** is a hanging blueprint pennant with a folded ribbon across the top.
 - Each piece of chrome is one `CAShapeLayer` that fills and strokes the same path, so the border and fill always share corners. The old mismatch came from a header with an 8pt radius sitting inside a card with a 16pt radius.
-- **Vector art** lives in `Assets.xcassets/Celebrations` as SVG. Every job has its own build plus a smiling hammer mascot. Other scenes cover the trophy, each helper, handle, perk and synergy, both Golden Nail rewards, the toolbox, the supply crate, sunrise over the workshop, and the blueprint unrolling into a new job site.
+- **Vector art** lives in `Assets.xcassets/Celebrations` as SVG. Every job has its own build plus a smiling hammer mascot. Other scenes cover the trophy, each helper, handle and perk, both Golden Nail rewards, the toolbox, the supply crate, sunrise over the workshop, and the blueprint unrolling into a new job site.
 - Visible copy is short. VoiceOver still announces the full original wording.
 - Art pops in, bobs gently, and twinkles. The renovation blueprint unrolls. With Reduce Motion on, banners only fade and the art and confetti stay off.
 - Banners span the iPhone width, stop growing on iPad, and stack vertically at accessibility text sizes.
@@ -49,18 +49,18 @@ Screenshots: [`docs/screenshots/banners/`](screenshots/banners/README.md)
 4. Side-by-side **Reset** / **Keep** icon rows (1–3 words each)  
 5. Primary CTA **Renovate** → second confirm alert → major celebration  
 
-### Accuracy rules (unchanged)
+### Accuracy rules
 
 - Earned Builder Bucks reset; **purchased unspent** Builder Bucks are kept  
-- Handles, Pro, cosmetics, perks, synergies, trophies, achievements, lifetime nails kept  
-- Helpers / job progress / Work Orders / run nails reset  
+- Pro, cosmetics, perks, achievements, lifetime nails kept  
+- Helpers / handles / upgrades / job progress / Work Orders / run nails reset  
 - No price, IAP, Game Center, bundle, or save-key changes  
 
 ## Deliberately not copied
 
 | Pattern skipped | Why |
 | --- | --- |
-| Egg Inc full-screen Soul Egg dashboard / second prestige currency UI | Renovation is one action on the Special tab after Mountain Cabin — not a constant egg economy |
+| Egg Inc full-screen Soul Egg dashboard / second prestige currency UI | Renovation is one action on the Renovate tab once the first Blueprint is earned — not a constant egg economy |
 | Cookie Clicker wrinkler / heavenly chip shop chrome | Wrong fantasy; we stay woodshop + blueprint |
 | Blocking modal for every job complete | Idle play must stay hammerable; jobs use queued top banners |
 | Confetti when Reduce Motion is enabled | HIG accessibility |
@@ -79,7 +79,7 @@ Screenshots: [`docs/screenshots/banners/`](screenshots/banners/README.md)
 | Feedback | `HammerFeedbackPlayer.playCelebration` |
 | Renovation model | `RenovationSummary.swift` |
 | Renovation UI | `RenovationConfirmViewController.swift` |
-| Entry | `SpecialViewController` → confirm screen → Blueprint tree |
+| Entry | `RenovateViewController` → confirm screen → Blueprint tree |
 | Banner screenshot previews (Debug) | `-CelebrationBannerPreview=<kind>` |
 | Committed banner shots | `docs/screenshots/banners/` |
 | Tests | `CelebrationsAndRenovationTests.swift` |

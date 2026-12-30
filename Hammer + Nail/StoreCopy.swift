@@ -8,38 +8,9 @@
 import Foundation
 
 enum StoreCopy {
-    /// Last main-chapter job name used in Renovation lock copy.
-    static var renovationUnlockJobName: String {
-        GameCatalog.jobs.last?.name ?? "Build a Mountain Cabin"
-    }
-
-    /// Compact helper rate line — icon-friendly numbers only.
-    static func helperEffectLine(
-        eachPerSecond: Double,
-        totalPerSecond: Double,
-        owned: Int,
-        milestoneMultiplier: Double
-    ) -> String {
-        var line = "+\(ShortNumberFormatter.rate(eachPerSecond))"
-        if owned > 0 {
-            line += " · \(ShortNumberFormatter.rate(totalPerSecond))"
-        }
-        if milestoneMultiplier > 1.0 {
-            line += " · \(Int(milestoneMultiplier))×"
-        } else if let next = GameCatalog.nextCrewMilestone(owned: owned) {
-            line += " · →\(next.ownedRequired)"
-        }
-        return line
-    }
-
-    /// Progress toward the next crew milestone (nil when maxed or no milestones).
-    static func helperMilestoneProgress(owned: Int) -> Float? {
-        let milestones = GameCatalog.crewMilestones
-        guard let next = GameCatalog.nextCrewMilestone(owned: owned) else { return nil }
-        let previousOwned = milestones.last(where: { $0.ownedRequired <= owned })?.ownedRequired ?? 0
-        let span = next.ownedRequired - previousOwned
-        guard span > 0 else { return nil }
-        return Float(owned - previousOwned) / Float(span)
+    /// What one more helper adds. The owned total sits in the row's count.
+    static func helperEffectLine(eachPerSecond: Double) -> String {
+        "+\(ShortNumberFormatter.rate(eachPerSecond)) each"
     }
 
     /// Prestige headline — boost as +% above base, matching Progress / Renovation.
@@ -95,10 +66,6 @@ enum StoreCopy {
         return "Buy \(itemName) for \(ShopProductCopy.formatExactCount(cost)) Builder Bucks"
     }
 
-    static func renovationLockedDetail() -> String {
-        "Locked — finish \(renovationUnlockJobName), then Work Orders unlock Renovation."
-    }
-
     static func blueprintPerkDetail(
         perk: BlueprintPerkDefinition,
         rank: Int
@@ -107,7 +74,7 @@ enum StoreCopy {
         let focusRank = rank >= perk.maxRank ? rank : min(rank + 1, perk.maxRank)
         switch perk.id {
         case .perfectStrike:
-            effect = "+\(Int((Phase3Catalog.perfectStrikeBonusFraction(rank: focusRank) * 100).rounded()))% strike · +\(Int((Phase3Catalog.perfectStrikeWindowBonus(rank: focusRank) * 1000).rounded()))ms window"
+            effect = "+\(Int(((Phase3Catalog.strongArmMultiplier(rank: focusRank) - 1) * 100).rounded()))% nails per swing"
         case .offlineCrew:
             effect = "+\(Int(Phase3Catalog.offlineCapBonusSeconds(rank: focusRank) / 3600))h offline · \(Int((Phase3Catalog.offlineEfficiency(rank: focusRank) * 100).rounded()))% efficiency"
         case .starterToolbox:
@@ -122,32 +89,13 @@ enum StoreCopy {
         return effect
     }
 
-    static func sellSpokenTitle(name: String, quantity: Int, refund: Int) -> String {
-        "Sell \(quantity) \(name) for \(ShopProductCopy.formatExactCount(refund)) Builder Bucks"
-    }
-
     /// Hint under a `???` row.
     static func lockedHelperHint(baseCost: Int) -> String {
-        "Shows up when you’ve earned \(ShortNumberFormatter.string(baseCost))"
+        "Drive \(ShortNumberFormatter.string(baseCost)) nails to meet them"
     }
 
-    static func ownedCount(_ owned: Int) -> String { "×\(ShortNumberFormatter.string(owned))" }
-
-    static func tierTag(for item: StoreUpgradeItem) -> String {
-        switch item {
-        case .handle(let handle):
-            let tier = GameCatalog.handles.firstIndex(of: handle) ?? 0
-            return "Handle · Tier \(tier)"
-        case .synergy: return "Synergy"
-        case .upgrade(let upgrade): return "Upgrade · Tier \(upgrade.tier)"
-        }
-    }
-
-    /// Info box text. The Label Maker adds what tier the upgrade belongs to.
-    static func upgradeInfo(_ item: StoreUpgradeItem, state: GameState) -> String {
-        var lines = [item.effectLine, item.flavour]
-        lines.append(item.isPermanent ? "Yours for good, even after renovating." : "Lasts until you renovate, unless it's a Kept Tool.")
-        if SkillTreeCatalog.isOwned(.labelMaker, in: state) { lines.insert(tierTag(for: item), at: 0) }
-        return lines.joined(separator: "\n\n")
+    /// Info box text.
+    static func upgradeInfo(_ item: StoreUpgradeItem) -> String {
+        "\(item.effectLine).\n\n\(item.flavour)"
     }
 }

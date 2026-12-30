@@ -3,7 +3,7 @@
 //  Hammer + Nail
 //
 //  Warm workshop chrome for the HUD, Store, and reunion surfaces —
-//  brass nails, drafting blueprints, clipboard shift reports, punch cards.
+//  brass nails, drafting blueprints, clipboard shift reports.
 //
 
 import UIKit
@@ -27,111 +27,8 @@ enum Phase3Chrome {
     static let clipboardEdge = DesignPalette.wood
     static let clipboardClip = DesignPalette.hex(0xB9C3CC)
 
-    /// Punch-card stamp green.
+    /// Stamp green.
     static let stampFill = UIColor(red: 0.20, green: 0.44, blue: 0.29, alpha: 1)
-
-    /// Two overlapping illustrated badges showing the helpers a synergy pairs.
-    static func synergyPairImage(id: CrewSynergyID, pointSize: CGFloat = 52) -> UIImage {
-        let helpers = Phase3Catalog.crewSynergies.first { $0.id == id }?.prerequisites.map(\.helperID) ?? []
-        let first: CelebrationArtKind = helpers.first.map { .yardPurchase(.helper(id: $0)) } ?? .yardPurchase(.synergy)
-        let second: CelebrationArtKind = helpers.count > 1 ? .yardPurchase(.helper(id: helpers[1])) : .yardPurchase(.handle)
-        let side = (pointSize * 0.64).rounded()
-        return UIGraphicsImageRenderer(size: CGSize(width: pointSize, height: pointSize)).image { _ in
-            DesignArt.tile(first, size: side, wash: DesignPalette.honeyWash).draw(at: .zero)
-            let origin = CGPoint(x: pointSize - side, y: pointSize - side)
-            DesignPalette.card.setFill()
-            UIBezierPath(roundedRect: CGRect(origin: origin, size: CGSize(width: side, height: side)).insetBy(dx: -2, dy: -2), cornerRadius: side * 0.36).fill()
-            DesignArt.tile(second, size: side, wash: DesignPalette.orangeWash).draw(at: origin)
-        }.withRenderingMode(.alwaysOriginal)
-    }
-
-    // MARK: - Workshop toast
-
-    /// Brief cardstock celebration toast. Constrain it vertically from `position`.
-    static func showToast(
-        title: String? = nil,
-        message: String,
-        in view: UIView,
-        position: (UIView) -> NSLayoutConstraint
-    ) {
-        let content: CelebrationContent
-        if let title {
-            content = .workshopToast(title: title, message: message)
-        } else {
-            content = .yardPurchase(message: message, success: !message.lowercased().hasPrefix("need"))
-        }
-        CelebrationPresenter.show(content, in: view, position: position)
-    }
-
-    /// Styled celebration with explicit content (preferred for new call sites).
-    static func showCelebration(
-        _ content: CelebrationContent,
-        in view: UIView,
-        position: (UIView) -> NSLayoutConstraint
-    ) {
-        CelebrationPresenter.show(content, in: view, position: position)
-    }
-
-    // MARK: - Punch card stamps
-
-    /// Seven day stamps: `.claimed`, `.today`, `.upcoming`
-    enum PunchDayState {
-        case claimed
-        case today
-        case upcoming
-    }
-
-    static func makePunchStrip(dayStates: [PunchDayState]) -> UIView {
-        let row = UIStackView()
-        row.axis = .horizontal
-        row.spacing = 4
-        row.distribution = .fillEqually
-        row.translatesAutoresizingMaskIntoConstraints = false
-        for (index, state) in dayStates.enumerated() {
-            let day = index + 1
-            let chip = UILabel()
-            chip.textAlignment = .center
-            chip.font = DesignTypography.roundedFixed(size: 12, weight: .heavy)
-            DesignChrome.applyContinuousCorners(chip, radius: 13)
-            chip.adjustsFontSizeToFitWidth = true
-            chip.minimumScaleFactor = 0.7
-            chip.clipsToBounds = true
-            chip.adjustsFontForContentSizeCategory = false
-            switch state {
-            case .claimed:
-                chip.text = "✓\(day)"
-                chip.textColor = .white
-                chip.backgroundColor = stampFill
-                chip.accessibilityLabel = "Day \(day), claimed"
-            case .today:
-                chip.text = "\(day)"
-                chip.textColor = brassInk
-                chip.backgroundColor = brass
-                chip.layer.borderWidth = 1.5
-                chip.layer.borderColor = DesignPalette.honeyShade.cgColor
-                chip.accessibilityLabel = "Day \(day), today"
-            case .upcoming:
-                chip.text = "\(day)"
-                chip.textColor = ConstructionTheme.inkSecondary
-                chip.backgroundColor = DesignPalette.parchment
-                chip.accessibilityLabel = "Day \(day), upcoming"
-            }
-            chip.heightAnchor.constraint(equalToConstant: 26).isActive = true
-            row.addArrangedSubview(chip)
-        }
-        return row
-    }
-
-    static func punchStates(streakDay: Int, alreadyClaimedToday: Bool) -> [PunchDayState] {
-        (1...7).map { day in
-            if alreadyClaimedToday {
-                return day <= streakDay ? .claimed : .upcoming
-            }
-            if day < streakDay { return .claimed }
-            if day == streakDay { return .today }
-            return .upcoming
-        }
-    }
 
     // MARK: - Stat tile
 

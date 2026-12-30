@@ -12,7 +12,6 @@ enum YardPurchaseKind: Equatable {
     case handle
     case helper(id: String)
     case perk
-    case synergy
 }
 
 enum CelebrationArtKind: Equatable {
@@ -28,7 +27,6 @@ enum CelebrationArtKind: Equatable {
     case welcomeBack
     case renovated
     case workshop
-    case shopDog
     case subtle
 
     var assetName: String {
@@ -47,7 +45,6 @@ enum CelebrationArtKind: Equatable {
             case .helper(let id):
                 return GameCatalog.helpers.contains { $0.id == id } ? "yard-\(id)" : "yard-apprentice"
             case .perk: return "yard-perk"
-            case .synergy: return "yard-synergy"
             }
         case .yardHoldUp: return "yard-holdup"
         case .foremanRush: return "foreman-rush"
@@ -57,7 +54,6 @@ enum CelebrationArtKind: Equatable {
         case .welcomeBack: return "welcome-back"
         case .renovated: return "renovated"
         case .workshop: return "workshop"
-        case .shopDog: return "shop-dog"
         case .subtle: return "note"
         }
     }
@@ -65,7 +61,7 @@ enum CelebrationArtKind: Equatable {
     /// Width divided by height of the source artwork.
     var aspectRatio: Double {
         switch self {
-        case .yardPurchase, .yardHoldUp, .workshop, .shopDog, .subtle: return 1
+        case .yardPurchase, .yardHoldUp, .workshop, .subtle: return 1
         case .welcomeBack: return 2
         case .renovated: return 200.0 / 130.0
         default: return 4.0 / 3.0

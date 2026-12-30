@@ -8,8 +8,8 @@
 import Foundation
 
 enum NextGoalAdvisor {
-    /// Nudges toward whatever just became available (renovation, tree nodes, synergies,
-    /// upgrades, a new helper type), then routine upgrades. Otherwise shows the closest unlock by progress.
+    /// Whatever just became available first (a worthwhile renovation, a tree node, an upgrade,
+    /// a new helper type), then a routine hire. Otherwise the closest thing to save up for.
     static func cue(for model: GameModel) -> NextGoalCue {
         var affordable: [(priority: Int, cost: Int, cue: NextGoalCue)] = []
         var upcoming: [(progress: Double, remainingHint: Int, cue: NextGoalCue)] = []
@@ -62,24 +62,14 @@ enum NextGoalAdvisor {
             }
         }
 
-        // Synergies and regular upgrades that are unlocked
+        // Upgrades
         for item in model.availableUpgrades {
             let price = model.price(of: item)
             let canAfford = model.state.builderBucks >= price
-            let kind: NextGoalKind
-            let priority: Int
-            switch item {
-            case .handle: continue // Covered above.
-            case .synergy:
-                kind = .synergy(name: item.name, cost: price)
-                priority = -2
-            case .upgrade:
-                kind = .upgrade(name: item.name, cost: price)
-                priority = -1
-            }
+            if case .handle = item { continue } // Covered above.
             let progress = progressToward(cost: price, have: model.state.builderBucks)
             let cue = NextGoalCue(
-                kind: kind,
+                kind: .upgrade(name: item.name, cost: price),
                 title: item.name,
                 detail: canAfford
                     ? "\(ConstructionTheme.formatBucks(price)) Builder Bucks · In the Store"
@@ -87,7 +77,7 @@ enum NextGoalAdvisor {
                 progress: canAfford ? nil : progress
             )
             if canAfford {
-                affordable.append((priority, price, cue))
+                affordable.append((-1, price, cue))
             } else {
                 upcoming.append((progress, price, cue))
             }
@@ -117,26 +107,11 @@ enum NextGoalAdvisor {
             }
         }
 
-        // Closest crew milestone
-        for helper in GameCatalog.helpers {
-            let owned = model.state.helperCounts[helper.id] ?? 0
-            if let next = GameCatalog.nextCrewMilestone(owned: owned) {
-                let progress = Double(owned) / Double(max(next.ownedRequired, 1))
-                let cue = NextGoalCue(
-                    kind: .milestone(helperName: helper.name, owned: owned, needed: next.ownedRequired),
-                    title: "\(helper.name) ×\(next.ownedRequired)",
-                    detail: "\(owned)/\(next.ownedRequired) for \(Int(next.multiplier))× milestone",
-                    progress: progress
-                )
-                upcoming.append((progress, next.ownedRequired - owned, cue))
-            }
-        }
-
         if let preview = model.renovationPreview {
             let cue = NextGoalCue(
                 kind: .renovation,
                 title: "Renovate",
-                detail: "Ready in Special",
+                detail: "\(preview.blueprintsToEarn) Blueprints are waiting",
                 progress: nil
             )
             let hint = RenovationSummary.timingHint(
@@ -145,7 +120,8 @@ enum NextGoalAdvisor {
                 resultingMultiplier: preview.resultingMultiplier,
                 renovationCount: model.state.renovationCount
             )
-            affordable.append((hint.kind == .strong ? -4 : 4, 0, cue))
+            // Only worth pointing at once it is a real jump. The Renovate tab always shows the exact number.
+            if hint.kind == .strong { affordable.append((-4, 0, cue)) }
         }
 
         if let best = affordable.min(by: { lhs, rhs in
@@ -170,13 +146,13 @@ enum NextGoalAdvisor {
     /// True for cues that introduce a newly available feature.
     static func isNudge(_ cue: NextGoalCue) -> Bool {
         switch cue.kind {
-        case .synergy, .upgrade, .blueprintPerk: return true
+        case .upgrade, .blueprintPerk: return true
         case .helper: return cue.title.hasPrefix("New helper")
         default: return false
         }
     }
 
-    /// Banners show the full value of finished jobs, including stages paid along the way.
+    /// The tips for finished jobs, for the banner.
     static func bannerBucks(_ jobs: [JobDefinition]) -> Int {
         jobs.reduce(0) { $0 + $1.builderBucksReward }
     }

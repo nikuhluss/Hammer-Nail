@@ -126,6 +126,5 @@ struct StoreCopyTests {
     @Test func unreachablePricesDoNotShowAGiantNumber() {
         let title = StoreCopy.helperBuyButtonTitle(quantity: 100, totalCost: Int.max, buyQuantity: .hundred)
         #expect(title == "Too far off")
-        #expect(StoreCopy.renovationLockedDetail().contains("Mountain Cabin"))
     }
 }

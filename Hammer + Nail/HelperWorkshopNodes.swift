@@ -61,10 +61,10 @@ enum HelperWorkshopNodes {
         ],
     ]
 
-    /// One figure once hired, and a second at the first crew milestone.
+    /// One figure once hired, and a second at 10.
     static func visibleFigureCount(owned: Int) -> Int {
         guard owned > 0 else { return 0 }
-        return GameCatalog.unlockedCrewMilestones(owned: owned).isEmpty ? 1 : 2
+        return owned < 10 ? 1 : 2
     }
 
     /// Adds and removes only what changed. This runs on every hit and idle tick, so existing

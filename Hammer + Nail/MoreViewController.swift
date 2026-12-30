@@ -2,12 +2,13 @@
 //  MoreViewController.swift
 //  Hammer + Nail
 //
-//  The More tab: settings, about, save tools, and the Test Workshop switch.
+//  The More tab: stats, settings, looks, save tools, and the Test Workshop switch.
 //
 
 import UIKit
 
 final class MoreViewController: PageViewController {
+    private var wallButtons: [(wall: WallColor, button: UIButton)] = []
     private let channelControl = UISegmentedControl(items: SaveChannel.allCases.map(\.title))
 
     override func viewDidLoad() {
@@ -15,11 +16,13 @@ final class MoreViewController: PageViewController {
         let column = installPageColumn(in: view, spacing: DesignSpacing.sm)
 
         column.addArrangedSubview(makeGrid([
+            makeTile("Stats", icon: .star, id: "more.stats") { $0.host.openStats() },
             makeTile("Settings", icon: .gear, id: "more.settings") { $0.host.openSettings() },
             makeTile("About", icon: .info, id: "more.about") { $0.host.openAbout() },
             makeTile(VersionHistory.title, icon: .clock, id: "more.versions") { $0.host.openVersionHistory() },
-            makeTile("Wipe Save", icon: .close, id: "more.wipe") { $0.confirmWipe() },
         ], columns: 2, spacing: DesignSpacing.sm))
+
+        column.addArrangedSubview(makeLookCard())
 
         let save = PageCard(title: "Save", detail: "The game saves by itself. A save code is a backup you can keep anywhere.")
         let export = DesignChrome.makeButton(.secondary, title: "Export")
@@ -29,12 +32,16 @@ final class MoreViewController: PageViewController {
         importButton.accessibilityIdentifier = "more.import"
         importButton.addAction(UIAction { [weak self] _ in self?.askForImport() }, for: .touchUpInside)
         save.add(makeGrid([export, importButton], columns: 2))
+        let wipe = DesignChrome.makeButton(.secondary, title: "Wipe save")
+        wipe.accessibilityIdentifier = "more.wipe"
+        wipe.addAction(UIAction { [weak self] _ in self?.confirmWipe() }, for: .touchUpInside)
+        save.add(wipe)
         column.addArrangedSubview(save)
 
         let channel = PageCard(title: "Workshop", detail: "The Test Workshop is a separate save for trying things out. It never touches your live game, iCloud, or Game Center.")
         DesignChrome.styleSegmentedControl(channelControl)
         channelControl.accessibilityIdentifier = "more.channel"
-        channelControl.heightAnchor.constraint(greaterThanOrEqualToConstant: 40).isActive = true
+        channelControl.heightAnchor.constraint(greaterThanOrEqualToConstant: JobsiteLayout.minimumTarget).isActive = true
         channelControl.addAction(UIAction { [weak self] _ in
             guard let self, SaveChannel.allCases.indices.contains(self.channelControl.selectedSegmentIndex) else { return }
             self.host.switchChannel(to: SaveChannel.allCases[self.channelControl.selectedSegmentIndex])
@@ -76,6 +83,38 @@ final class MoreViewController: PageViewController {
             action(self)
         }, for: .touchUpInside)
         return button
+    }
+
+    // MARK: Look
+
+    private func makeLookCard() -> UIView {
+        let card = PageCard(title: "Look", detail: "Purely for looks.")
+        let hammer = DesignChrome.makeButton(.secondary, title: "Hammer", image: DesignArt.icon(.hammer, size: 24))
+        hammer.accessibilityIdentifier = "customize.hammer"
+        hammer.addAction(UIAction { [weak self] _ in self?.host.openCustomize() }, for: .touchUpInside)
+        let finishes = DesignChrome.makeButton(.secondary, title: "Nails & boards", image: DesignArt.icon(.palette, size: 24))
+        finishes.addAction(UIAction { [weak self] _ in self?.host.openCosmeticPicker() }, for: .touchUpInside)
+        card.add(makeGrid([hammer, finishes], columns: 2))
+        card.add(DesignChrome.makeLabel("Wall color", font: DesignTypography.footnoteSemibold(), color: DesignPalette.walnutSoft))
+        wallButtons = WallColor.allCases.map { wall in
+            (wall, makeChoiceButton(title: wall.title, isSelected: false, identifier: "wall.\(wall.rawValue)") { [weak self] in
+                PlayerFeedbackPreferences.wallColor = wall
+                self?.host.applyLook()
+                self?.showChosenWall()
+            })
+        }
+        showChosenWall()
+        card.add(makeGrid(wallButtons.map(\.button), columns: 3))
+        return card
+    }
+
+    private func showChosenWall() {
+        for (wall, button) in wallButtons {
+            let isChosen = wall == PlayerFeedbackPreferences.wallColor
+            button.configuration?.background.backgroundColor = isChosen ? DesignPalette.honey : DesignPalette.card
+            button.configuration?.background.strokeColor = isChosen ? DesignPalette.honeyShade : DesignPalette.borderStrong
+            button.accessibilityTraits = isChosen ? [.button, .selected] : .button
+        }
     }
 
     // MARK: Save tools

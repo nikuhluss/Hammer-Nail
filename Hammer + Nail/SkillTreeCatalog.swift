@@ -16,32 +16,11 @@ enum SkillNodeID: String, CaseIterable, Equatable {
     case starterToolbox
     case luckyJobsite
     case crewDiscount
-    // Tapping
-    case powerSwings
-    case deepPockets
-    case secondWind
-    // Golden Nails
+    // One-time unlocks
     case lastingShine
-    case nightShift
-    // Head starts
     case starterCrew
     case fullVan
-    // Crew
-    case crossTraining
-    case crossTrainingII
-    // Upgrades
     case bulkSupplier
-    case labelMaker
-    case keptTool
-    case keptToolII
-    case keptToolIII
-    // Special tab
-    case shopDog
-    case fetch
-    case seasonCalendar
-    case peakSeason
-    case freshPaint
-    case fineFinishes
 }
 
 enum SkillCategory: String, CaseIterable, Equatable {
@@ -50,20 +29,6 @@ enum SkillCategory: String, CaseIterable, Equatable {
     case crew
     case golden
     case store
-    case special
-    case look
-
-    var title: String {
-        switch self {
-        case .root: return "Legacy"
-        case .swing: return "Swing"
-        case .crew: return "Crew"
-        case .golden: return "Golden Nails"
-        case .store: return "Store"
-        case .special: return "Special"
-        case .look: return "Look"
-        }
-    }
 }
 
 struct SkillPoint: Equatable {
@@ -125,139 +90,51 @@ enum SkillTreeCatalog {
             parents: [], at: 0, 0, .root
         ),
 
-        // Up: swinging
+        // Small enough to read at a glance: five perks around the root, four unlocks behind them.
         SkillNodeDefinition(
-            .perfectStrike, "Perfect Strikes",
-            "Wider sweet spot and more bonus nails per rank.",
-            at: 0, -150, .swing, perk: .perfectStrike
+            .perfectStrike, "Strong Arm",
+            "Your swings drive more nails.",
+            at: 0, -160, .swing, perk: .perfectStrike
         ),
         SkillNodeDefinition(
-            .powerSwings, "Power Swings",
-            "Save up charges, even while away. Switch them on for ×5 swings.",
-            cost: 3, parents: [.perfectStrike], at: 0, -300, .swing
+            .offlineCrew, "Offline Crew",
+            "The crew works longer and harder while you're away.",
+            at: -150, -80, .crew, perk: .offlineCrew
         ),
-        SkillNodeDefinition(
-            .deepPockets, "Deep Pockets",
-            "Hold up to 150 Power Swing charges.",
-            cost: 6, parents: [.powerSwings], at: -90, -440, .swing
-        ),
-        SkillNodeDefinition(
-            .secondWind, "Second Wind",
-            "Power Swings hit ×10 instead of ×5.",
-            cost: 10, parents: [.powerSwings], at: 90, -440, .swing
-        ),
-
-        // Upper right: Golden Nails
         SkillNodeDefinition(
             .luckyJobsite, "Lucky Jobsite",
-            "Golden Nails appear sooner and Foreman Rush lasts longer per rank.",
-            at: 160, -90, .golden, perk: .luckyJobsite
+            "Golden Nails show up sooner, and Foreman Rush lasts longer.",
+            at: 150, -80, .golden, perk: .luckyJobsite
         ),
         SkillNodeDefinition(
             .lastingShine, "Lasting Shine",
             "Golden Nails stay twice as long. Foreman Rush lasts 50% longer.",
-            cost: 5, parents: [.luckyJobsite], at: 310, -160, .golden
+            cost: 5, parents: [.luckyJobsite], at: 150, -240, .golden
         ),
-        SkillNodeDefinition(
-            .nightShift, "Night Shift",
-            "A switch: no Golden Nails, but helpers work 50% faster.",
-            cost: 8, parents: [.lastingShine], at: 460, -220, .golden
-        ),
-
-        // Lower right: crew
         SkillNodeDefinition(
             .crewDiscount, "Crew Discount",
-            "Helpers cost 5% less per rank.",
-            at: 160, 90, .crew, perk: .crewDiscount
-        ),
-        SkillNodeDefinition(
-            .crossTraining, "Cross-Training",
-            "Each helper adds +0.5% to the helper types next to it.",
-            cost: 8, parents: [.crewDiscount], at: 310, 70, .crew
-        ),
-        SkillNodeDefinition(
-            .crossTrainingII, "Cross-Training II",
-            "Cross-Training is twice as strong.",
-            cost: 12, parents: [.crossTraining], at: 460, 50, .crew
-        ),
-
-        // Down: head starts and the store
-        SkillNodeDefinition(
-            .starterToolbox, "Starter Toolbox",
-            "Begin each run with more Builder Bucks per rank.",
-            at: 0, 150, .store, perk: .starterToolbox
-        ),
-        SkillNodeDefinition(
-            .starterCrew, "Starter Crew",
-            "Begin each run with 5 free Apprentices.",
-            cost: 4, parents: [.starterToolbox], at: -110, 280, .store
-        ),
-        SkillNodeDefinition(
-            .fullVan, "Full Van",
-            "Also begin with 3 Nail Guns and a Framing Crew.",
-            cost: 10, parents: [.starterCrew], at: -170, 420, .store
+            "Helpers cost less.",
+            at: -150, 80, .crew, perk: .crewDiscount
         ),
         SkillNodeDefinition(
             .bulkSupplier, "Bulk Supplier",
-            "Everything in Upgrades costs 10% less.",
-            cost: 5, parents: [.starterToolbox], at: 110, 280, .store
+            "Upgrades cost 10% less.",
+            cost: 5, parents: [.crewDiscount], at: -150, 240, .store
         ),
         SkillNodeDefinition(
-            .labelMaker, "Label Maker",
-            "Upgrade details show their tier and exact numbers.",
-            cost: 2, parents: [.bulkSupplier], at: 260, 270, .store
+            .starterToolbox, "Starter Toolbox",
+            "Start every run with Builder Bucks.",
+            at: 150, 80, .store, perk: .starterToolbox
         ),
         SkillNodeDefinition(
-            .keptTool, "Kept Tool",
-            "Pick one upgrade to keep after every renovation.",
-            cost: 6, parents: [.bulkSupplier], at: 70, 420, .store
+            .starterCrew, "Starter Crew",
+            "Start every run with 5 Apprentices.",
+            cost: 4, parents: [.starterToolbox], at: 150, 240, .store
         ),
         SkillNodeDefinition(
-            .keptToolII, "Kept Tool II",
-            "Keep a second upgrade.",
-            cost: 15, parents: [.keptTool], at: 180, 530, .store
-        ),
-        SkillNodeDefinition(
-            .keptToolIII, "Kept Tool III",
-            "Keep a third upgrade.",
-            cost: 30, parents: [.keptToolII], at: 320, 580, .store
-        ),
-
-        // Left: offline, dog, seasons, paint
-        SkillNodeDefinition(
-            .offlineCrew, "Offline Crew",
-            "Longer offline cap and stronger work while away per rank.",
-            at: -160, -90, .crew, perk: .offlineCrew
-        ),
-        SkillNodeDefinition(
-            .seasonCalendar, "Season Calendar",
-            "Pick a season for each run. Every season has its own bonus.",
-            cost: 6, parents: [.offlineCrew], at: -310, -160, .special
-        ),
-        SkillNodeDefinition(
-            .peakSeason, "Peak Season",
-            "Season bonuses are doubled.",
-            cost: 12, parents: [.seasonCalendar], at: -460, -220, .special
-        ),
-        SkillNodeDefinition(
-            .shopDog, "Shop Dog",
-            "Adopt a dog. Train it with helpers to teach it tricks.",
-            cost: 5, at: -160, 90, .special
-        ),
-        SkillNodeDefinition(
-            .fetch, "Fetch!",
-            "Once an hour, petting the dog brings you a Golden Nail.",
-            cost: 8, parents: [.shopDog], at: -310, 60, .special
-        ),
-        SkillNodeDefinition(
-            .freshPaint, "Fresh Paint",
-            "Choose a wall colour for the Build screen.",
-            cost: 2, parents: [.shopDog], at: -290, 190, .look
-        ),
-        SkillNodeDefinition(
-            .fineFinishes, "Fine Finishes",
-            "More wall colours, and coloured sawdust.",
-            cost: 4, parents: [.freshPaint], at: -430, 240, .look
+            .fullVan, "Full Van",
+            "Also start with 3 Nail Guns and a Framing Crew.",
+            cost: 10, parents: [.starterCrew], at: 0, 240, .store
         ),
     ]
 

@@ -157,6 +157,7 @@ final class ProductCell: UITableViewCell {
             iconSizeConstraint!,
             iconHeightConstraint!,
             buyButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 88),
+            buyButton.heightAnchor.constraint(greaterThanOrEqualToConstant: JobsiteLayout.minimumTarget),
             priceLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 36)
         ])
 
@@ -577,7 +578,7 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
     @objc private func handleConsumableCredited(_ notification: Notification) {
         purchaseInProgressID = nil
         if let bucks = notification.userInfo?[StoreUserInfoKey.builderBucks] as? Int, bucks > 0 {
-            Phase3Chrome.showCelebration(
+            CelebrationPresenter.show(
                 .supplyCrateOpened(bucks: bucks),
                 in: view
             ) {

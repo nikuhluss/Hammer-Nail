@@ -46,11 +46,12 @@ enum DemoScreenshotSeed {
     /// A mid/late-game looking save for App Store screenshots. Does not change live economy constants.
     static func makeState(now: Date = Date()) -> GameState {
         var helpers = Dictionary(uniqueKeysWithValues: GameCatalog.helpers.map { ($0.id, 0) })
-        helpers["apprentice"] = 12
-        helpers["nailgun"] = 8
-        helpers["framing"] = 5
-        helpers["pneumatic"] = 2
-        helpers["crane"] = 1
+        helpers["apprentice"] = 42
+        helpers["nailgun"] = 35
+        helpers["framing"] = 26
+        helpers["pneumatic"] = 18
+        helpers["crane"] = 11
+        helpers["sawmill"] = 4
 
         var perkRanks: [String: Int] = [:]
         for perk in Phase3Catalog.blueprintPerks {
@@ -62,12 +63,12 @@ enum DemoScreenshotSeed {
 
         var state = GameState(
             schemaVersion: GameState.currentSchemaVersion,
-            totalNailsHammered: 62_000_000,
-            runNailsHammered: 60_800_000,
-            builderBucks: 185_000,
+            totalNailsHammered: 412_000_000,
+            runNailsHammered: 262_000_000,
+            builderBucks: 1_850_000,
             purchasedBuilderBucks: 10_000,
             currentJobIndex: GameCatalog.jobs.count, // past Mountain Cabin → Work Orders / Renovation ready
-            currentJobProgress: 6_300_000,
+            currentJobProgress: 63_000_000,
             handleTier: 5,
             helperCounts: helpers,
             lastSaveDate: now,
@@ -77,10 +78,6 @@ enum DemoScreenshotSeed {
             totalBlueprintsEarned: 14,
             renovationCount: 1,
             blueprintPerkRanks: perkRanks,
-            unlockedSynergies: Phase3Catalog.crewSynergies.map(\.id.rawValue),
-            dailyCheckInDayKey: nil,
-            dailyCheckInStreak: 3,
-            dailyCheckInLastClaimDate: nil,
             lifetimeCompletedJobIDs: jobIDs,
             lifetimeWorkOrdersCompleted: 4,
             lifetimeGoldenNailsCaught: 18,
@@ -90,18 +87,14 @@ enum DemoScreenshotSeed {
             unlockedAchievementIDs: achievements
         )
         state.ownedUpgradeIDs = [
-            "apprentice.1", "nailgun.1", "framing.1", "swing.1", "swing.2", "all.1", "pride.1", "golden.1",
+            "apprentice.1", "apprentice.2", "nailgun.1", "nailgun.2", "framing.1", "framing.2", "pneumatic.1",
+            "pneumatic.2", "crane.1", "sawmill.1", "swing.1", "swing.2", "all.1", "all.2", "pride.1", "golden.1",
         ]
         state.unlockedSkillNodeIDs = [
-            SkillNodeID.powerSwings, .shopDog, .fetch, .freshPaint, .bulkSupplier, .keptTool, .seasonCalendar,
+            SkillNodeID.bulkSupplier, .starterCrew,
         ].map(\.rawValue)
-        state.keptUpgradeIDs = ["swing.2"]
-        state.powerCharges = 42
-        state.dogLevel = 2
-        state.dogTrick = .sniff
-        state.activeSeason = .summer
         state.lifetimeTaps = 8_400
-        state.lifetimeHandNails = 9_600_000
+        state.lifetimeHandNails = 19_600_000
         state.gameStartedAt = now.addingTimeInterval(-12 * 86_400)
         state.runStartedAt = now.addingTimeInterval(-3_100)
         return state

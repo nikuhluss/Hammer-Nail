@@ -13,10 +13,7 @@ enum PlayerFeedbackPreferences {
     private static let soundKey = "jobsite.soundEnabled"
     private static let hapticsKey = "jobsite.hapticsEnabled"
     private static let hammerSideKey = "jobsite.hammerSide"
-    private static let quickButtonsKey = "jobsite.quickButtons"
     private static let wallColorKey = "jobsite.wallColor"
-    private static let sawdustColorKey = "jobsite.sawdustColor"
-    private static let storeSellingKey = "jobsite.storeSelling"
     private static let storeQuantityKey = "jobsite.storeQuantity"
     /// Separate from the GameState save blob so schema v1–v4 stays untouched.
     private static let hammerSideiCloudKey = "jobsite.hammerSide"
@@ -132,30 +129,9 @@ enum PlayerFeedbackPreferences {
 
     // MARK: - Screen preferences (never part of the save)
 
-    /// Shortcut buttons shown on the Build screen, in order.
-    static var quickButtons: [QuickButton] {
-        get {
-            locked {
-                guard let raw = store.array(forKey: quickButtonsKey) as? [String] else { return QuickButton.allCases }
-                return raw.compactMap(QuickButton.init(rawValue:))
-            }
-        }
-        set { locked { store.set(newValue.map(\.rawValue), forKey: quickButtonsKey) } }
-    }
-
     static var wallColor: WallColor {
         get { locked { store.string(forKey: wallColorKey).flatMap(WallColor.init(rawValue:)) ?? .workshop } }
         set { locked { store.set(newValue.rawValue, forKey: wallColorKey) } }
-    }
-
-    static var sawdustColor: SawdustColor {
-        get { locked { store.string(forKey: sawdustColorKey).flatMap(SawdustColor.init(rawValue:)) ?? .pine } }
-        set { locked { store.set(newValue.rawValue, forKey: sawdustColorKey) } }
-    }
-
-    static var isSellingInStore: Bool {
-        get { locked { store.bool(forKey: storeSellingKey) } }
-        set { locked { store.set(newValue, forKey: storeSellingKey) } }
     }
 
     static var storeQuantity: HelperBuyQuantity {
@@ -175,42 +151,13 @@ enum PlayerFeedbackPreferences {
         store.removeObject(forKey: soundKey)
         store.removeObject(forKey: hapticsKey)
         store.removeObject(forKey: hammerSideKey)
-        store.removeObject(forKey: quickButtonsKey)
         store.removeObject(forKey: wallColorKey)
-        store.removeObject(forKey: sawdustColorKey)
-        store.removeObject(forKey: storeSellingKey)
         store.removeObject(forKey: storeQuantityKey)
         iCloudStore()?.removeObject(forKey: hammerSideiCloudKey)
     }
 }
 
 // MARK: - Preference values
-
-/// Shortcuts the player can pin to the Build screen. Each needs its tree node.
-enum QuickButton: String, CaseIterable, Equatable {
-    case powerSwings
-    case dog
-    case nightShift
-    case season
-
-    var requiredNode: SkillNodeID {
-        switch self {
-        case .powerSwings: return .powerSwings
-        case .dog: return .shopDog
-        case .nightShift: return .nightShift
-        case .season: return .seasonCalendar
-        }
-    }
-
-    var title: String {
-        switch self {
-        case .powerSwings: return "Power Swings"
-        case .dog: return "Shop Dog"
-        case .nightShift: return "Night Shift"
-        case .season: return "Season"
-        }
-    }
-}
 
 enum WallColor: String, CaseIterable, Equatable {
     case workshop
@@ -228,31 +175,4 @@ enum WallColor: String, CaseIterable, Equatable {
         case .midnight: return "Midnight"
         }
     }
-
-    /// Nil when it is free from the start.
-    var requiredNode: SkillNodeID? {
-        switch self {
-        case .workshop: return nil
-        case .sky, .meadow: return .freshPaint
-        case .sunset, .midnight: return .fineFinishes
-        }
-    }
-}
-
-enum SawdustColor: String, CaseIterable, Equatable {
-    case pine
-    case cherry
-    case mint
-    case bubblegum
-
-    var title: String {
-        switch self {
-        case .pine: return "Pine"
-        case .cherry: return "Cherry"
-        case .mint: return "Mint"
-        case .bubblegum: return "Bubblegum"
-        }
-    }
-
-    var requiredNode: SkillNodeID? { self == .pine ? nil : .fineFinishes }
 }

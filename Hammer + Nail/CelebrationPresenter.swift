@@ -11,7 +11,7 @@ import UIKit
 import QuartzCore
 
 enum CelebrationPresenter {
-    private static let toastID = "workshopCelebrationToast"
+    static let toastID = "workshopCelebrationToast"
     private static let bannerID = "workshopCelebrationBanner"
     private static let flourishID = "workshopCelebrationFlourish"
 

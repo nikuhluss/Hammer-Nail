@@ -11,16 +11,14 @@ import Foundation
 enum AppTab: Int, CaseIterable, Equatable {
     case build
     case store
-    case special
-    case stats
+    case renovate
     case more
 
     var title: String {
         switch self {
         case .build: return "Build"
         case .store: return "Store"
-        case .special: return "Special"
-        case .stats: return "Stats"
+        case .renovate: return "Renovate"
         case .more: return "More"
         }
     }
@@ -50,8 +48,6 @@ enum GoalDestination: Equatable {
 enum ProgressionReveal {
     /// Golden Nails start once the first three jobs have taught tapping and buying.
     static let goldenNailUnlockJobIndex = 3
-    /// The first Morning Toolbox card waits until the player has finished a job.
-    static let dailyBonusUnlockJobIndex = 1
 
     static func isVeteran(_ state: GameState) -> Bool {
         state.renovationCount > 0 || state.totalBlueprintsEarned > 0 || state.blueprints > 0
@@ -63,19 +59,11 @@ enum ProgressionReveal {
             || state.currentJobIndex >= goldenNailUnlockJobIndex
     }
 
-    static func showsDailyBonus(state: GameState) -> Bool {
-        isVeteran(state)
-            || state.dailyCheckInDayKey != nil
-            || state.currentJobIndex >= dailyBonusUnlockJobIndex
-    }
-
     /// Shows every helper the player owns or can afford, plus the next one to aim for.
     static func visibleHelperCount(state: GameState) -> Int {
         let helpers = GameCatalog.helpers
-        if isVeteran(state) { return helpers.count }
-        // Earnings from finished jobs keep rows from vanishing again after a purchase.
-        let earned = GameCatalog.jobs.prefix(max(0, state.currentJobIndex)).reduce(0) { $0 + $1.builderBucksReward }
-        let budget = max(earned, state.builderBucks)
+        // Nails earned, not just nails in hand, so rows never vanish after a purchase.
+        let budget = max(state.runNailsHammered, state.builderBucks)
         var reached = -1
         for (index, helper) in helpers.enumerated()
         where (state.helperCounts[helper.id] ?? 0) > 0 || budget >= helper.baseCost {
@@ -93,19 +81,10 @@ enum ProgressionReveal {
 
     static func destination(for kind: NextGoalKind) -> GoalDestination {
         switch kind {
-        case .helper, .milestone, .none: return .store(.crew)
-        case .handle, .synergy, .upgrade: return .store(.upgrades)
+        case .helper, .none: return .store(.crew)
+        case .handle, .upgrade: return .store(.upgrades)
         case .blueprintPerk: return .blueprintTree
         case .renovation: return .renovation
         }
-    }
-
-    /// Extra line for the active job explaining stage payments.
-    static func jobDetail(_ job: JobDefinition) -> String {
-        let count = GameCatalog.stagePaymentCount(for: job)
-        guard count > 0 else { return job.blurb }
-        let amount = ConstructionTheme.formatBucks(GameCatalog.stagePaymentAmount(for: job))
-        let noun = count == 1 ? "stage payment" : "stage payments"
-        return "\(job.blurb) Includes \(count) \(noun) of \(amount) Builder Bucks as you build."
     }
 }

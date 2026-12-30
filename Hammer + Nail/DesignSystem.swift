@@ -281,7 +281,7 @@ enum DesignButtonStyle {
     var minimumHeight: CGFloat {
         switch self {
         case .primary: return 52
-        case .pill, .pillUnavailable, .pillSuccess: return 36
+        case .pill, .pillUnavailable, .pillSuccess: return JobsiteLayout.minimumTarget
         default: return 48
         }
     }

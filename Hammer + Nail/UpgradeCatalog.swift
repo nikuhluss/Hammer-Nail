@@ -2,8 +2,7 @@
 //  UpgradeCatalog.swift
 //  Hammer + Nail
 //
-//  Regular upgrades: bought with Builder Bucks, cleared by a renovation
-//  unless the player keeps them with a Kept Tool slot.
+//  Upgrades: bought with Builder Bucks, cleared by a renovation.
 //
 
 import Foundation
@@ -11,8 +10,6 @@ import Foundation
 enum UpgradeEffect: Equatable {
     /// Multiplies one helper type.
     case helper(id: String, multiplier: Double)
-    /// Multiplies nails per swing.
-    case swing(multiplier: Double)
     /// Each swing also drives this share of nails per second.
     case swingFromCrew(fraction: Double)
     /// Multiplies everything.
@@ -47,15 +44,13 @@ struct UpgradeDefinition: Equatable, Identifiable {
         switch effect {
         case .helper(let id, let multiplier):
             let name = GameCatalog.helper(id: id)?.name ?? id
-            return "\(name): \(Self.times(multiplier)) nails/sec"
-        case .swing(let multiplier):
-            return "Swings hit \(Self.times(multiplier))"
+            return "\(name) works \(Self.times(multiplier))"
         case .swingFromCrew(let fraction):
-            return "Swings gain \(Self.percent(fraction)) of nails/sec"
+            return "Swings also drive \(Self.percent(fraction)) of your nails per second"
         case .everything(let multiplier):
             return "\(Self.percent(multiplier - 1)) more nails from everything"
         case .pride(let perMark):
-            return "+\(Self.percent(perMark)) nails for each workshop mark"
+            return "+\(Self.percent(perMark)) nails for each achievement"
         case .goldenInterval(let factor):
             return "Golden Nails arrive \(Self.percent(1 - factor)) sooner"
         case .rushDuration(let factor):
@@ -81,13 +76,14 @@ struct UpgradeDefinition: Equatable, Identifiable {
 }
 
 enum UpgradeCatalog {
-    /// Helper upgrades follow one curve: owned needed, price as a multiple of the helper's base price, boost.
-    static let helperTiers: [(owned: Int, costFactor: Double, multiplier: Double)] = [
-        (5, 20, 1.5),
-        (25, 300, 2),
-        (50, 8_000, 2),
-        (100, 5_000_000, 2),
+    /// One rule for every helper: own this many, pay this multiple of its base price, and it works twice as fast.
+    static let helperTiers: [(owned: Int, costFactor: Double)] = [
+        (1, 10),
+        (10, 100),
+        (25, 2_000),
+        (50, 100_000),
     ]
+    static let helperMultiplier = 2.0
 
     private static let helperNames: [String: [(String, String)]] = [
         "apprentice": [
@@ -143,66 +139,66 @@ enum UpgradeCatalog {
     static let all: [UpgradeDefinition] = helperUpgrades + [
         UpgradeDefinition(
             id: "swing.1", name: "Milled Face", flavour: "Grips the nail so you don't have to.",
-            cost: 400, tier: 1, effect: .swing(multiplier: 1.5), unlock: .lifetimeHandNails(500)
+            cost: 5_000, tier: 1, effect: .swingFromCrew(fraction: 0.01), unlock: .lifetimeHandNails(1_000)
         ),
         UpgradeDefinition(
             id: "swing.2", name: "Follow Through", flavour: "It's all in the wrist.",
-            cost: 12_000, tier: 2, effect: .swing(multiplier: 1.5), unlock: .lifetimeHandNails(20_000)
+            cost: 200_000, tier: 2, effect: .swingFromCrew(fraction: 0.02), unlock: .lifetimeHandNails(25_000)
         ),
         UpgradeDefinition(
             id: "swing.3", name: "Crew Count-In", flavour: "Everybody swings on three.",
-            cost: 90_000, tier: 3, effect: .swingFromCrew(fraction: 0.02), unlock: .lifetimeHandNails(300_000)
+            cost: 5_000_000, tier: 3, effect: .swingFromCrew(fraction: 0.03), unlock: .lifetimeHandNails(500_000)
         ),
         UpgradeDefinition(
             id: "swing.4", name: "Thunder Head", flavour: "Heard two streets over.",
-            cost: 2_500_000, tier: 4, effect: .swingFromCrew(fraction: 0.03), unlock: .lifetimeHandNails(20_000_000)
+            cost: 150_000_000, tier: 4, effect: .swingFromCrew(fraction: 0.04), unlock: .lifetimeHandNails(20_000_000)
         ),
 
         UpgradeDefinition(
             id: "all.1", name: "Good Coffee", flavour: "The secret to every deadline.",
-            cost: 10_000, tier: 1, effect: .everything(multiplier: 1.1), unlock: .runNails(25_000)
+            cost: 30_000, tier: 1, effect: .everything(multiplier: 1.1), unlock: .runNails(20_000)
         ),
         UpgradeDefinition(
             id: "all.2", name: "Shared Playlist", flavour: "Nobody skips track four.",
-            cost: 120_000, tier: 2, effect: .everything(multiplier: 1.1), unlock: .runNails(1_000_000)
+            cost: 600_000, tier: 2, effect: .everything(multiplier: 1.1), unlock: .runNails(500_000)
         ),
         UpgradeDefinition(
             id: "all.3", name: "Taco Friday", flavour: "Attendance: perfect.",
-            cost: 1_500_000, tier: 3, effect: .everything(multiplier: 1.15), unlock: .runNails(20_000_000)
+            cost: 15_000_000, tier: 3, effect: .everything(multiplier: 1.15), unlock: .runNails(10_000_000)
         ),
         UpgradeDefinition(
             id: "all.4", name: "Four-Day Week", flavour: "They get more done. Honest.",
-            cost: 25_000_000, tier: 4, effect: .everything(multiplier: 1.2), unlock: .runNails(400_000_000)
+            cost: 400_000_000, tier: 4, effect: .everything(multiplier: 1.2), unlock: .runNails(300_000_000)
         ),
         UpgradeDefinition(
             id: "all.5", name: "Company Song", flavour: "It has nine verses.",
-            cost: 600_000_000, tier: 5, effect: .everything(multiplier: 1.25), unlock: .runNails(10_000_000_000)
+            cost: 20_000_000_000, tier: 5, effect: .everything(multiplier: 1.25), unlock: .runNails(10_000_000_000)
         ),
 
         UpgradeDefinition(
-            id: "pride.1", name: "Proud Crew", flavour: "They point at your marks when guests visit.",
-            cost: 25_000, tier: 1, effect: .pride(perMark: 0.005), unlock: .marks(6)
+            id: "pride.1", name: "Proud Crew", flavour: "They point at the sawdust when guests visit.",
+            cost: 75_000, tier: 1, effect: .pride(perMark: 0.01), unlock: .marks(6)
         ),
         UpgradeDefinition(
             id: "pride.2", name: "Prouder Crew", flavour: "Someone framed the picture of the frame.",
-            cost: 900_000, tier: 2, effect: .pride(perMark: 0.01), unlock: .marks(11)
+            cost: 3_000_000, tier: 2, effect: .pride(perMark: 0.015), unlock: .marks(11)
         ),
         UpgradeDefinition(
             id: "pride.3", name: "Proudest Crew", flavour: "There's a parade now.",
-            cost: 60_000_000, tier: 3, effect: .pride(perMark: 0.015), unlock: .marks(17)
+            cost: 300_000_000, tier: 3, effect: .pride(perMark: 0.02), unlock: .marks(16)
         ),
 
         UpgradeDefinition(
             id: "golden.1", name: "Polishing Cloth", flavour: "Easier to spot when they sparkle.",
-            cost: 15_000, tier: 1, effect: .goldenInterval(factor: 0.9), unlock: .goldenNails(5)
+            cost: 50_000, tier: 1, effect: .goldenInterval(factor: 0.9), unlock: .goldenNails(5)
         ),
         UpgradeDefinition(
             id: "golden.2", name: "Louder Foreman", flavour: "WE HAVE MEGAPHONE.",
-            cost: 350_000, tier: 2, effect: .rushDuration(factor: 1.25), unlock: .goldenNails(15)
+            cost: 1_500_000, tier: 2, effect: .rushDuration(factor: 1.25), unlock: .goldenNails(15)
         ),
         UpgradeDefinition(
             id: "golden.3", name: "Golden Toolbox", flavour: "Heavy, but worth it.",
-            cost: 12_000_000, tier: 3, effect: .goldenInterval(factor: 0.85), unlock: .goldenNails(40)
+            cost: 100_000_000, tier: 3, effect: .goldenInterval(factor: 0.85), unlock: .goldenNails(40)
         ),
     ]
 
@@ -217,7 +213,7 @@ enum UpgradeCatalog {
                     flavour: name.1,
                     cost: Int((Double(helper.baseCost) * tier.costFactor).rounded()),
                     tier: index + 1,
-                    effect: .helper(id: helper.id, multiplier: tier.multiplier),
+                    effect: .helper(id: helper.id, multiplier: helperMultiplier),
                     unlock: .helperOwned(id: helper.id, count: tier.owned)
                 )
             }
@@ -241,17 +237,14 @@ enum UpgradeCatalog {
 
 // MARK: - Store list
 
-/// Everything the Upgrades list can sell. Handles and synergies are permanent;
-/// regular upgrades last for the run.
+/// Everything the Upgrades list can sell.
 enum StoreUpgradeItem: Equatable {
     case handle(HandleDefinition)
-    case synergy(CrewSynergyDefinition)
     case upgrade(UpgradeDefinition)
 
     var id: String {
         switch self {
         case .handle(let handle): return "handle.\(handle.id)"
-        case .synergy(let synergy): return "synergy.\(synergy.idString)"
         case .upgrade(let upgrade): return upgrade.id
         }
     }
@@ -259,7 +252,6 @@ enum StoreUpgradeItem: Equatable {
     var name: String {
         switch self {
         case .handle(let handle): return handle.name
-        case .synergy(let synergy): return synergy.displayName
         case .upgrade(let upgrade): return upgrade.name
         }
     }
@@ -267,7 +259,6 @@ enum StoreUpgradeItem: Equatable {
     var effectLine: String {
         switch self {
         case .handle(let handle): return "\(handle.nailsPerHit) nails per swing"
-        case .synergy(let synergy): return synergy.blurb
         case .upgrade(let upgrade): return upgrade.effectLine
         }
     }
@@ -275,7 +266,6 @@ enum StoreUpgradeItem: Equatable {
     var flavour: String {
         switch self {
         case .handle(let handle): return handle.blurb
-        case .synergy: return "Good crews get better together."
         case .upgrade(let upgrade): return upgrade.flavour
         }
     }
@@ -283,14 +273,8 @@ enum StoreUpgradeItem: Equatable {
     var baseCost: Int {
         switch self {
         case .handle(let handle): return handle.cost
-        case .synergy(let synergy): return synergy.cost
         case .upgrade(let upgrade): return upgrade.cost
         }
     }
 
-    /// Survives a renovation without a Kept Tool slot.
-    var isPermanent: Bool {
-        if case .upgrade = self { return false }
-        return true
-    }
 }

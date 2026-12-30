@@ -28,9 +28,9 @@ struct UpgradeStoreTests {
     }
 
     @Test func effectLinesUsePlainNumbers() throws {
-        #expect(try #require(UpgradeCatalog.upgrade(id: "apprentice.1")).effectLine == "Apprentice: ×1.5 nails/sec")
-        #expect(try #require(UpgradeCatalog.upgrade(id: "apprentice.2")).effectLine == "Apprentice: ×2 nails/sec")
-        #expect(try #require(UpgradeCatalog.upgrade(id: "pride.1")).effectLine == "+0.5% nails for each workshop mark")
+        #expect(try #require(UpgradeCatalog.upgrade(id: "apprentice.1")).effectLine == "Apprentice works ×2")
+        #expect(try #require(UpgradeCatalog.upgrade(id: "apprentice.2")).effectLine == "Apprentice works ×2")
+        #expect(try #require(UpgradeCatalog.upgrade(id: "pride.1")).effectLine == "+1% nails for each achievement")
         #expect(try #require(UpgradeCatalog.upgrade(id: "golden.1")).effectLine == "Golden Nails arrive 10% sooner")
         #expect(try #require(UpgradeCatalog.upgrade(id: "all.1")).effectLine == "10% more nails from everything")
     }
@@ -41,11 +41,10 @@ struct UpgradeStoreTests {
         let early = model()
         #expect(early.availableUpgrades.map(\.id) == ["handle.worn"])
 
-        let later = model(helpers: ["apprentice": 25, "nailgun": 5])
+        let later = model(helpers: ["apprentice": 24, "nailgun": 1])
         let ids = later.availableUpgrades.map(\.id)
         #expect(ids.contains("apprentice.1") && ids.contains("apprentice.2") && ids.contains("nailgun.1"))
         #expect(!ids.contains("apprentice.3"))
-        #expect(ids.contains("synergy.nailgunTapAssist"))
         let costs = later.availableUpgrades.map(\.baseCost)
         #expect(costs == costs.sorted())
     }
@@ -85,11 +84,11 @@ struct UpgradeStoreTests {
             return GameModifiers.resolve(state).production
         }
         #expect(abs(multiplier(marks: 0) - 1) < 1e-9)
-        #expect(abs(multiplier(marks: 10) - 1.05) < 1e-9)
-        #expect(abs(multiplier(marks: 20) - 1.10) < 1e-9)
+        #expect(abs(multiplier(marks: 10) - 1.10) < 1e-9)
+        #expect(abs(multiplier(marks: 20) - 1.20) < 1e-9)
     }
 
-    // MARK: - Batches and selling
+    // MARK: - Batches
 
     @Test func hundredCostsTheSameAsOneHundredSingles() {
         let model = model(bucks: Int(1e15))
@@ -109,42 +108,6 @@ struct UpgradeStoreTests {
         #expect(!model.buyHelper(id: "robots").success)
     }
 
-    @Test func sellingReturnsAQuarterAndNeverPays() {
-        let model = model(bucks: 100_000)
-        model.buyHelper(id: "framing", quantity: .ten)
-        let spent = 100_000 - model.state.builderBucks
-        let quote = model.helperSellQuote(id: "framing", quantity: .max)
-        #expect(quote.quantity == 10)
-        #expect(quote.totalCost == Int(Double(spent) * 0.25))
-        #expect(model.sellHelper(id: "framing", quantity: .ten).success)
-        #expect(model.state.helperCounts["framing"] == 0)
-        #expect(model.state.builderBucks < 100_000)
-        #expect(!model.sellHelper(id: "framing", quantity: .one).success)
-    }
-
-    @Test func sellingMoreThanOwnedSellsTheRest() {
-        let model = model(helpers: ["nailgun": 3])
-        #expect(model.helperSellQuote(id: "nailgun", quantity: .hundred).quantity == 3)
-    }
-
-    // MARK: - Kept Tools
-
-    @Test func keptUpgradesSurviveARenovationAndOthersDoNot() {
-        let model = model(bucks: 100_000, helpers: ["apprentice": 25]) { state in
-            state.renovationCount = 1
-            state.unlockedSkillNodeIDs = [SkillNodeID.keptTool.rawValue]
-            state.currentJobIndex = GameCatalog.jobs.count
-        }
-        #expect(!model.toggleKeptUpgrade(id: "apprentice.1").success) // not owned yet
-        model.buyUpgrade(id: "apprentice.1")
-        model.buyUpgrade(id: "apprentice.2")
-        #expect(model.toggleKeptUpgrade(id: "apprentice.2").success)
-        #expect(!model.toggleKeptUpgrade(id: "apprentice.1").success) // one slot
-        #expect(model.performBlueprintRenovation().success)
-        #expect(model.state.ownedUpgradeIDs == ["apprentice.2"])
-        #expect(model.state.keptUpgradeIDs == ["apprentice.2"])
-    }
-
     // MARK: - Rows ahead of the player
 
     @Test func silhouettesFollowTheVisibleHelpers() {
@@ -152,8 +115,17 @@ struct UpgradeStoreTests {
         let shown = ProgressionReveal.visibleHelperCount(state: state)
         let hidden = ProgressionReveal.silhouetteHelpers(state: state)
         #expect(hidden.map(\.id) == GameCatalog.helpers.dropFirst(shown).prefix(2).map(\.id))
-        var veteran = state
-        veteran.renovationCount = 1
-        #expect(ProgressionReveal.silhouetteHelpers(state: veteran).isEmpty)
+    }
+
+    @Test func rowsStayAfterSpendingAndNeverSkipAhead() {
+        var state = GameState.fresh()
+        state.runNailsHammered = 1_100
+        #expect(ProgressionReveal.visibleHelperCount(state: state) == 4)
+        state.builderBucks = 0
+        #expect(ProgressionReveal.visibleHelperCount(state: state) == 4)
+        // Renovated players climb the same ladder.
+        state.runNailsHammered = 0
+        state.renovationCount = 4
+        #expect(ProgressionReveal.visibleHelperCount(state: state) == 1)
     }
 }

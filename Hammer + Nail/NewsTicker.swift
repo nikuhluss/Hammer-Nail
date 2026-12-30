@@ -51,22 +51,6 @@ enum NewsTicker {
         if state.unlockedAchievementIDs.count >= 10 { lines.append("Sawdust reaches knee height. Crew brings tiny shovels.") }
         if state.handleTier >= 6 { lines.append("Titanium hammer leaves hand, returns on its own.") }
 
-        // Features
-        if SkillTreeCatalog.isOwned(.shopDog, in: state) {
-            lines += [
-                "\(ShopDog.name) promoted to Site Supervisor.",
-                "\(ShopDog.name) buries a tape measure. Yard is now 7.5 metres long.",
-            ]
-        }
-        if state.nightShiftOn { lines.append("Night Shift powered by coffee and one very good lamp.") }
-        switch state.activeSeason {
-        case .spring: lines.append("Spring: birdhouse prices soar.")
-        case .summer: lines.append("Deck Season: everyone suddenly owns a grill.")
-        case .autumn: lines.append("Harvest Rush: barn requested “by Tuesday”.")
-        case .winter: lines.append("Holiday Lights: somebody nailed up the reindeer.")
-        case nil: break
-        }
-
         lines += [
             "Measure twice, cut once, blame the tape measure.",
             "Study: hitting thumb does not make nail go in faster.",

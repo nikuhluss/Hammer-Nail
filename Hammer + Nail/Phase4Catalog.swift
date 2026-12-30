@@ -37,7 +37,6 @@ enum AchievementID: String, CaseIterable, Equatable, Codable {
     case renovationTwenty
     case nailsHundredMillion
     case nailsTenBillion
-    case goodDog
     case workOrderTwentyFive
 
     /// The twelve achievements registered in App Store Connect.
@@ -79,7 +78,6 @@ enum AchievementID: String, CaseIterable, Equatable, Codable {
         case .renovationTwenty: return "Can't Leave It Alone"
         case .nailsHundredMillion: return "Hundred Million Club"
         case .nailsTenBillion: return "Nail Shortage"
-        case .goodDog: return "Very Good Dog"
         case .workOrderTwentyFive: return "On Speed Dial"
         }
     }
@@ -110,7 +108,6 @@ enum AchievementID: String, CaseIterable, Equatable, Codable {
         case .renovationTwenty: return "Complete 20 Blueprint Renovations."
         case .nailsHundredMillion: return "Drive 100,000,000 lifetime nails."
         case .nailsTenBillion: return "Drive 10,000,000,000 lifetime nails."
-        case .goodDog: return "Teach the Shop Dog every trick."
         case .workOrderTwentyFive: return "Finish 25 Work Orders."
         }
     }
@@ -222,9 +219,6 @@ enum AchievementEvaluator {
         case .nailsTenBillion:
             current = Double(state.totalNailsHammered)
             target = 10_000_000_000
-        case .goodDog:
-            current = Double(state.dogLevel)
-            target = Double(ShopDog.maxLevel)
         case .workOrderTwentyFive:
             current = Double(state.lifetimeWorkOrdersCompleted)
             target = 25

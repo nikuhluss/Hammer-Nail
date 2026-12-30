@@ -107,8 +107,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         switch tab {
         case .build: return nil
         case .store: made = StoreViewController(host: self)
-        case .special: made = SpecialViewController(host: self)
-        case .stats: made = StatsViewController(host: self)
+        case .renovate: made = RenovateViewController(host: self)
         case .more: made = MoreViewController(host: self)
         }
         pages[tab] = made
@@ -130,6 +129,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         scnScene.isPaused = tab != .build
         guard let page = page(for: tab) else {
             refreshHUD()
+            showPendingToast()
             return
         }
         if page.parent == nil {
@@ -160,50 +160,29 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         refreshPage()
     }
 
-    /// Slower-moving parts: the open page, tab badges, quick buttons, and the sawdust pile.
+    /// Slower-moving parts: the open page, tab badges, and the sawdust pile.
     func refreshPage() {
         guard tabBar != nil else { return }
-        if presentedViewController == nil { pages[activeTab]?.refresh() }
+        if let nav = presentedViewController as? UINavigationController {
+            (nav.topViewController as? PageViewController)?.refresh()
+        } else if presentedViewController == nil {
+            pages[activeTab]?.refresh()
+        }
 
         let wallet = gameModel.state.builderBucks
         let ready = gameModel.availableUpgrades.filter { gameModel.price(of: $0) <= wallet }.count
         tabBar.setBadge(ready > 0 ? "\(min(ready, 99))" : nil, for: .store)
         let canSpend = SkillTreeCatalog.nodes.contains { SkillTreeCatalog.status($0.id, in: gameModel.state) == .available }
-        tabBar.setBadge(gameModel.canRenovate || canSpend ? "!" : nil, for: .special)
+        let shouldRenovate = RenovationSummary.make(from: gameModel)?.timingHint.kind == .strong
+        tabBar.setBadge(shouldRenovate || canSpend ? "!" : nil, for: .renovate)
 
-        quickDock.update(model: gameModel)
-        sawdustLayer.update(
-            level: Sawdust.level(marks: gameModel.state.unlockedAchievementIDs.count),
-            color: PlayerFeedbackPreferences.sawdustColor
-        )
+        sawdustLayer.update(level: Sawdust.level(marks: gameModel.state.unlockedAchievementIDs.count))
     }
 
-    /// Applies the player's display choices from the Special tab.
+    /// Applies the player's wall color from the More tab.
     func applyLook() {
         scnScene.background.contents = DesignArt.sceneBackdrop(PlayerFeedbackPreferences.wallColor)
         refreshPage()
-    }
-
-    private func quickButtonTapped(_ button: QuickButton) {
-        switch button {
-        case .powerSwings:
-            gameModel.togglePowerSwings()
-        case .dog:
-            if gameModel.petDog() != nil {
-                presentSubtleToast(title: ShopDog.name, body: "Dug up a Golden Nail!")
-            } else if let trick = gameModel.cycleDogTrick() {
-                presentSubtleToast(title: "\(ShopDog.name): \(trick.title)", body: trick.effect)
-            } else {
-                presentSubtleToast(title: ShopDog.name, body: ShopDog.reactions.randomElement() ?? "")
-            }
-        case .nightShift:
-            gameModel.toggleNightShift()
-        case .season:
-            select(.special)
-            return
-        }
-        HammerFeedbackPlayer.shared.playHit(perfect: true)
-        gameDidChange()
     }
 
     // MARK: - Saves
@@ -227,12 +206,10 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         }
         resetBoard()
         persistGame()
-        presentSubtleToast(title: channel.title, body: channel == .live ? "Back to your real workshop." : "Nothing here touches your real save.")
     }
 
     /// Clears anything on screen that belonged to the previous save.
     private func resetBoard() {
-        dismissDailyBonusBanner()
         updateNailDepth(animated: false, presentFreshNail: false)
         refreshHUD()
         refreshPage()
@@ -244,36 +221,24 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     }
 
     /// Scores every hit immediately — swing animation never drops taps or hold ticks.
-    func hammerAction(fromHold: Bool = false) {
+    func hammerAction() {
         guard hammerNode != nil, nailNode != nil, gameModel != nil else { return }
 
         let nailsBefore = gameModel.state.totalNailsHammered
-        let resolution: HitResolution
-        if fromHold {
-            resolution = GameplayHitScoring.resolveHoldTick(model: gameModel)
-        } else {
-            resolution = GameplayHitScoring.resolveManualHit(
-                model: gameModel,
-                timing: &perfectStrikeTiming
-            )
-        }
+        let result = gameModel.hammer()
 
-        animateHammerSwing(jobsCompleted: resolution.jobsCompleted.count)
+        animateHammerSwing(jobsCompleted: result.jobsCompleted.count)
         updateNailDepth(animated: true, presentFreshNail: finishedNail(
-            jobsJustCompleted: resolution.jobsCompleted.count,
+            jobsJustCompleted: result.jobsCompleted.count,
             nailsBefore: nailsBefore
         ))
         refreshHUD()
-        playHitFeedback(resolution: resolution)
-        showFloatingNailGain(amount: resolution.displayNails, perfect: resolution.wasPerfectStrike, powered: resolution.usedPowerSwing)
-        // Stage payments land between job finishes — show the cash as soft workshop feedback.
-        if resolution.jobsCompleted.isEmpty, resolution.builderBucksEarned > 0 {
-            showFloatingBuilderBucksGain(amount: resolution.builderBucksEarned)
-        }
+        HammerFeedbackPlayer.shared.playHit(perfect: false)
+        showFloatingNailGain(amount: result.nailsAdded)
         emitSawdustBurst()
 
-        if !resolution.jobsCompleted.isEmpty {
-            announceJobCompletions(resolution.jobsCompleted, bucks: NextGoalAdvisor.bannerBucks(resolution.jobsCompleted))
+        if !result.jobsCompleted.isEmpty {
+            announceJobCompletions(result.jobsCompleted, bucks: NextGoalAdvisor.bannerBucks(result.jobsCompleted))
         }
 
         if reportsToGameCenter {
@@ -283,7 +248,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
     @objc func hammerButtonTapped() {
         guard !isAutoHammering else { return }
-        hammerAction(fromHold: false)
+        hammerAction()
     }
 
     func authenticateLocalPlayer() {
@@ -326,7 +291,10 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     var pageContainer: UIView!
     private(set) var activeTab: AppTab = .build
     private var pages: [AppTab: PageViewController] = [:]
-    var quickDock: QuickDockView!
+    /// Everything that only informs lives in here. It never takes touches.
+    let messageLayer = UIView()
+    /// The open space for the nail, the board, and the Golden Nail.
+    let playArea = UILayoutGuide()
     var sawdustLayer: SawdustLayerView!
     var hudCard: UIView!
     var jobLabel: UILabel!
@@ -335,22 +303,20 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     var autoHammerTimer: Timer?
     var isAutoHammering = false
 
-    // Phase 1 feel — sound/haptics, nail sink, banners, perfect strike
-    var perfectStrikeTiming = PerfectStrikeTiming()
+    // Phase 1 feel — sound/haptics, nail sink, banners
     let jobBannerQueue = JobCompletionBannerQueue()
     var jobBannerView: UIView?
     var jobBannerHideWorkItem: DispatchWorkItem?
     var floatingFeedbackContainer: UIView!
     var sceneTapRecognizer: UITapGestureRecognizer?
 
-    // Phase 3 — Golden Nail, Foreman Rush, Next Goal, Daily Check-In
+    // Phase 3 — Golden Nail, Foreman Rush, Next Goal
     var goldenNailButton: UIButton!
     var foremanRushLabel: UILabel!
     var nextGoalButton: UIButton!
-    var dailyBonusBanner: UIView?
     private var didPresentBannerPreview = false
-    private var dailyBonusPayoutLabel: UILabel?
-    private var dailyBonusBannerStreakDay = 0
+    /// A toast that came up while another screen was open. Shown on the way back.
+    private var pendingToast: (title: String, body: String)?
     /// Golden Nails land somewhere new each time, so they have to be chased.
     private var goldenNailX: NSLayoutConstraint!
     private var goldenNailY: NSLayoutConstraint!
@@ -381,7 +347,6 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     var customizeSaveButton: UIButton!
     var lastEditedCustomizePart: CustomizePart = .head
     var appliedNailFinishID: String?
-    var achievementToastView: UIView?
 
     enum CustomizePart {
         case head
@@ -415,16 +380,27 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
     }
 
+    /// Set before the view loads to build the whole screen from this state, with no timers,
+    /// saving, sound, or Game Center. Layout tests use it.
+    var stillState: GameState?
+
+    /// Nothing should move, save, or reach a server on its own.
+    private var isStill: Bool { stillState != nil || DemoScreenshotSeed.isEnabled }
+
     // MARK: - Lifecycle
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        if isRunningUnitTests {
+        if isRunningUnitTests, stillState == nil {
             return
         }
 
         storeManager = StoreManager()
-        loadOrCreateGame()
+        if let stillState {
+            gameModel = GameModel(state: stillState)
+        } else {
+            loadOrCreateGame()
+        }
 
         NotificationCenter.default.addObserver(self, selector: #selector(handlePurchasesUpdated(_:)), name: .purchasesUpdated, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(handleConsumableCredited(_:)), name: .consumableCredited, object: nil)
@@ -454,10 +430,12 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         applyHammerColors(headColorIndex: selectedHeadColorIndex, handleColorIndex: selectedHandleColorIndex)
 
         setupShell()
+        setupMessageLayer()
         setupUI()
         setupHammerButton()
         setupPhase3HUD()
         setupFloatingFeedbackLayer()
+        view.bringSubviewToFront(goldenNailButton)
         view.bringSubviewToFront(pageContainer)
         view.bringSubviewToFront(header)
         view.bringSubviewToFront(tabBar)
@@ -468,19 +446,19 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         refreshPage()
         // AudioQueue priming can stall the main thread on simulators, which
         // leaves the launch screen up and blocks App Store screenshot UITests.
-        if !DemoScreenshotSeed.isEnabled {
+        if !isStill {
             HammerFeedbackPlayer.shared.prepare()
         }
 
-        if !DemoScreenshotSeed.isEnabled {
+        if !isStill {
             authenticateLocalPlayer()
         }
-        if !DemoScreenshotSeed.isEnabled {
+        if !isStill {
             startIdleTimer()
             startAutosaveTimer()
         }
 
-        if DemoScreenshotSeed.isEnabled {
+        if isStill {
             // Freeze the 3D board so App Store screenshot UITests can query controls.
             scnView.isPlaying = false
             scnView.rendersContinuously = false
@@ -495,7 +473,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             performiCloudSync(showToast: false)
         }
 
-        if !DemoScreenshotSeed.isEnabled {
+        if !isStill {
             Task {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 await storeManager.updatePurchasedStatus()
@@ -508,7 +486,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        guard !isRunningUnitTests else { return }
+        guard !isRunningUnitTests, stillState == nil else { return }
         if DemoScreenshotSeed.celebrationBannerPreviewKind != nil {
             presentCelebrationBannerPreviewIfNeeded()
             return
@@ -531,8 +509,6 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
                 self.showCelebration(.foremanRush(
                     duration: Int(Phase3Catalog.foremanRushDuration(luckyRank: 0)), multiplier: Int(Phase3Catalog.foremanRushMultiplier)
                 ))
-            case "toolbox":
-                self.showCelebration(.toolboxStamped(streakDay: 4, bucks: 400, jobSharePercent: 20))
             case "crate":
                 self.showCelebration(.supplyCrateOpened(bucks: 1_500))
             case "store":
@@ -555,7 +531,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
                 // "job" shows the picnic table; any catalog job id shows that build.
                 let job = GameCatalog.jobs.first { $0.id == (kind == "job" ? "picnic" : kind) } ?? GameCatalog.jobs[0]
                 guard let item = JobCompletionBannerItem.from(jobs: [job], bucks: job.builderBucksReward) else { return }
-                self.jobBannerView = CelebrationPresenter.presentBanner(.jobComplete(item), in: self.view, below: self.overlayView, under: self.header.bottomAnchor)
+                self.jobBannerView = CelebrationPresenter.presentBanner(.jobComplete(item), in: self.messageLayer, below: nil, under: self.foremanRushLabel.bottomAnchor)
             }
         }
     }
@@ -569,6 +545,18 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         scnView.backgroundColor = ConstructionTheme.sawdust
         scnView.allowsCameraControl = false
         scnView.isUserInteractionEnabled = true
+    }
+
+    func setupMessageLayer() {
+        messageLayer.isUserInteractionEnabled = false
+        messageLayer.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(messageLayer)
+        NSLayoutConstraint.activate([
+            messageLayer.topAnchor.constraint(equalTo: view.topAnchor),
+            messageLayer.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            messageLayer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            messageLayer.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+        ])
     }
 
     func setupFloatingFeedbackLayer() {
@@ -648,16 +636,15 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         DesignShadow.softPill(on: hudCard.layer)
         hudCard.translatesAutoresizingMaskIntoConstraints = false
         hudCard.addSubview(stack)
-        hudCard.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(explainJob)))
+        // Information, not a button: taps here fall through to the nail.
+        hudCard.isUserInteractionEnabled = false
         hudCard.isAccessibilityElement = true
-        hudCard.accessibilityTraits = .button
-        hudCard.accessibilityHint = "Shows the reward for this job"
-        view.addSubview(hudCard)
+        messageLayer.addSubview(hudCard)
 
         // The pile sits behind every control on the Build screen.
         sawdustLayer = SawdustLayerView()
         sawdustLayer.translatesAutoresizingMaskIntoConstraints = false
-        view.insertSubview(sawdustLayer, belowSubview: hudCard)
+        view.insertSubview(sawdustLayer, belowSubview: messageLayer)
 
         let fill = hudCard.widthAnchor.constraint(equalTo: view.widthAnchor, constant: -28)
         fill.priority = .init(999)
@@ -675,15 +662,6 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             sawdustLayer.bottomAnchor.constraint(equalTo: tabBar.topAnchor),
             sawdustLayer.heightAnchor.constraint(equalTo: view.heightAnchor, multiplier: 0.28)
         ])
-    }
-
-    @objc func explainJob() {
-        guard let job = gameModel.currentJob else { return }
-        let left = max(0, job.nailsRequired - gameModel.state.currentJobProgress)
-        showSimpleAlert(
-            title: job.name,
-            message: "\(ProgressionReveal.jobDetail(job))\n\n\(ShortNumberFormatter.string(left)) nails to go. Pays \(ShortNumberFormatter.string(job.builderBucksReward)) Builder Bucks in all."
-        )
     }
 
     func setupOverlay() {
@@ -721,14 +699,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
         view.addSubview(hammerButton)
 
-        quickDock = QuickDockView()
-        quickDock.translatesAutoresizingMaskIntoConstraints = false
-        quickDock.onTap = { [weak self] in self?.quickButtonTapped($0) }
-        view.addSubview(quickDock)
-
         NSLayoutConstraint.activate([
-            quickDock.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
-            quickDock.bottomAnchor.constraint(equalTo: hammerButton.bottomAnchor, constant: -7),
             hammerButton.bottomAnchor.constraint(equalTo: tabBar.topAnchor, constant: -16),
             hammerButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             hammerButton.widthAnchor.constraint(equalToConstant: 230),
@@ -736,17 +707,14 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         ])
     }
 
-    private static let goldenNailSide: CGFloat = 72
-
-    /// Random spot on the Build screen, clear of the job card, the dock, and the hammer button.
     private func placeGoldenNail() {
-        let half = Self.goldenNailSide / 2
-        let minX = view.bounds.minX + half + 12
-        let maxX = max(minX, view.bounds.maxX - half - QuickDockView.side - 24)
-        let minY = nextGoalButton.frame.maxY + half + 40
-        let maxY = max(minY, hammerButton.frame.minY - half - 12)
-        goldenNailX.constant = .random(in: minX...maxX)
-        goldenNailY.constant = .random(in: minY...maxY)
+        view.layoutIfNeeded()
+        let spot = JobsiteLayout.goldenNailCenter(
+            in: playArea.layoutFrame,
+            roll: (.random(in: 0...1), .random(in: 0...1))
+        )
+        goldenNailX.constant = spot.x
+        goldenNailY.constant = spot.y
     }
 
     /// Compact Phase 3 cues: Next Goal workshop tag, Foreman Rush ribbon, Golden Nail catch.
@@ -783,12 +751,13 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         foremanRushLabel.isHidden = true
         foremanRushLabel.accessibilityIdentifier = "foremanRushCountdown"
         foremanRushLabel.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(foremanRushLabel)
+        messageLayer.addSubview(foremanRushLabel)
+        view.addLayoutGuide(playArea)
 
         goldenNailButton = UIButton(type: .custom)
         goldenNailButton.setImage(DesignArt.tile(.goldenNail, size: 62, wash: nil), for: .normal)
         goldenNailButton.backgroundColor = Phase3Chrome.brassLight
-        goldenNailButton.layer.cornerRadius = Self.goldenNailSide / 2
+        goldenNailButton.layer.cornerRadius = JobsiteLayout.goldenNailSide / 2
         DesignShadow.softPill(on: goldenNailButton.layer)
         goldenNailButton.layer.borderWidth = DesignStroke.soft
         goldenNailButton.layer.borderColor = Phase3Chrome.brassDark.cgColor
@@ -806,17 +775,22 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             nextGoalButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             nextGoalButton.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 24),
             nextGoalButton.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -24),
-            nextGoalButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 34),
+            nextGoalButton.heightAnchor.constraint(greaterThanOrEqualToConstant: JobsiteLayout.minimumTarget),
 
             foremanRushLabel.topAnchor.constraint(equalTo: nextGoalButton.bottomAnchor, constant: 6),
             foremanRushLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             foremanRushLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 120),
             foremanRushLabel.heightAnchor.constraint(equalToConstant: 28),
 
+            playArea.topAnchor.constraint(equalTo: foremanRushLabel.bottomAnchor, constant: 6),
+            playArea.bottomAnchor.constraint(equalTo: hammerButton.topAnchor, constant: -12),
+            playArea.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            playArea.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
+
             goldenNailX,
             goldenNailY,
-            goldenNailButton.widthAnchor.constraint(equalToConstant: Self.goldenNailSide),
-            goldenNailButton.heightAnchor.constraint(equalToConstant: Self.goldenNailSide),
+            goldenNailButton.widthAnchor.constraint(equalToConstant: JobsiteLayout.goldenNailSide),
+            goldenNailButton.heightAnchor.constraint(equalToConstant: JobsiteLayout.goldenNailSide),
         ])
     }
 
@@ -1272,9 +1246,9 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         isAutoHammering = true
         hammerButton.backgroundColor = DesignPalette.warmOrangeShade
 
-        hammerAction(fromHold: true)
+        hammerAction()
         autoHammerTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-            self?.hammerAction(fromHold: true)
+            self?.hammerAction()
         }
     }
 
@@ -1814,6 +1788,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     }
 
     func persistGame() {
+        guard stillState == nil else { return }
         let grants = gameModel.grantPendingCosmeticsAndAchievements()
         gameModel.markSaved()
         GamePersistence.save(gameModel.state)
@@ -1830,26 +1805,23 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         presentSubtleToast(title: "Craftsmanship Mark", body: first.title)
     }
 
+    /// Toasts only show on the Build screen, where they have room. Elsewhere they wait.
     func presentSubtleToast(title: String, body: String) {
-        achievementToastView?.removeFromSuperview()
-        let content: CelebrationContent
-        if title == "Craftsmanship Mark" {
-            content = .craftsmanshipMark(title: body)
-        } else {
-            content = .subtleInfo(title: title, body: body)
+        guard !isJobsiteCovered else {
+            pendingToast = (title, body)
+            return
         }
-        // Capture the toast view as the achievement toast so re-entry replaces it.
-        Phase3Chrome.showCelebration(content, in: view) {
-            $0.bottomAnchor.constraint(equalTo: hammerButton.topAnchor, constant: -12)
-        }
-        achievementToastView = view.subviews.last { $0.accessibilityIdentifier == "workshopCelebrationToast" }
-        if let toast = achievementToastView {
-            toast.accessibilityIdentifier = "achievementToast"
-        }
+        showCelebration(title == "Craftsmanship Mark" ? .craftsmanshipMark(title: body) : .subtleInfo(title: title, body: body))
+    }
+
+    private func showPendingToast() {
+        guard let toast = pendingToast, !isJobsiteCovered else { return }
+        pendingToast = nil
+        presentSubtleToast(title: toast.title, body: toast.body)
     }
 
     func syncProEntitlement() {
-        guard storeManager != nil, gameModel != nil else { return }
+        guard storeManager != nil, gameModel != nil, stillState == nil else { return }
         gameModel.setProHammer(storeManager.hasProHammer)
     }
 
@@ -1891,7 +1863,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         let cue = NextGoalAdvisor.cue(for: gameModel)
         let title: String
         switch cue.kind {
-        case .handle(let name, _), .helper(let name, _), .synergy(let name, _), .upgrade(let name, _), .blueprintPerk(let name, _):
+        case .handle(let name, _), .helper(let name, _), .upgrade(let name, _), .blueprintPerk(let name, _):
             // No progress means the player can get it now.
             if cue.progress == nil {
                 title = NextGoalAdvisor.isNudge(cue) ? "New: \(name)" : "Ready: \(name)"
@@ -1899,8 +1871,6 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
                 // Round down so an unaffordable goal never reads 100%.
                 title = "Next: \(name) · \(Int((cue.progress ?? 0) * 100))%"
             }
-        case .milestone:
-            title = "Next: \(cue.title) · \(Int((cue.progress ?? 0) * 100))%"
         case .renovation:
             title = "Ready: Renovate"
         case .none:
@@ -2015,8 +1985,13 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     }
 
     func showCelebration(_ content: CelebrationContent) {
-        // Below the Next Goal tag and Rush pill, so the countdown stays readable.
-        Phase3Chrome.showCelebration(content, in: view) {
+        // Below the goal button and Rush pill, in the layer that never takes touches.
+        // One message at a time: a new one takes the place of a finished-job banner.
+        if jobBannerView != nil {
+            jobBannerHideWorkItem?.cancel()
+            dismissJobCompletionBanner()
+        }
+        CelebrationPresenter.show(content, in: messageLayer) {
             $0.topAnchor.constraint(equalTo: foremanRushLabel.bottomAnchor, constant: 6)
         }
     }
@@ -2071,6 +2046,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         // UIKit sends no appearance callback when a page sheet or alert closes, so
         // banners queued behind one are released from this tick instead.
         flushJobCompletionBannersIfNeeded()
+        showPendingToast()
         presentReturnSurfacesIfNeeded()
 
         let wasRushing = gameModel.activeEvents.foremanRush != nil
@@ -2099,8 +2075,6 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             )
             if !result.jobsCompleted.isEmpty {
                 announceJobCompletions(result.jobsCompleted, bucks: NextGoalAdvisor.bannerBucks(result.jobsCompleted))
-            } else if result.builderBucksEarned > 0 {
-                showFloatingBuilderBucksGain(amount: result.builderBucksEarned)
             }
             if reportsToGameCenter {
                 gameCenter.submitScore(gameModel.state.totalNailsHammered)
@@ -2147,12 +2121,6 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         presentJobsiteSheet(nav)
     }
 
-    @objc func openWorkshop() {
-        let workshop = WorkshopViewController(gameModel: gameModel)
-        let nav = UINavigationController(rootViewController: workshop)
-        presentJobsiteSheet(nav)
-    }
-
     func openAbout() {
         let about = SettingsViewController()
         about.sections = [.about]
@@ -2164,8 +2132,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         presentJobsiteSheet(UINavigationController(rootViewController: VersionHistory.makeScreen()))
     }
 
-    func openOwnedUpgrades() {
-        presentJobsiteSheet(UINavigationController(rootViewController: OwnedUpgradesViewController(host: self)))
+    func openStats() {
+        presentJobsiteSheet(UINavigationController(rootViewController: StatsViewController(host: self)))
     }
 
     func openCustomize() {
@@ -2186,7 +2154,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
     func openRenovation() {
         guard let summary = RenovationSummary.make(from: gameModel) else {
-            select(.special)
+            select(.renovate)
             return
         }
         stopAutoHammering()
@@ -2308,6 +2276,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     /// Shows queued job-complete toasts when the main screen is visible and free.
     func flushJobCompletionBannersIfNeeded() {
         guard isViewLoaded, view.window != nil, !isJobsiteCovered else { return }
+        // Wait for the current toast to clear. The idle tick tries again.
+        guard !messageLayer.subviews.contains(where: { $0.accessibilityIdentifier == CelebrationPresenter.toastID }) else { return }
         guard let item = jobBannerQueue.dequeueIfIdle() else { return }
         presentJobCompletionBanner(item)
     }
@@ -2329,9 +2299,9 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         let content = CelebrationContent.jobComplete(item)
         let banner = CelebrationPresenter.presentBanner(
             content,
-            in: view,
-            below: overlayView,
-            under: header.bottomAnchor
+            in: messageLayer,
+            below: nil,
+            under: foremanRushLabel.bottomAnchor
         )
         banner.accessibilityIdentifier = "jobCompletionBanner"
         jobBannerView = banner
@@ -2361,79 +2331,21 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
     // MARK: - Hit feedback (sound, floating +N, sawdust, scene taps)
 
-    /// Soft cream chip for mid-job stage payments (Builder Bucks without a job banner).
-    func showFloatingBuilderBucksGain(amount: Int) {
-        guard amount > 0, floatingFeedbackContainer != nil else { return }
-        let reduceMotion = UIAccessibility.isReduceMotionEnabled
-        let label = UILabel()
-        label.text = "+\(ConstructionTheme.formatBucks(amount)) Builder Bucks"
-        label.font = DesignTypography.roundedFixed(size: 16, weight: .heavy)
-        label.textColor = DesignPalette.walnut
-        label.textAlignment = .center
-        label.backgroundColor = DesignPalette.honeyWash
-        label.sizeToFit()
-        label.bounds.size.width += 28
-        label.bounds.size.height += 12
-        label.layer.cornerRadius = label.bounds.height / 2
-        label.clipsToBounds = true
-        label.layer.borderWidth = DesignStroke.soft
-        label.layer.borderColor = DesignPalette.honeyShade.cgColor
-        label.isAccessibilityElement = false
-        let anchor = projectedNailScreenPoint()
-        label.center = CGPoint(x: anchor.x, y: anchor.y - 56)
-        floatingFeedbackContainer.addSubview(label)
-        UIAccessibility.post(notification: .announcement, argument: "Plus \(amount) Builder Bucks")
-
-        if reduceMotion {
-            UIView.animate(withDuration: 0.7, animations: { label.alpha = 0 }, completion: { _ in label.removeFromSuperview() })
-            return
-        }
-        label.alpha = 0
-        label.transform = DesignMotion.entranceTransform(scale: 0.85)
-        UIView.animate(withDuration: 0.2, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0.6) {
-            label.alpha = 1
-            label.transform = .identity
-        }
-        UIView.animate(withDuration: 0.85, delay: 0.15, options: [.curveEaseOut]) {
-            label.center = CGPoint(x: label.center.x, y: label.center.y - 48)
-            label.alpha = 0
-        } completion: { _ in
-            label.removeFromSuperview()
-        }
-    }
-
-    func playHitFeedback(resolution: HitResolution) {
-        HammerFeedbackPlayer.shared.playHit(perfect: resolution.wasPerfectStrike)
-    }
-
-    func showFloatingNailGain(amount: Int, perfect: Bool, powered: Bool = false) {
+    func showFloatingNailGain(amount: Int) {
         guard amount > 0, floatingFeedbackContainer != nil else { return }
         let reduceMotion = UIAccessibility.isReduceMotionEnabled
 
         let label = UILabel()
-        let gain = "+\(ShortNumberFormatter.string(amount))"
-        label.text = perfect ? "\(gain)  Sweet Spot!" : gain
-        label.font = DesignTypography.roundedFixed(size: powered ? 30 : (perfect ? 22 : 20), weight: .heavy)
+        label.text = "+\(ShortNumberFormatter.string(amount))"
+        label.font = DesignTypography.roundedFixed(size: 22, weight: .heavy)
         let onDarkWall = PlayerFeedbackPreferences.wallColor == .midnight
-        if perfect || powered {
-            label.textColor = onDarkWall ? DesignPalette.honey : DesignPalette.orangeInk
-        } else {
-            label.textColor = onDarkWall ? DesignPalette.cream : DesignPalette.walnut
-        }
+        label.textColor = onDarkWall ? DesignPalette.cream : DesignPalette.walnut
         label.textAlignment = .center
         label.sizeToFit()
-        if perfect {
-            label.bounds.size.width += 24
-            label.bounds.size.height += 8
-            label.backgroundColor = DesignPalette.honeyWash
-            label.layer.cornerRadius = label.bounds.height / 2
-            label.clipsToBounds = true
-        } else {
-            label.layer.shadowColor = DesignPalette.card.cgColor
-            label.layer.shadowOpacity = 0.9
-            label.layer.shadowRadius = 2
-            label.layer.shadowOffset = .zero
-        }
+        label.layer.shadowColor = DesignPalette.card.cgColor
+        label.layer.shadowOpacity = 0.9
+        label.layer.shadowRadius = 2
+        label.layer.shadowOffset = .zero
 
         let anchor = projectedNailScreenPoint()
         // A little sideways scatter keeps fast taps readable.
@@ -2522,167 +2434,19 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         guard customizationContainerView == nil || customizationContainerView.isHidden else { return }
         guard activeTab == .build else { return }
 
-        let location = gesture.location(in: scnView)
-        let hits = scnView.hitTest(location, options: [
-            SCNHitTestOption.searchMode: SCNHitTestSearchMode.closest.rawValue,
-            SCNHitTestOption.categoryBitMask: ~HelperWorkshopNodes.categoryBitMask
-        ])
-        guard let first = hits.first else { return }
-
-        var node: SCNNode? = first.node
-        var tappedNailOrBoard = false
-        while let current = node {
-            if current === nailNode || current === boardNode
-                || current.name == "nail" || current.name == "mapleWoodBoard"
-                || current.name == "nailHead" || current.name == "nailShaft" {
-                tappedNailOrBoard = true
-                break
-            }
-            node = current.parent
-        }
-        guard tappedNailOrBoard else { return }
-        hammerAction(fromHold: false)
+        hammerAction()
     }
 
-    /// Shift report first, then the punch card. Runs from the idle tick too, so both wait for
-    /// covering screens to close and the punch card also appears when the day rolls over mid-session.
+    /// The shift report. Runs from the idle tick too, so it waits for covering screens to close.
     private func presentReturnSurfacesIfNeeded() {
-        if DemoScreenshotSeed.isEnabled { return }
+        if isStill { return }
         guard view.window != nil, !isScreenCovered else { return }
         if let summary = pendingOfflineSummary {
             pendingOfflineSummary = nil
             let welcome = WelcomeBackViewController(summary: summary)
             welcome.delegate = self
             present(welcome, animated: true)
-            return
         }
-        presentDailyBonusIfNeeded()
-    }
-
-    private func dailyBonusPayoutText(_ preview: DailyCheckInResult) -> String {
-        "+\(ConstructionTheme.formatBucks(preview.builderBucksAwarded)) Builder Bucks · Day \(preview.streakDay)/7"
-    }
-
-    /// Non-intrusive Morning Toolbox punch-card — never blocks hammering.
-    func presentDailyBonusIfNeeded() {
-        if DemoScreenshotSeed.isEnabled { return }
-        guard ProgressionReveal.showsDailyBonus(state: gameModel.state),
-              let preview = gameModel.dailyBonusPreview() else { return }
-        if dailyBonusBanner != nil {
-            // The payout follows the current job, and the streak can lapse while the card is up.
-            if preview.streakDay == dailyBonusBannerStreakDay {
-                dailyBonusPayoutLabel?.text = dailyBonusPayoutText(preview)
-            } else {
-                dismissDailyBonusBanner()
-            }
-            return
-        }
-
-        let banner = UIView()
-        banner.accessibilityIdentifier = "dailyJobsiteBonusBanner"
-        DesignChrome.styleCard(banner, radius: DesignRadius.card, borderColor: DesignPalette.honeyShade, borderWidth: DesignStroke.bold, shadowed: true)
-        banner.translatesAutoresizingMaskIntoConstraints = false
-
-        let header = UILabel()
-        header.text = "Morning Toolbox Check-In"
-        header.font = DesignTypography.hudSecondary()
-        header.numberOfLines = 0
-        header.textColor = ConstructionTheme.ink
-        header.adjustsFontForContentSizeCategory = true
-        header.translatesAutoresizingMaskIntoConstraints = false
-
-        let payout = UILabel()
-        payout.text = dailyBonusPayoutText(preview)
-        payout.font = DesignTypography.hudMeta()
-        payout.textColor = DesignPalette.walnutSoft
-        payout.numberOfLines = 0
-        payout.adjustsFontForContentSizeCategory = true
-        payout.translatesAutoresizingMaskIntoConstraints = false
-
-        let punch = Phase3Chrome.makePunchStrip(
-            dayStates: Phase3Chrome.punchStates(streakDay: preview.streakDay, alreadyClaimedToday: false)
-        )
-
-        let claim = UIButton(type: .system)
-        DesignChrome.styleButton(claim, .pill, title: "Stamp In")
-        claim.setContentCompressionResistancePriority(.required, for: .horizontal)
-        claim.setContentHuggingPriority(.required, for: .horizontal)
-        claim.translatesAutoresizingMaskIntoConstraints = false
-        claim.addTarget(self, action: #selector(claimDailyBonusTapped), for: .touchUpInside)
-
-        banner.addSubview(header)
-        banner.addSubview(payout)
-        banner.addSubview(punch)
-        banner.addSubview(claim)
-        view.insertSubview(banner, belowSubview: goldenNailButton)
-
-        // Cap width so iPad doesn't stretch "Stamp In" across the whole board.
-        let widthFill = banner.widthAnchor.constraint(equalTo: view.widthAnchor, constant: -28)
-        widthFill.priority = .defaultHigh
-        let maxWidth = banner.widthAnchor.constraint(lessThanOrEqualToConstant: 420)
-        NSLayoutConstraint.activate([
-            banner.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            banner.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 14),
-            banner.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -14),
-            widthFill,
-            maxWidth,
-            banner.bottomAnchor.constraint(equalTo: hammerButton.topAnchor, constant: -12),
-
-            header.topAnchor.constraint(equalTo: banner.topAnchor, constant: 12),
-            header.leadingAnchor.constraint(equalTo: banner.leadingAnchor, constant: 12),
-            header.trailingAnchor.constraint(equalTo: claim.leadingAnchor, constant: -8),
-
-            payout.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 1),
-            payout.leadingAnchor.constraint(equalTo: header.leadingAnchor),
-            payout.trailingAnchor.constraint(equalTo: header.trailingAnchor),
-
-            punch.topAnchor.constraint(greaterThanOrEqualTo: payout.bottomAnchor, constant: 8),
-            punch.topAnchor.constraint(greaterThanOrEqualTo: claim.bottomAnchor, constant: 8),
-            punch.leadingAnchor.constraint(equalTo: banner.leadingAnchor, constant: 12),
-            punch.trailingAnchor.constraint(equalTo: banner.trailingAnchor, constant: -12),
-            punch.bottomAnchor.constraint(equalTo: banner.bottomAnchor, constant: -12),
-
-            claim.trailingAnchor.constraint(equalTo: banner.trailingAnchor, constant: -10),
-            claim.topAnchor.constraint(equalTo: banner.topAnchor, constant: 12),
-        ])
-
-        dailyBonusBanner = banner
-        dailyBonusPayoutLabel = payout
-        dailyBonusBannerStreakDay = preview.streakDay
-        banner.alpha = 0
-        let reduceMotion = UIAccessibility.isReduceMotionEnabled
-        UIView.animate(withDuration: reduceMotion ? 0.01 : 0.25) {
-            banner.alpha = 1
-        }
-    }
-
-    @objc func claimDailyBonusTapped() {
-        guard let result = gameModel.claimDailyBonus() else {
-            dismissDailyBonusBanner()
-            return
-        }
-        refreshHUD()
-        persistGame()
-        dismissDailyBonusBanner()
-        let pct = Int((Phase3Catalog.dailyJobShare(streakDay: result.streakDay) * 100).rounded())
-        showCelebration(
-            .toolboxStamped(
-                streakDay: result.streakDay,
-                bucks: result.builderBucksAwarded,
-                jobSharePercent: pct
-            )
-        )
-    }
-
-    func dismissDailyBonusBanner() {
-        guard let banner = dailyBonusBanner else { return }
-        let reduceMotion = UIAccessibility.isReduceMotionEnabled
-        UIView.animate(withDuration: reduceMotion ? 0.01 : 0.2, animations: {
-            banner.alpha = 0
-        }, completion: { [weak self] _ in
-            banner.removeFromSuperview()
-            self?.dailyBonusBanner = nil
-        })
     }
 
     deinit {
@@ -2747,20 +2511,8 @@ extension GameViewController: WelcomeBackViewControllerDelegate {
 
 extension GameViewController: UIGestureRecognizerDelegate {
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        // Let buttons / menu / customize chrome keep their own touches.
-        if touch.view is UIControl { return false }
-        guard activeTab == .build else { return false }
-        for chrome in [header, tabBar] as [UIView?] {
-            if let chrome, touch.view?.isDescendant(of: chrome) == true { return false }
-        }
-        if let customizationContainerView, !customizationContainerView.isHidden,
-           touch.view?.isDescendant(of: customizationContainerView) == true {
-            return false
-        }
-        if let overlayView, !overlayView.isHidden,
-           touch.view === overlayView || touch.view?.isDescendant(of: overlayView) == true {
-            return false
-        }
-        return true
+        // The whole play area hammers. Anything on top of the scene keeps its own touches;
+        // the message layer has none to keep.
+        touch.view === scnView && activeTab == .build
     }
 }

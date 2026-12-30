@@ -18,6 +18,7 @@ final class SkillTreeViewController: PageViewController, UIScrollViewDelegate {
     private var selectedID: SkillNodeID?
     private var didCenter = false
 
+    private let bar = UIView()
     private let panel = UIView()
     private let panelTitle = DesignChrome.makeLabel(font: DesignTypography.title3())
     private let panelEffect = DesignChrome.makeLabel(font: DesignTypography.callout(), color: DesignPalette.walnutSoft)
@@ -25,7 +26,7 @@ final class SkillTreeViewController: PageViewController, UIScrollViewDelegate {
     private let buyButton = UIButton(type: .system)
 
     /// Room around the outermost nodes.
-    private static let margin: CGFloat = 170
+    private static let margin: CGFloat = 110
 
     /// Canvas size and where the root sits on it, worked out from the node positions.
     static let layout: (size: CGSize, root: CGPoint) = {
@@ -58,7 +59,8 @@ final class SkillTreeViewController: PageViewController, UIScrollViewDelegate {
 
     private func setUpCanvas() {
         scrollView.delegate = self
-        scrollView.minimumZoomScale = 0.35
+        // Never so small that a node is hard to hit.
+        scrollView.minimumZoomScale = 0.5
         scrollView.maximumZoomScale = 1.6
         scrollView.showsHorizontalScrollIndicator = false
         scrollView.showsVerticalScrollIndicator = false
@@ -102,7 +104,6 @@ final class SkillTreeViewController: PageViewController, UIScrollViewDelegate {
     }
 
     private func setUpChrome() {
-        let bar = UIView()
         DesignChrome.styleCard(bar, radius: DesignRadius.sheet, fill: Phase3Chrome.blueprintNavy, borderColor: Phase3Chrome.blueprintLine, shadowed: true)
         let close = UIButton(type: .system)
         close.setImage(DesignArt.icon(.close, size: 32), for: .normal)
@@ -159,23 +160,49 @@ final class SkillTreeViewController: PageViewController, UIScrollViewDelegate {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        guard !didCenter, view.bounds.width > 0 else { return }
+        guard view.bounds.width > 0 else { return }
+        keepClearOfChrome()
+        guard !didCenter else { return }
         didCenter = true
         scrollView.layoutIfNeeded()
-        // Close enough to read, wide enough to see where the branches go.
-        scrollView.zoomScale = min(1, max(0.62, view.bounds.width / 620))
-        center(on: Self.layout.root, animated: false)
+        // The whole tree fits on most phones, so there is nothing to hunt for.
+        let clear = clearArea
+        scrollView.zoomScale = min(1, max(0.62, min(clear.width / canvas.bounds.width, clear.height / canvas.bounds.height)))
+        keepClearOfChrome()
+        center(on: CGPoint(x: canvas.bounds.midX, y: canvas.bounds.midY), animated: false)
+    }
+
+    /// The part of the screen that the wallet bar and the node panel don't cover.
+    private var clearArea: CGRect {
+        let top = bar.frame.maxY + 8
+        let bottom = panel.isHidden ? view.bounds.maxY - view.safeAreaInsets.bottom - 8 : panel.frame.minY - 8
+        return CGRect(x: 0, y: top, width: view.bounds.width, height: max(1, bottom - top))
+    }
+
+    /// Insets let every node scroll out from under the bar and the panel.
+    private func keepClearOfChrome() {
+        let clear = clearArea
+        // A tree smaller than the space sits in the middle of it.
+        let slackX = max(0, (clear.width - canvas.bounds.width * scrollView.zoomScale) / 2)
+        let slackY = max(0, (clear.height - canvas.bounds.height * scrollView.zoomScale) / 2)
+        let inset = UIEdgeInsets(
+            top: clear.minY + slackY, left: slackX,
+            bottom: view.bounds.height - clear.maxY + slackY, right: slackX
+        )
+        if scrollView.contentInset != inset { scrollView.contentInset = inset }
     }
 
     private func center(on point: CGPoint, animated: Bool) {
         let scale = scrollView.zoomScale
+        let clear = clearArea
+        let inset = scrollView.contentInset
         let size = scrollView.bounds.size
-        let maxX = max(0, canvas.bounds.width * scale - size.width)
-        let maxY = max(0, canvas.bounds.height * scale - size.height)
+        let maxX = max(-inset.left, canvas.bounds.width * scale + inset.right - size.width)
+        let maxY = max(-inset.top, canvas.bounds.height * scale + inset.bottom - size.height)
         scrollView.setContentOffset(
             CGPoint(
-                x: min(max(0, point.x * scale - size.width / 2), maxX),
-                y: min(max(0, point.y * scale - size.height / 2), maxY)
+                x: min(max(-inset.left, point.x * scale - clear.midX), maxX),
+                y: min(max(-inset.top, point.y * scale - clear.midY), maxY)
             ),
             animated: animated
         )
@@ -210,10 +237,14 @@ final class SkillTreeViewController: PageViewController, UIScrollViewDelegate {
         refreshPanel()
     }
 
-    private func select(_ id: SkillNodeID) {
+    func select(_ id: SkillNodeID, animated: Bool = !DesignMotion.reduceMotion) {
         selectedID = id
         panel.isHidden = false
         refresh()
+        // The panel just took some room, so bring the chosen node out from behind it.
+        view.layoutIfNeeded()
+        keepClearOfChrome()
+        center(on: Self.point(for: SkillTreeCatalog.node(id)), animated: animated)
         UIAccessibility.post(notification: .layoutChanged, argument: panelTitle)
     }
 
@@ -273,6 +304,8 @@ final class SkillTreeViewController: PageViewController, UIScrollViewDelegate {
     // MARK: UIScrollViewDelegate
 
     func viewForZooming(in scrollView: UIScrollView) -> UIView? { canvas }
+
+    func scrollViewDidZoom(_ scrollView: UIScrollView) { keepClearOfChrome() }
 }
 
 // MARK: - Node
@@ -325,23 +358,12 @@ private final class SkillNodeView: UIControl {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     static func doodle(for node: SkillNodeDefinition) -> DesignDoodle {
-        switch node.id {
-        case .powerSwings, .deepPockets, .secondWind, .perfectStrike: return .hammer
-        case .nightShift, .offlineCrew: return .clock
-        case .shopDog, .fetch: return .heart
-        case .labelMaker: return .card
-        case .keptTool, .keptToolII, .keptToolIII: return .shield
-        case .seasonCalendar, .peakSeason: return .sparkle
-        default: break
-        }
         switch node.category {
         case .root: return .house
         case .swing: return .hammer
         case .crew: return .nail
         case .golden: return .star
         case .store: return .coin
-        case .special: return .sparkle
-        case .look: return .palette
         }
     }
 
