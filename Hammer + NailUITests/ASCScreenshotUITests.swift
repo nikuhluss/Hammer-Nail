@@ -77,6 +77,10 @@ final class ASCScreenshotUITests: XCTestCase {
     @MainActor
     func testCaptureDesignSystemExtras() throws {
         let app = launch()
+        openTab(app, "store")
+        app.segmentedControls.buttons["Upgrades"].tap()
+        Thread.sleep(forTimeInterval: 0.6)
+        capture(name: "08-store-upgrades")
         openTab(app, "renovate")
         capture(name: "07-renovate")
         let tree = app.buttons["openSkillTree"]

@@ -2163,14 +2163,12 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         present(controller, animated: true)
     }
 
-    @discardableResult
-    func openSkillTree() -> SkillTreeViewController {
+    func openSkillTree(whenShown: ((SkillTreeViewController) -> Void)? = nil) {
         stopAutoHammering()
         let tree = SkillTreeViewController(host: self)
         tree.modalPresentationStyle = .fullScreen
         tree.modalTransitionStyle = .crossDissolve
-        present(tree, animated: true)
-        return tree
+        present(tree, animated: true) { whenShown?(tree) }
     }
 
     func closeSkillTree() {
@@ -2487,15 +2485,13 @@ extension GameViewController: RenovationConfirmViewControllerDelegate {
         select(.build)
         updateNailDepth(animated: false, presentFreshNail: true)
         gameDidChange()
-        let tree = openSkillTree()
-        CelebrationPresenter.presentFlourish(
-            .renovationComplete(
-                blueprintsEarned: result.blueprintsEarned,
-                message: result.message,
-                starterToolboxBucks: Phase3Catalog.starterToolboxBuilderBucks(rank: gameModel.blueprintPerkRank(.starterToolbox))
-            ),
-            in: tree.view
+        let content = CelebrationContent.renovationComplete(
+            blueprintsEarned: result.blueprintsEarned,
+            message: result.message,
+            starterToolboxBucks: Phase3Catalog.starterToolboxBuilderBucks(rank: gameModel.blueprintPerkRank(.starterToolbox))
         )
+        // Wait until the tree is on screen, so a slow phone doesn't spend the celebration on the transition.
+        openSkillTree { tree in CelebrationPresenter.presentFlourish(content, in: tree.view) }
     }
 }
 

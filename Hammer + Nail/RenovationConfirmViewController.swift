@@ -385,9 +385,9 @@ final class RenovationConfirmViewController: UIViewController {
 
     private func performRenovation() {
         let result = gameModel.performBlueprintRenovation()
-        dismiss(animated: true) { [weak self] in
-            guard let self else { return }
-            self.delegate?.renovationConfirmDidComplete(self, result: result)
+        // Holds on to both, so the celebration can't be lost while this screen closes.
+        dismiss(animated: true) { [self, delegate] in
+            delegate?.renovationConfirmDidComplete(self, result: result)
         }
     }
 }
