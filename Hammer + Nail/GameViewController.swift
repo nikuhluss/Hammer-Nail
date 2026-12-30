@@ -651,7 +651,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         hudCard.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(explainJob)))
         hudCard.isAccessibilityElement = true
         hudCard.accessibilityTraits = .button
-        hudCard.accessibilityHint = "Shows what this job pays"
+        hudCard.accessibilityHint = "Shows the reward for this job"
         view.addSubview(hudCard)
 
         // The pile sits behind every control on the Build screen.
