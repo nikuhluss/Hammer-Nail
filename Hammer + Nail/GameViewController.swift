@@ -124,7 +124,12 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         }
         activeTab = tab
         tabBar.select(tab)
-        pageContainer.isHidden = tab == .build
+        let isCovered = tab != .build
+        pageContainer.isHidden = !isCovered
+        // Controls under a page are off, so neither a finger nor VoiceOver can land on them.
+        hammerButton.isHidden = isCovered
+        nextGoalButton.isHidden = isCovered
+        refreshGoldenNailHUD()
         // The 3D board is covered, so don't spend battery animating it.
         scnScene.isPaused = tab != .build
         guard let page = page(for: tab) else {
@@ -171,6 +176,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
         let wallet = gameModel.state.builderBucks
         let ready = gameModel.availableUpgrades.filter { gameModel.price(of: $0) <= wallet }.count
+        // A Golden Nail is worth coming back for.
+        tabBar.setBadge(activeTab != .build && gameModel.activeEvents.activeNail != nil ? "!" : nil, for: .build)
         tabBar.setBadge(ready > 0 ? "\(min(ready, 99))" : nil, for: .store)
         let canSpend = SkillTreeCatalog.nodes.contains { SkillTreeCatalog.status($0.id, in: gameModel.state) == .available }
         let shouldRenovate = RenovationSummary.make(from: gameModel)?.timingHint.kind == .strong
@@ -1914,7 +1921,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     func refreshGoldenNailHUD() {
         guard goldenNailButton != nil else { return }
         let hasNail = gameModel.activeEvents.activeNail != nil
-        goldenNailButton.isHidden = !hasNail
+        goldenNailButton.isHidden = !hasNail || activeTab != .build
         // Wait for layout, or the random spot is worked out from an empty screen.
         if view.window != nil, gameModel.activeEvents.activeNail != placedNail {
             placedNail = gameModel.activeEvents.activeNail
