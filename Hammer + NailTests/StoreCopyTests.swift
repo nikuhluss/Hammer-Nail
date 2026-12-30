@@ -4,10 +4,8 @@ import Testing
 
 struct StoreCopyTests {
 
-    @Test func buyButtonsPreferBuyVerbAndShortfallCopy() {
+    @Test func buyButtonsShowThePriceAndSpeakTheShortfall() {
         #expect(StoreCopy.buyButtonTitle(cost: 15) == "15")
-        #expect(StoreCopy.buyButtonTitle(cost: 15, wallet: 15) == "15")
-        #expect(StoreCopy.buyButtonTitle(cost: 15, wallet: 10) == "+5")
         #expect(
             StoreCopy.buySpokenTitle(itemName: "Worn Grip", cost: 15, wallet: 10)
                 == "Can't afford Worn Grip. Need 5 more Builder Bucks"
@@ -18,7 +16,7 @@ struct StoreCopyTests {
         )
     }
 
-    @Test func helperHireButtonsSpellOutBulkAndShortfall() {
+    @Test func helperHireButtonsSpellOutBulk() {
         #expect(
             StoreCopy.helperBuyButtonTitle(quantity: 1, totalCost: 50, buyQuantity: .one)
                 == "50"
@@ -26,14 +24,6 @@ struct StoreCopyTests {
         #expect(
             StoreCopy.helperBuyButtonTitle(quantity: 10, totalCost: 1_200, buyQuantity: .ten)
                 == "×10 · \(ConstructionTheme.formatBucks(1_200))"
-        )
-        #expect(
-            StoreCopy.helperBuyButtonTitle(
-                quantity: 10,
-                totalCost: 1_200,
-                buyQuantity: .ten,
-                wallet: 100
-            ) == "+\(ConstructionTheme.formatBucks(1_100))"
         )
         #expect(
             StoreCopy.helperBuySpokenTitle(
@@ -49,7 +39,6 @@ struct StoreCopyTests {
     @Test func blueprintBoostIsPercentAboveBaseEverywhere() {
         #expect(BlueprintCopy.boostLabel(multiplier: 1.0) == "+0%")
         #expect(BlueprintCopy.boostLabel(multiplier: 2.4) == "+140%")
-        #expect(BlueprintCopy.ownedChip(lifetime: 14, multiplier: 2.4) == "14 (+140%)")
         #expect(BlueprintCopy.boostRange(from: 2.4, to: 3.5) == "Boost  +140% → +250%")
         #expect(BlueprintCopy.gainChip(count: 11) == "+11")
         #expect(!BlueprintCopy.oneLiner.lowercased().contains("unspent"))
@@ -135,7 +124,7 @@ struct StoreCopyTests {
     }
 
     @Test func unreachablePricesDoNotShowAGiantNumber() {
-        let title = StoreCopy.helperBuyButtonTitle(quantity: 100, totalCost: Int.max, buyQuantity: .hundred, wallet: 5)
+        let title = StoreCopy.helperBuyButtonTitle(quantity: 100, totalCost: Int.max, buyQuantity: .hundred)
         #expect(title == "Too far off")
         #expect(StoreCopy.renovationLockedDetail().contains("Mountain Cabin"))
     }

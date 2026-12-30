@@ -50,13 +50,9 @@ enum StoreCopy {
     static func helperBuyButtonTitle(
         quantity: Int,
         totalCost: Int,
-        buyQuantity: HelperBuyQuantity,
-        wallet: Int? = nil
+        buyQuantity: HelperBuyQuantity
     ) -> String {
         guard totalCost != Int.max else { return "Too far off" }
-        if let wallet, wallet < totalCost {
-            return cantAffordButtonTitle(cost: totalCost, wallet: wallet)
-        }
         switch buyQuantity {
         case .one:
             return buyButtonTitle(cost: totalCost)
@@ -87,16 +83,8 @@ enum StoreCopy {
 
     /// Compact cost on the buy pill (coin icon + short number in the cell).
     /// Full “Builder Bucks” lives in spokenTitle / VoiceOver.
-    static func buyButtonTitle(cost: Int, wallet: Int? = nil) -> String {
-        if let wallet, wallet < cost {
-            return cantAffordButtonTitle(cost: cost, wallet: wallet)
-        }
-        return ShortNumberFormatter.string(cost)
-    }
-
-    static func cantAffordButtonTitle(cost: Int, wallet: Int) -> String {
-        let shortfall = max(cost - wallet, 0)
-        return "+\(ShortNumberFormatter.string(shortfall))"
+    static func buyButtonTitle(cost: Int) -> String {
+        ShortNumberFormatter.string(cost)
     }
 
     static func buySpokenTitle(itemName: String, cost: Int, wallet: Int) -> String {
@@ -153,5 +141,13 @@ enum StoreCopy {
         case .synergy: return "Synergy"
         case .upgrade(let upgrade): return "Upgrade · Tier \(upgrade.tier)"
         }
+    }
+
+    /// Info box text. The Label Maker adds what tier the upgrade belongs to.
+    static func upgradeInfo(_ item: StoreUpgradeItem, state: GameState) -> String {
+        var lines = [item.effectLine, item.flavour]
+        lines.append(item.isPermanent ? "Yours for good, even after renovating." : "Lasts until you renovate, unless it's a Kept Tool.")
+        if SkillTreeCatalog.isOwned(.labelMaker, in: state) { lines.insert(tierTag(for: item), at: 0) }
+        return lines.joined(separator: "\n\n")
     }
 }

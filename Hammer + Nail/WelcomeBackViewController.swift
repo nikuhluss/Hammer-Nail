@@ -9,7 +9,7 @@ import UIKit
 
 protocol WelcomeBackViewControllerDelegate: AnyObject {
     func welcomeBackDidDismiss()
-    func welcomeBackDidRequestOpenYard()
+    func welcomeBackDidRequestStore()
 }
 
 final class WelcomeBackViewController: UIViewController {
@@ -20,7 +20,7 @@ final class WelcomeBackViewController: UIViewController {
     private let titleLabel = UILabel()
     private let subtitleLabel = UILabel()
     private let continueButton = UIButton(type: .system)
-    private let yardButton = UIButton(type: .system)
+    private let storeButton = UIButton(type: .system)
 
     init(summary: OfflineProgressSummary) {
         self.summary = summary
@@ -122,14 +122,14 @@ final class WelcomeBackViewController: UIViewController {
         continueButton.addTarget(self, action: #selector(continueTapped), for: .touchUpInside)
         continueButton.translatesAutoresizingMaskIntoConstraints = false
 
-        DesignChrome.styleButton(yardButton, .secondary, title: "Open Shop")
-        yardButton.accessibilityLabel = "Open Shop"
-        yardButton.accessibilityHint = "Spend Builder Bucks on handles, helpers, and upgrades"
-        yardButton.addTarget(self, action: #selector(yardTapped), for: .touchUpInside)
-        yardButton.translatesAutoresizingMaskIntoConstraints = false
+        DesignChrome.styleButton(storeButton, .secondary, title: "Open Store")
+        storeButton.accessibilityLabel = "Open Store"
+        storeButton.accessibilityHint = "Spend Builder Bucks on crew and upgrades"
+        storeButton.addTarget(self, action: #selector(storeTapped), for: .touchUpInside)
+        storeButton.translatesAutoresizingMaskIntoConstraints = false
 
         let stack = UIStackView(arrangedSubviews: [
-            stampRibbon, shiftArt, titleLabel, subtitleLabel, tiles, jobsLabel, continueButton, yardButton
+            stampRibbon, shiftArt, titleLabel, subtitleLabel, tiles, jobsLabel, continueButton, storeButton
         ])
         stack.axis = .vertical
         stack.spacing = 12
@@ -194,9 +194,9 @@ final class WelcomeBackViewController: UIViewController {
         }
     }
 
-    @objc private func yardTapped() {
+    @objc private func storeTapped() {
         dismiss(animated: true) { [weak self] in
-            self?.delegate?.welcomeBackDidRequestOpenYard()
+            self?.delegate?.welcomeBackDidRequestStore()
         }
     }
 

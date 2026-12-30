@@ -626,25 +626,6 @@ final class GameModel {
         helperNailsPerSecond(id: id) * modifiers.crew * productionMultiplier
     }
 
-    /// Live synergy contribution text helpers for the Yard.
-    func synergyContributionDetail(id: CrewSynergyID) -> String {
-        switch id {
-        case .apprenticeFraming:
-            let apprentices = state.helperCounts["apprentice"] ?? 0
-            let pct = Int((Double(apprentices) * Phase3Catalog.apprenticeFramingBonusPerApprentice * 100).rounded())
-            let framing = helperNailsPerSecond(id: "framing")
-            return "Live: +\(pct)% Framing Crew · \(ConstructionTheme.formatNailsPerSecond(framing))/s"
-        case .nailgunTapAssist:
-            let bonus = tapAssistBonusNails
-            return "Live: +\(bonus) nails on every hammer tap"
-        case .pneumaticCrane:
-            let rigs = state.helperCounts["pneumatic"] ?? 0
-            let pct = Int((Double(rigs) * Phase3Catalog.pneumaticCraneBonusPerRig * 100).rounded())
-            let crane = helperNailsPerSecond(id: "crane")
-            return "Live: +\(pct)% Crane Crew · \(ConstructionTheme.formatNailsPerSecond(crane))/s"
-        }
-    }
-
     var currentJob: JobDefinition? {
         GameCatalog.activeJob(at: state.currentJobIndex)
     }

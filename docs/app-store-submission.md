@@ -21,7 +21,7 @@ After merge to `main`, run **Actions → Sync App Store Connect** (also runs on 
 | Age rating | PATCHes `ageRatingDeclaration` with the honest answers below (expect **4+**). |
 | Pricing & availability | App price schedule → **Free** (IAPs unchanged). Availability = all territories **except the 27 EU member states**. `availableInNewTerritories` = **false** (so new storefronts do not auto-enable and reintroduce DSA trader obligations). |
 | iCloud KVS | Ensures bundle ID capability **ICLOUD** with **XCODE_6** setting; project already has `com.apple.developer.ubiquity-kvstore-identifier`. |
-| Screenshots | Uploads PNGs from `ci_scripts/asc_screenshots/{iphone69,ipad13}/` into en-US sets `APP_IPHONE_67` (6.9″) and `APP_IPAD_PRO_3GEN_129` (13″), replacing the set. Generate locally/CI with `ci_scripts/capture_asc_screenshots.sh`. Scenes: main hammering, Contractor Yard, Customize, Blueprint Renovation confirm, RENOVATED! celebration, Workshop Trophy Shelf. |
+| Screenshots | Uploads PNGs from `ci_scripts/asc_screenshots/{iphone69,ipad13}/` into en-US sets `APP_IPHONE_67` (6.9″) and `APP_IPAD_PRO_3GEN_129` (13″), replacing the set. Generate locally/CI with `ci_scripts/capture_asc_screenshots.sh`. Scenes: main hammering, Store, Customize, Blueprint Renovation confirm, RENOVATED! celebration, Workshop Trophy Shelf. |
 | IAPs + Game Center | Existing behavior: 13 IAPs, leaderboard, achievements, promo images. |
 
 ### Age rating answers (API)
@@ -75,7 +75,7 @@ Notes for the owner:
 |------|-----|
 | Enable GitHub Pages | **Settings → Pages → Source: GitHub Actions**. Workflow: `deploy-pages.yml`. Until enabled, sync uses the blob URLs above. After the first deploy, re-run Sync App Store Connect to switch to the Pages URLs. |
 | App Privacy nutrition label | No public ASC API — click through using the table above. |
-| Real-device smoke test | Confirm hammering, Yard, Customize, IAP restore, iCloud sync, Game Center on a physical iPhone/iPad. |
+| Real-device smoke test | Confirm hammering, all five tabs, the Blueprint tree, Customize, IAP restore, iCloud sync, Game Center on a physical iPhone/iPad. |
 | External TestFlight testers | Invite in ASC → TestFlight (automation uploads builds via Release workflow). |
 | App Review contact + notes | Phone/email for App Review, demo account N/A (no login), notes: single-player idle; IAPs are cosmetics/Pro/Builder Bucks crates; Game Center optional. |
 | Submit for Review | ASC → version → **Add for Review** / **Submit**. Sync never submits. |

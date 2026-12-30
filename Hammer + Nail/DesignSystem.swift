@@ -614,17 +614,17 @@ enum DesignArt {
     }
 
     /// Soft cream-to-honey wash behind the 3D workshop.
-    static let sceneBackdrop: UIImage = {
+    static func sceneBackdrop(_ wall: WallColor) -> UIImage {
         let size = CGSize(width: 4, height: 256)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
         return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
-            let colors = [DesignPalette.cream.cgColor, DesignPalette.hex(0xF6E2C0).cgColor] as CFArray
+            let colors = [wall.colors.top.cgColor, wall.colors.bottom.cgColor] as CFArray
             guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0.2, 1]) else { return }
             ctx.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: size.height), options: [.drawsBeforeStartLocation])
         }
-    }()
+    }
 
     /// Very faint paper flecks over cream, tiled behind scrolling screens.
     static let paperBackground: UIColor = {
@@ -655,7 +655,7 @@ enum DesignArt {
 
 // MARK: - Settings layout (testable section order)
 
-/// Jobsite Settings order: Game Center above Purchases, About last.
+/// Settings sections. About has its own tile on the More tab.
 enum SettingsSectionID: String, CaseIterable, Equatable {
     case soundAndHaptics
     case hammerSide
@@ -678,7 +678,7 @@ enum SettingsSectionID: String, CaseIterable, Equatable {
     var accessibilityID: String { "settings.section." + rawValue }
 
     static var displayOrder: [SettingsSectionID] {
-        [.soundAndHaptics, .hammerSide, .gameCenter, .iCloud, .purchases, .about]
+        [.soundAndHaptics, .hammerSide, .gameCenter, .iCloud, .purchases]
     }
 }
 
@@ -699,7 +699,7 @@ enum SettingsAboutCopy {
     ]
 
     static let creditsSections: [(title: String, body: String)] = [
-        ("Hammer!", "A cozy woodshop idle clicker. Tap to drive nails, hire helpers, and spend Builder Bucks in the Contractor Yard."),
+        ("Hammer!", "A cozy woodshop idle clicker. Tap to drive nails, hire helpers, and spend Builder Bucks in the Store."),
         ("Made with", "Illustrations, sound, and the 3D workshop were built for Hammer! with Apple's UIKit and SceneKit. Text is set in SF Pro Rounded."),
         ("Thank you", "Thanks for building with us.")
     ]

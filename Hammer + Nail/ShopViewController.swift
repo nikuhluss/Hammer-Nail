@@ -292,11 +292,10 @@ final class ProductCell: UITableViewCell {
     }
 }
 
+/// Real-money supplies: Pro Hammer, crates, and color packs. Lives inside the Store tab.
 final class ShopViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
 
     var storeManager: StoreManager!
-    /// When true, close is owned by `ShopHubViewController`.
-    var embedsInShopHub = false
 
     private enum Section: Int, CaseIterable {
         case pro
@@ -330,7 +329,6 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
             fatalError("StoreManager instance was not provided to ShopViewController.")
         }
 
-        setupNavigationBar()
         setupTableView()
         setupEmptyState()
         setupActivityIndicator()
@@ -374,30 +372,11 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
         }
         statusTitleLabel.font = ConstructionTheme.yardHeaderFont()
         statusMessageLabel.font = ConstructionTheme.yardBodyFont()
-        if let nav = navigationController {
-            ConstructionTheme.applyReadableNavigationBar(to: nav)
-        }
         tableView.reloadData()
     }
 
     deinit {
         NotificationCenter.default.removeObserver(self)
-    }
-
-    private func setupNavigationBar() {
-        navigationItem.title = embedsInShopHub ? nil : "Jobsite Shop"
-        if !embedsInShopHub {
-            navigationItem.rightBarButtonItem = UIBarButtonItem(
-                barButtonSystemItem: .done,
-                target: self,
-                action: #selector(closeButtonTapped)
-            )
-            if let nav = navigationController {
-                // The Shop palette is fixed and light; in Dark Mode system bar buttons turn white on cream.
-                nav.overrideUserInterfaceStyle = .light
-                ConstructionTheme.applyReadableNavigationBar(to: nav)
-            }
-        }
     }
 
     private func setupTableView() {
@@ -455,7 +434,11 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
         let privacy = UIButton(configuration: link)
         privacy.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         privacy.addAction(UIAction { [weak self] _ in
-            self?.navigationController?.pushViewController(PrivacyPolicyViewController(), animated: true)
+            let policy = PrivacyPolicyViewController()
+            policy.navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak policy] _ in
+                policy?.dismiss(animated: true)
+            })
+            self?.present(UINavigationController(rootViewController: policy), animated: true)
         }, for: .touchUpInside)
 
         let stack = UIStackView(arrangedSubviews: [restore, note, privacy])
@@ -564,7 +547,7 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
             return
         }
 
-        // No products yet — show honest empty / loading / error UI inside the Shop.
+        // No products yet — show honest empty / loading / error UI inside Supplies.
         tableView.isHidden = true
         emptyStateStack.isHidden = false
         statusTitleLabel.text = ShopCatalogMessaging.statusTitle(for: state)
@@ -602,10 +585,6 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
             }
         }
         applyCatalogState(storeManager.catalogLoadState)
-    }
-
-    @objc private func closeButtonTapped() {
-        dismiss(animated: true)
     }
 
     @objc private func restoreTapped() {

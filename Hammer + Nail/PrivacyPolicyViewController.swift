@@ -54,8 +54,8 @@ enum AppLegal {
     }
 }
 
-/// Scrolling column shared by Settings and its About pages, width-capped on iPad.
-private func installSettingsColumn(in view: UIView, spacing: CGFloat) -> UIStackView {
+/// Scrolling column shared by the tab screens and Settings, width-capped on iPad.
+func installPageColumn(in view: UIView, spacing: CGFloat) -> UIStackView {
     view.backgroundColor = DesignArt.paperBackground
     let scrollView = UIScrollView()
     scrollView.alwaysBounceVertical = true
@@ -104,7 +104,7 @@ class SettingsInfoViewController: UIViewController {
         if let nav = navigationController {
             DesignChrome.applyReadableNavigationBar(to: nav)
         }
-        let stack = installSettingsColumn(in: view, spacing: DesignSpacing.sm)
+        let stack = installPageColumn(in: view, spacing: DesignSpacing.sm)
         let artRow = UIStackView(arrangedSubviews: [DesignArt.imageView(art, height: 84)])
         artRow.axis = .vertical
         artRow.alignment = .center
@@ -262,6 +262,9 @@ final class SettingsViewController: UIViewController {
     var storeManager: StoreManager?
     var gameCenter: GameCenterManager = .shared
     var onSyncRequested: (() -> Void)?
+    /// Settings and About share this screen and show different sections.
+    var sections = SettingsSectionID.displayOrder
+    var screenTitle = "Jobsite Settings"
 
     private lazy var gameCenterRow = SettingsRow(icon: .controller, title: "", accessory: .chevron) { [weak self] in
         guard let self else { return }
@@ -284,14 +287,14 @@ final class SettingsViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Jobsite Settings"
+        title = screenTitle
         navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(closeTapped))
         if let nav = navigationController {
             DesignChrome.applyReadableNavigationBar(to: nav)
         }
 
-        let stack = installSettingsColumn(in: view, spacing: DesignSpacing.lg)
-        renderedSections = SettingsSectionID.displayOrder
+        let stack = installPageColumn(in: view, spacing: DesignSpacing.lg)
+        renderedSections = sections
         for section in renderedSections {
             stack.addArrangedSubview(makeSection(section))
         }
@@ -361,7 +364,10 @@ final class SettingsViewController: UIViewController {
             credits.accessibilityIdentifier = "settings.credits"
             let version = SettingsRow(icon: .info, title: SettingsAboutCopy.versionTitle, accessory: .value(SettingsAboutCopy.versionValue()))
             version.accessibilityIdentifier = "settings.version"
-            rows = [privacy, support, credits, version]
+            let news = SettingsRow(icon: .star, title: VersionHistory.title, accessory: .chevron) { [weak self] in
+                self?.navigationController?.pushViewController(VersionHistory.makeScreen(), animated: true)
+            }
+            rows = [privacy, support, credits, news, version]
         }
 
         let header = UILabel()

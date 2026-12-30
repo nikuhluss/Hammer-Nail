@@ -43,6 +43,7 @@ struct HitResolution: Equatable {
     let jobsCompleted: [JobDefinition]
     let builderBucksEarned: Int
     let wasPerfectStrike: Bool
+    let usedPowerSwing: Bool
     /// Nails shown on the floating `+N` (includes perfect bonus).
     let displayNails: Int
 
@@ -51,7 +52,9 @@ struct HitResolution: Equatable {
         jobsCompleted = result.jobsCompleted
         builderBucksEarned = result.builderBucksEarned
         self.wasPerfectStrike = wasPerfectStrike
-        self.displayNails = displayNails
+        usedPowerSwing = result.usedPowerSwing
+        // A Power Swing multiplies the whole hit, so show what it really drove.
+        self.displayNails = result.usedPowerSwing ? result.nailsAdded : displayNails
     }
 }
 

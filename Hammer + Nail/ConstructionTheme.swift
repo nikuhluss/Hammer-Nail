@@ -67,7 +67,7 @@ enum ConstructionTheme {
         DesignTypography.headline()
     }
 
-    /// Opaque high-contrast bar chrome shared by Shop / Yard / Settings modals.
+    /// Opaque high-contrast bar chrome shared by Settings and other sheets.
     static func makeReadableNavigationBarAppearance() -> UINavigationBarAppearance {
         DesignChrome.makeReadableNavigationBarAppearance()
     }

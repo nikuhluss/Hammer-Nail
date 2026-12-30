@@ -7,19 +7,19 @@ struct DesignSystemTests {
 
     @Test func settingsSectionsFollowProfessionalOrder() {
         let order = SettingsSectionID.displayOrder
-        #expect(order == [.soundAndHaptics, .hammerSide, .gameCenter, .iCloud, .purchases, .about])
+        #expect(order == [.soundAndHaptics, .hammerSide, .gameCenter, .iCloud, .purchases])
         #expect(order.firstIndex(of: .gameCenter)! < order.firstIndex(of: .purchases)!)
-        #expect(order.last == .about)
         #expect(SettingsSectionID.iCloud.title == "iCloud")
     }
 
     @MainActor
     @Test func settingsScreenRendersSectionsInOrder() {
         let settings = SettingsViewController()
+        settings.sections = SettingsSectionID.displayOrder + [.about]
         settings.loadViewIfNeeded()
         settings.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
         settings.view.layoutIfNeeded()
-        #expect(settings.renderedSections == SettingsSectionID.displayOrder)
+        #expect(settings.renderedSections == SettingsSectionID.displayOrder + [.about])
 
         func find(_ id: String, in view: UIView) -> UIView? {
             if view.accessibilityIdentifier == id { return view }

@@ -9,7 +9,7 @@
 import UIKit
 
 enum CelebrationIntensity: Equatable {
-    /// Brief toast — Yard buys, soft confirmations.
+    /// Brief toast — soft confirmations.
     case minor
     /// Banner flourish — jobs, achievements, Golden Nail, daily stamp, crates.
     case medium

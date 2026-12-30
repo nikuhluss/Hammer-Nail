@@ -17,7 +17,7 @@ enum CelebrationPresenter {
 
     // MARK: - Public entry points
 
-    /// Positioned toast (Yard buys, Golden Nail, daily stamp, subtle notes).
+    /// Positioned toast (Golden Nail, daily stamp, subtle notes).
     static func show(
         _ content: CelebrationContent,
         in view: UIView,
@@ -38,7 +38,8 @@ enum CelebrationPresenter {
     static func presentBanner(
         _ content: CelebrationContent,
         in view: UIView,
-        below sibling: UIView?
+        below sibling: UIView?,
+        under topAnchor: NSLayoutYAxisAnchor? = nil
     ) -> UIView {
         dismissExisting(in: view, id: bannerID)
         let banner = makeBanner(content, in: view, identifier: bannerID)
@@ -48,7 +49,7 @@ enum CelebrationPresenter {
             view.addSubview(banner)
         }
         NSLayoutConstraint.activate(
-            [banner.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8)]
+            [banner.topAnchor.constraint(equalTo: topAnchor ?? view.safeAreaLayoutGuide.topAnchor, constant: 8)]
                 + widthConstraints(for: banner, in: view)
         )
         announce(content)

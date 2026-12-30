@@ -2,7 +2,7 @@
 //  Phase3Chrome.swift
 //  Hammer + Nail
 //
-//  Warm workshop chrome for Phase 3 HUD / Yard / reunion surfaces —
+//  Warm workshop chrome for the HUD, Store, and reunion surfaces —
 //  brass nails, drafting blueprints, clipboard shift reports, punch cards.
 //
 

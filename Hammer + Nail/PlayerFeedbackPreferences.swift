@@ -13,7 +13,6 @@ enum PlayerFeedbackPreferences {
     private static let soundKey = "jobsite.soundEnabled"
     private static let hapticsKey = "jobsite.hapticsEnabled"
     private static let hammerSideKey = "jobsite.hammerSide"
-    private static let blueprintsTipKey = "jobsite.blueprintsTipSeen"
     private static let quickButtonsKey = "jobsite.quickButtons"
     private static let wallColorKey = "jobsite.wallColor"
     private static let sawdustColorKey = "jobsite.sawdustColor"
@@ -131,12 +130,6 @@ enum PlayerFeedbackPreferences {
         }
     }
 
-    /// First-time Blueprints tip — shown once, never again. Not part of the GameState save.
-    static var hasSeenBlueprintsTip: Bool {
-        get { locked { store.bool(forKey: blueprintsTipKey) } }
-        set { locked { store.set(newValue, forKey: blueprintsTipKey) } }
-    }
-
     // MARK: - Screen preferences (never part of the save)
 
     /// Shortcut buttons shown on the Build screen, in order.
@@ -182,7 +175,6 @@ enum PlayerFeedbackPreferences {
         store.removeObject(forKey: soundKey)
         store.removeObject(forKey: hapticsKey)
         store.removeObject(forKey: hammerSideKey)
-        store.removeObject(forKey: blueprintsTipKey)
         store.removeObject(forKey: quickButtonsKey)
         store.removeObject(forKey: wallColorKey)
         store.removeObject(forKey: sawdustColorKey)

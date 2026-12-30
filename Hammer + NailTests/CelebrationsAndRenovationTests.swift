@@ -93,7 +93,7 @@ struct CelebrationsAndRenovationTests {
             .toolboxStamped(streakDay: 3, bucks: 400, jobSharePercent: 20),
             .supplyCrateOpened(bucks: 1_500),
             .renovationComplete(blueprintsEarned: 10, message: "", starterToolboxBucks: 200),
-            .workshopToast(title: "Heads Up", message: "Check the Yard."),
+            .workshopToast(title: "Heads Up", message: "Check the Store."),
             .subtleInfo(title: "iCloud Sync", body: "Saved to iCloud."),
         ]
         return all
@@ -101,7 +101,7 @@ struct CelebrationsAndRenovationTests {
 
     @Test @MainActor func everyCelebrationHasItsOwnArtworkInTheCatalog() throws {
         var kinds = Self.allCelebrations.map(\.artKind)
-        kinds += [.job(jobID: nil), .welcomeBack]
+        kinds += [.job(jobID: nil), .welcomeBack, .shopDog]
         #expect(Set(kinds.map(\.assetName)).count == kinds.count)
         for kind in kinds {
             let image = try #require(UIImage(named: kind.assetName), "Missing \(kind.assetName)")
@@ -254,25 +254,6 @@ struct CelebrationsAndRenovationTests {
         )
         #expect(early.kind == .early)
         #expect(early.text == "Wait a bit")
-    }
-
-    @Test func yardRowDetailUsesPitchNotDenseParagraph() throws {
-        var state = GameState.fresh()
-        state.currentJobIndex = GameCatalog.jobs.count
-        state.runNailsHammered = 500_000
-        let model = GameModel(state: state)
-        let summary = try #require(RenovationSummary.make(from: model))
-        let yard = YardRowCopy.renovationYardDetail(summary)
-        #expect(yard == BlueprintCopy.oneLiner)
-        #expect(yard.contains("permanent boost"))
-        // Dense YOU GAIN block remains available for tests / VoiceOver fallbacks.
-        let dense = YardRowCopy.renovationPreviewDetail(
-            try #require(model.renovationPreview),
-            purchasedBuilderBucks: 0
-        )
-        #expect(dense.contains("YOU GAIN:"))
-        #expect(dense.contains("RESETS:"))
-        #expect(dense.contains("KEEPS:"))
     }
 
     @Test func celebrationIntensityHoldTimesScale() {

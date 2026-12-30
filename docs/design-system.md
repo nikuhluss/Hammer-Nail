@@ -44,7 +44,7 @@ The same call and the `AccentColor` asset tint system alerts.
 
 `DesignTypography` builds SF Pro Rounded with `UIFontDescriptor.withDesign(.rounded)` and
 scales it through `UIFontMetrics`. Use `rounded(_:weight:)` for a text style or
-`scaled(size:weight:)` for a custom base size. The HUD, menu, and buttons cap their growth
+`scaled(size:weight:)` for a custom base size. The HUD, tabs, and buttons cap their growth
 so they stay on screen. `roundedFixed` is reserved for rendered images, the navigation bar,
 and segmented controls, which offer the Large Content Viewer.
 
@@ -81,8 +81,6 @@ HUD goal cues follow the same palette: honey wash for **Ready:**, sage wash
 with a star for **New:** nudges (helpers, synergies, perks), and cream for
 progress. Mid-job stage payments use a honey-wash floating chip
 (`+N Builder Bucks`) so they match Sweet Spot feedback without a job banner.
-Yard keeps Perks gated behind `ProgressionReveal` and styles the tab with the
-same segmented control and cards when it appears.
 
 ## Illustrations
 
@@ -104,22 +102,23 @@ and helper figures are rounded with small faces. Geometry counts stay low.
 3. Game Center
 4. iCloud
 5. Purchases, with Restore Purchases
-6. About, with Privacy Policy, Support, Credits, and Version
+
+About Hammer! is its own screen on the More tab: Privacy Policy, Support, Credits, and Version.
 
 Support and Credits open in-app pages, so they work offline. Keep the Support answers in
-`SettingsAboutCopy` consistent with `site/support.md`. The Jobsite Shop repeats Restore
+`SettingsAboutCopy` consistent with `site/support.md`. The Supplies section of the Store repeats Restore
 Purchases and Privacy Policy in a footer below its catalog.
 
 ## Screenshots
 
-Each image shows the previous look on the left and the new look on the right.
+These predate the tabbed layout. Each shows an older look on the left and the design-system look on
+the right, and they still describe the colours and shapes in use.
 
 ![HUD](screenshots/design-system/hud.png)
-![Contractor Yard](screenshots/design-system/yard.png)
 ![Customize](screenshots/design-system/customize.png)
 ![Settings](screenshots/design-system/settings.png)
 ![Renovation](screenshots/design-system/renovation.png)
 ![Welcome Back](screenshots/design-system/welcome_back.png)
 
-`ASCScreenshotUITests/testCaptureDesignSystemExtras` captures the menu, Settings, and
-Welcome Back. `ci_scripts/capture_asc_screenshots.sh` captures the App Store set.
+`ASCScreenshotUITests/testCaptureDesignSystemExtras` captures the tabs, the Blueprint tree,
+Settings, and Welcome Back. `ci_scripts/capture_asc_screenshots.sh` captures the App Store set.

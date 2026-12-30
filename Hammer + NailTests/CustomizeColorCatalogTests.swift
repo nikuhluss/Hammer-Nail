@@ -53,7 +53,7 @@ struct CustomizeColorCatalogTests {
 
         #expect(CustomizeColorCatalog.statusTitle(for: .equipped) == "Equipped")
         #expect(CustomizeColorCatalog.statusTitle(for: .owned) == "Owned")
-        #expect(CustomizeColorCatalog.statusTitle(for: .availableInShop) == "Available in Shop")
+        #expect(CustomizeColorCatalog.statusTitle(for: .availableInShop) == "Available in the Store")
     }
 
     @Test func previewLabelsIncludeColorNames() {

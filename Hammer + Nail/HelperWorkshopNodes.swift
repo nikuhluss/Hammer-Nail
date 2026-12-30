@@ -45,6 +45,20 @@ enum HelperWorkshopNodes {
             Placement(position: SCNVector3(-2.0, groundY, -0.9), scale: 2),
             Placement(position: SCNVector3(2.0, groundY, -0.9), scale: 2, yaw: .pi),
         ],
+        // Behind the board, tall enough to show over it.
+        "sawmill": [
+            Placement(position: SCNVector3(-1.2, -0.7, -1.9), scale: 1.3),
+            Placement(position: SCNVector3(1.2, -0.7, -1.9), scale: 1.3),
+        ],
+        "prefab": [
+            Placement(position: SCNVector3(-1.7, -0.3, -3.4), scale: 1.5),
+            Placement(position: SCNVector3(1.7, -0.3, -3.4), scale: 1.5),
+        ],
+        // In front of the board, below the nail.
+        "robots": [
+            Placement(position: SCNVector3(-0.95, groundY, 1.3)),
+            Placement(position: SCNVector3(0.95, groundY, 1.3)),
+        ],
     ]
 
     /// One figure once hired, and a second at the first crew milestone.
@@ -102,6 +116,12 @@ enum HelperWorkshopNodes {
             return makePneumaticRig()
         case "crane":
             return makeCraneCrew()
+        case "sawmill":
+            return makeSawmill()
+        case "prefab":
+            return makePrefabFactory()
+        case "robots":
+            return makeRobot(tintShift: variant)
         default:
             return makeApprentice(tintShift: variant)
         }
@@ -172,6 +192,46 @@ enum HelperWorkshopNodes {
         _ = part(SCNBox(width: 0.3, height: 0.12, length: 0.3, chamferRadius: 0.05), DesignPalette.hex(0xF4B81F), at: SCNVector3(0, 0.06, 0), in: root)
         _ = part(SCNBox(width: 0.07, height: 0.55, length: 0.07, chamferRadius: 0.025), DesignPalette.honeyShade, at: SCNVector3(0, 0.35, 0), in: root)
         _ = part(SCNBox(width: 0.5, height: 0.06, length: 0.06, chamferRadius: 0.025), DesignPalette.tangerine, at: SCNVector3(0.2, 0.58, 0), in: root)
+        return root
+    }
+
+    private static func makeSawmill() -> SCNNode {
+        let root = SCNNode()
+        _ = part(SCNBox(width: 0.8, height: 0.1, length: 0.35, chamferRadius: 0.03), DesignPalette.hex(0xF4B81F), at: SCNVector3(0, 0.3, 0), in: root)
+        for x: Float in [-0.3, 0.3] {
+            _ = part(SCNBox(width: 0.08, height: 0.3, length: 0.3, chamferRadius: 0.02), DesignPalette.hex(0x7D8994), at: SCNVector3(x, 0.15, 0), in: root)
+        }
+        let blade = part(SCNCylinder(radius: 0.24, height: 0.03), DesignPalette.hex(0xB9C3CC), at: SCNVector3(0, 0.42, 0), in: root)
+        blade.eulerAngles = SCNVector3(Float.pi / 2, 0, 0)
+        let log = part(SCNCapsule(capRadius: 0.09, height: 0.75), DesignPalette.wood, at: SCNVector3(0, 0.43, 0.13), in: root)
+        log.eulerAngles = SCNVector3(0, 0, Float.pi / 2)
+        return root
+    }
+
+    private static func makePrefabFactory() -> SCNNode {
+        let root = SCNNode()
+        _ = part(SCNBox(width: 0.9, height: 0.42, length: 0.4, chamferRadius: 0.03), DesignPalette.hex(0x7D8994), at: SCNVector3(0, 0.21, 0), in: root)
+        _ = part(SCNBox(width: 0.3, height: 0.26, length: 0.04, chamferRadius: 0.02), DesignPalette.hex(0x3F7CC4), at: SCNVector3(0.2, 0.13, 0.2), in: root)
+        _ = part(SCNBox(width: 0.2, height: 0.12, length: 0.04, chamferRadius: 0.02), DesignPalette.hex(0xFFF3C4), at: SCNVector3(-0.22, 0.26, 0.2), in: root)
+        for x: Float in [-0.3, 0, 0.3] {
+            let roof = part(SCNPyramid(width: 0.3, height: 0.16, length: 0.4), DesignPalette.honeyShade, at: SCNVector3(x, 0.42, 0), in: root)
+            roof.name = "roof"
+        }
+        _ = part(SCNCylinder(radius: 0.05, height: 0.4), DesignPalette.hex(0xD9503F), at: SCNVector3(0.38, 0.6, -0.1), in: root)
+        return root
+    }
+
+    private static func makeRobot(tintShift: Int) -> SCNNode {
+        let root = SCNNode()
+        let body = tintShift == 0 ? DesignPalette.blueprintSoft : DesignPalette.sageSoft
+        _ = part(SCNBox(width: 0.24, height: 0.22, length: 0.18, chamferRadius: 0.05), body, at: SCNVector3(0, 0.19, 0), in: root)
+        _ = part(SCNBox(width: 0.28, height: 0.18, length: 0.2, chamferRadius: 0.06), DesignPalette.hex(0xB9C3CC), at: SCNVector3(0, 0.41, 0), in: root)
+        _ = part(SCNCylinder(radius: 0.012, height: 0.1), DesignPalette.outline, at: SCNVector3(0, 0.55, 0), in: root)
+        _ = part(sphere(0.03), DesignPalette.hex(0xD9503F), at: SCNVector3(0, 0.61, 0), in: root)
+        for x: Float in [-0.06, 0.06] {
+            _ = part(sphere(0.025), DesignPalette.hex(0xFFE27A), at: SCNVector3(x, 0.42, 0.1), in: root)
+            _ = part(SCNBox(width: 0.07, height: 0.09, length: 0.1, chamferRadius: 0.02), DesignPalette.outline, at: SCNVector3(x, 0.045, 0), in: root)
+        }
         return root
     }
 
