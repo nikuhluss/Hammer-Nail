@@ -51,15 +51,15 @@ final class ASCScreenshotUITests: XCTestCase {
         let renovated = app.staticTexts["RENOVATED!"]
         let stamp = app.descendants(matching: .any)["celebrationStamp"]
         XCTAssertTrue(
-            renovated.waitForExistence(timeout: 6) || stamp.waitForExistence(timeout: 1),
+            renovated.waitForExistence(timeout: 12) || stamp.waitForExistence(timeout: 1),
             "RENOVATED! celebration missing"
         )
-        // Major flourish holds ~3.6s; capture while the stamp is still on screen.
+        // Let it finish dropping in. Screenshot runs hold it for 15 seconds.
         Thread.sleep(forTimeInterval: 0.6)
         capture(name: scenes[4])
 
         // Wait out the flourish, then leave the Blueprint tree it plays over.
-        Thread.sleep(forTimeInterval: 3.6)
+        XCTAssertTrue(renovated.waitForNonExistence(timeout: 25), "Celebration never finished")
         app.buttons["closeSkillTree"].tap()
         Thread.sleep(forTimeInterval: 1)
 

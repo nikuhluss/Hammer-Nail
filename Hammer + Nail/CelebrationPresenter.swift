@@ -89,7 +89,9 @@ enum CelebrationPresenter {
         UIView.animate(withDuration: 0.28) { dim.alpha = 1 }
 
         guard !isPinnedForPreview else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + content.intensity.holdSeconds) {
+        // Screenshot runs hold it longer, because a busy build machine can take seconds to look.
+        let hold = DemoScreenshotSeed.isEnabled ? 15 : content.intensity.holdSeconds
+        DispatchQueue.main.asyncAfter(deadline: .now() + hold) {
             let reduce = UIAccessibility.isReduceMotionEnabled
             UIView.animate(withDuration: 0.28, animations: {
                 dim.alpha = 0
