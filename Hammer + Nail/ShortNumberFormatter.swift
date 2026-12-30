@@ -50,14 +50,9 @@ enum ShortNumberFormatter {
         "\(string(value))\(unit)"
     }
 
-    /// Progress pair that stays short, e.g. `53.3K/100K` or `53%` when `asPercent` is true.
-    static func progress(current: Int, total: Int, asPercent: Bool = false) -> String {
-        guard total > 0 else { return asPercent ? "0%" : "\(string(current))/0" }
-        if asPercent {
-            let pct = min(100, Int((Double(current) / Double(total) * 100).rounded(.down)))
-            return "\(pct)%"
-        }
-        return "\(string(current))/\(string(total))"
+    /// Progress pair that stays short, e.g. `53.3K / 100K`.
+    static func progress(current: Int, total: Int) -> String {
+        "\(string(current)) / \(string(total))"
     }
 
     /// Spoken / VoiceOver form that keeps full precision with grouping separators.

@@ -4,7 +4,7 @@
 //
 //  One place that turns the save into numbers. Production, swings, prices,
 //  Golden Nails and offline time all read from here, so a new upgrade or
-//  tree node only ever has to be wired up once.
+//  house gift only ever has to be wired up once.
 //
 
 import Foundation
@@ -20,18 +20,12 @@ struct GameModifiers: Equatable {
     /// Product of `productionLines`. Applies to swings and helpers.
     private(set) var production = 1.0
     private(set) var perHelper: [String: Double] = [:]
-    /// Extra multiplier on swings only.
-    private(set) var swing = 1.0
     /// Share of nails/sec added to each swing.
     private(set) var swingFromCrew = 0.0
-    private(set) var helperCost = 1.0
-    private(set) var upgradeCost = 1.0
-    /// Multiplies Golden Nail wait times. Lucky Jobsite is applied by the event engine.
+    /// Multiplies Golden Nail wait times.
     private(set) var goldenInterval = 1.0
-    private(set) var goldenWindow = 1.0
     private(set) var rushDuration = 1.0
     private(set) var offlineCap: TimeInterval = 0
-    private(set) var offlineEfficiency = 1.0
 
     private mutating func multiplyProduction(_ label: String, by value: Double) {
         guard value != 1 else { return }
@@ -41,10 +35,7 @@ struct GameModifiers: Equatable {
 
     static func resolve(_ state: GameState) -> GameModifiers {
         var m = GameModifiers()
-        func owns(_ id: SkillNodeID) -> Bool { SkillTreeCatalog.isOwned(id, in: state) }
-        func rank(_ id: BlueprintPerkID) -> Int { state.blueprintPerkRanks[id.rawValue] ?? 0 }
-
-        m.multiplyProduction("Blueprints", by: GameCatalog.blueprintMultiplier(blueprints: state.totalBlueprintsEarned))
+        m.multiplyProduction("Houses", by: Double(HouseCatalog.nailsCount(built: state.housesBuilt)))
         if state.hasProHammer {
             m.multiplyProduction("Pro Hammer", by: GameCatalog.proProductionMultiplier)
         }
@@ -67,22 +58,7 @@ struct GameModifiers: Equatable {
         m.multiplyProduction("Upgrades", by: everything)
         m.multiplyProduction("Sawdust", by: pride)
 
-        m.swing = Phase3Catalog.strongArmMultiplier(rank: rank(.perfectStrike))
-
-        // Prices
-        m.helperCost = Phase3Catalog.crewDiscountMultiplier(rank: rank(.crewDiscount))
-        if owns(.bulkSupplier) { m.upgradeCost *= 0.9 }
-
-        // Golden Nails
-        if owns(.lastingShine) {
-            m.goldenWindow = 2
-            m.rushDuration *= 1.5
-        }
-
-        // Offline
-        m.offlineCap = (state.hasProHammer ? GameCatalog.proOfflineCapSeconds : GameCatalog.offlineCapSeconds)
-            + Phase3Catalog.offlineCapBonusSeconds(rank: rank(.offlineCrew))
-        m.offlineEfficiency = Phase3Catalog.offlineEfficiency(rank: rank(.offlineCrew))
+        m.offlineCap = state.hasProHammer ? GameCatalog.proOfflineCapSeconds : GameCatalog.offlineCapSeconds
         return m
     }
 }

@@ -2,7 +2,7 @@
 //  EconomyMigration.swift
 //  Hammer + Nail
 //
-//  One-time move of older saves to the v7 economy, where nails pay Builder Bucks directly.
+//  One-time move of older saves to the economy where nails pay Builder Bucks directly.
 //
 
 import Foundation
@@ -24,42 +24,24 @@ enum EconomyMigration {
         return max(1, min(1e15, nails.rounded()))
     }
 
-    /// Blueprints a renovation would have paid under the save's own rules.
-    static func legacyPendingBlueprints(jobIndex: Int, runNails: Int, schema: Int) -> Int {
-        guard jobIndex >= jobsV6.count else { return 0 }
-        let divisor = schema < 5 ? 100_000.0 : 2_000_000.0
-        return 6 + (jobIndex - jobsV6.count) + Int(sqrt(Double(max(0, runNails)) / divisor))
-    }
-
-    /// Blueprint price of every tree node that no longer exists.
-    static let retiredNodeCosts: [String: Int] = [
-        "powerSwings": 3, "deepPockets": 6, "secondWind": 10, "nightShift": 8,
-        "crossTraining": 8, "crossTrainingII": 12, "labelMaker": 2,
-        "keptTool": 6, "keptToolII": 15, "keptToolIII": 30,
-        "shopDog": 5, "fetch": 8, "seasonCalendar": 6, "peakSeason": 12,
-        "freshPaint": 2, "fineFinishes": 4,
-    ]
-
     static let retiredSynergyCosts: [String: Int] = [
         "apprenticeFraming": 750, "nailgunTapAssist": 1_500, "pneumaticCrane": 12_000,
     ]
 
     static func migrate(_ state: inout GameState, from schema: Int) {
         // Refund what was spent on features that are gone.
-        state.blueprints += Set(state.unlockedSkillNodeIDs).reduce(0) { $0 + (retiredNodeCosts[$1] ?? 0) }
-        state.totalBlueprintsEarned = max(state.totalBlueprintsEarned, state.blueprints)
         let synergyRefund = Set(state.retiredSynergyIDs).reduce(0) { $0 + (retiredSynergyCosts[$1] ?? 0) }
         let bucks = state.builderBucks.addingReportingOverflow(synergyRefund)
         state.builderBucks = bucks.overflow ? Int.max : bucks.partialValue
         state.retiredSynergyIDs = []
 
-        // Whatever the player could renovate for yesterday, they still can today.
-        let pending = min(2_000, legacyPendingBlueprints(
-            jobIndex: state.currentJobIndex, runNails: state.runNailsHammered, schema: schema
-        ))
-        state.runNailsHammered = min(
-            Int.max / 4, max(state.runNailsHammered, GameCatalog.runNails(forBlueprints: pending))
-        )
+        // Finishing every main job opened a renovation. That player's house is done.
+        if state.currentJobIndex >= jobsV6.count {
+            state.runNailsHammered = max(
+                state.runNailsHammered, HouseCatalog.nailsRequired(at: state.housesBuilt)
+            )
+        }
+        state.runNailsHammered = min(Int.max / 4, state.runNailsHammered)
 
         // Same share of the current job.
         guard state.currentJobProgress > 0, let job = GameCatalog.activeJob(at: state.currentJobIndex) else { return }

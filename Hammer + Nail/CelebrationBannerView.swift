@@ -3,7 +3,7 @@
 //  Hammer + Nail
 //
 //  Celebration chrome: a wide ribbon banner with folded, notched tails for
-//  everyday moments, and a hanging pennant for Blueprint Renovation.
+//  everyday moments, and a hanging pennant for a finished house.
 //  Every piece paints its fill and border from one shared path.
 //
 

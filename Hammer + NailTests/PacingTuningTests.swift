@@ -55,8 +55,8 @@ struct PacingTuningTests {
         #expect(state.hasProHammer)
         #expect(state.purchasedBuilderBucks == 1_500)
         #expect(state.creditedTransactionIDs == ["tx-1"])
-        #expect(state.blueprints == 4 && state.totalBlueprintsEarned == 12 && state.renovationCount == 1)
-        #expect(state.blueprintPerkRanks["crewDiscount"] == 2)
+        // ×2.2 needs two doublings, plus one for the perk ranks.
+        #expect(state.housesBuilt == 3)
         #expect(state.lifetimeWorkOrdersCompleted == 6 && state.lifetimeGoldenNailsCaught == 9)
 
         // Halfway through the old job is halfway through the new one.
@@ -75,41 +75,14 @@ struct PacingTuningTests {
         #expect(GameState.migrated(from: once) == once)
     }
 
-    @Test func migrationKeepsPendingBlueprints() {
-        for (orders, nails) in [(0, 3_213_370), (7, 4_500_000), (30, 90_000_000), (200, 5_000_000_000)] {
+    @Test func aWaitingRenovationIsAFinishedHouse() {
+        for (orders, nails) in [(0, 3_213_370), (7, 4_500_000), (200, 5_000_000_000)] {
             let index = GameCatalog.jobs.count + orders
-            let legacy = 6 + orders + Int(floor(sqrt(Double(nails) / 100_000)))
-            let state = GameState.migrated(from: legacySave(job: index, progress: 50_000, runNails: nails))
-            let model = GameModel(state: state)
-            #expect(model.renovationPreview?.blueprintsToEarn == legacy)
-            #expect(state.currentJobProgress < (model.currentJob?.nailsRequired ?? 0))
+            let model = GameModel(state: legacySave(job: index, progress: 50_000, runNails: nails))
+            #expect(model.houseProgress.isDone)
+            #expect(model.state.currentJobProgress < (model.currentJob?.nailsRequired ?? 0))
         }
-    }
-
-    @Test func v6SaveGetsRetiredTreeNodesRefunded() throws {
-        let json = """
-        {
-          "schemaVersion": 6, "totalNailsHammered": 70000000, "runNailsHammered": 60000000,
-          "builderBucks": 100, "currentJobIndex": 13, "currentJobProgress": 7500000, "handleTier": 6,
-          "helperCounts": {"apprentice": 25}, "lastSaveDate": 100, "blueprints": 4, "totalBlueprintsEarned": 40,
-          "renovationCount": 2, "blueprintPerkRanks": {"perfectStrike": 3},
-          "unlockedSkillNodeIDs": ["powerSwings", "shopDog", "lastingShine", "keptTool"],
-          "keptUpgradeIDs": ["apprentice.1"], "ownedUpgradeIDs": ["apprentice.1"],
-          "dogLevel": 2, "activeSeason": "spring", "nightShiftOn": true, "powerCharges": 40
-        }
-        """
-        let state = GameState.migrated(from: try JSONDecoder().decode(GameState.self, from: Data(json.utf8)))
-        #expect(state.blueprints == 4 + 3 + 5 + 6)
-        #expect(state.totalBlueprintsEarned == 40)
-        #expect(state.unlockedSkillNodeIDs == ["lastingShine"])
-        #expect(state.blueprintPerkRanks["perfectStrike"] == 3)
-        #expect(state.ownedUpgradeIDs == ["apprentice.1"])
-        // 6 + sqrt(60M / 2M) under the old rules.
-        #expect(GameModel(state: state).renovationPreview?.blueprintsToEarn == 11)
-        // The refund is paid once, even after the save goes around the loop.
-        #expect(GameState.migrated(from: state) == state)
-        let reloaded = try JSONDecoder().decode(GameState.self, from: JSONEncoder().encode(state))
-        #expect(GameState.migrated(from: reloaded).blueprints == state.blueprints)
+        #expect(!GameModel(state: legacySave(job: 8, progress: 30_000, runNails: 50_000)).houseProgress.isDone)
     }
 
     @Test func paidCratesKeepTheirAmountsAndTheirWorth() {
@@ -133,23 +106,6 @@ struct PacingTuningTests {
         #expect(model.applyNails(1).jobsCompleted.count == 1)
     }
 
-    // MARK: - Head starts
-
-    @Test func starterToolboxBoughtAtRunStartPaysNow() {
-        var state = GameState.fresh()
-        state.runNailsHammered = GameCatalog.runNails(forBlueprints: 5)
-        let model = GameModel(state: state)
-        #expect(model.performBlueprintRenovation().success)
-        #expect(model.buyBlueprintPerkRank(.starterToolbox).success)
-        #expect(model.state.builderBucks == Phase3Catalog.starterToolboxBuilderBucks(rank: 1))
-
-        var later = model.state
-        later.currentJobIndex = 6
-        let midRun = GameModel(state: later)
-        #expect(midRun.buyBlueprintPerkRank(.starterToolbox).success)
-        #expect(midRun.state.builderBucks == later.builderBucks)
-    }
-
     // MARK: - Reveals and nudges
 
     @Test func featuresStayHiddenUntilUseful() {
@@ -165,7 +121,7 @@ struct PacingTuningTests {
         #expect(ProgressionReveal.goldenNailUnlocked(state: state))
         #expect(ProgressionReveal.visibleHelperCount(state: state) == 3)
 
-        state.renovationCount = 1
+        state.housesBuilt = 1
         state.currentJobIndex = 0
         state.helperCounts = [:]
         #expect(ProgressionReveal.goldenNailUnlocked(state: state))
@@ -182,29 +138,9 @@ struct PacingTuningTests {
         var state = GameState.fresh()
         state.handleTier = 2
         state.builderBucks = 60
-        var cue = NextGoalAdvisor.cue(for: GameModel(state: state))
+        let cue = NextGoalAdvisor.cue(for: GameModel(state: state))
         #expect(cue.kind == .helper(name: "Apprentice", cost: 15))
         #expect(NextGoalAdvisor.isNudge(cue))
         #expect(ProgressionReveal.destination(for: cue.kind) == .store(.crew))
-
-        // One Blueprint is no reason to start over. Five are.
-        state.helperCounts["apprentice"] = 1
-        state.runNailsHammered = GameCatalog.runNails(forBlueprints: 1)
-        #expect(NextGoalAdvisor.cue(for: GameModel(state: state)).kind != .renovation)
-        state.runNailsHammered = GameCatalog.runNails(forBlueprints: 5)
-        let model = GameModel(state: state)
-        #expect(NextGoalAdvisor.cue(for: model).kind == .renovation)
-        #expect(ProgressionReveal.destination(for: .renovation) == .renovation)
-
-        model.performBlueprintRenovation()
-        cue = NextGoalAdvisor.cue(for: model)
-        #expect(ProgressionReveal.destination(for: cue.kind) == .blueprintTree)
-    }
-
-    @Test func smallRelativeGainIsNotCalledStrong() {
-        let hint = RenovationSummary.timingHint(
-            blueprintsToEarn: 11, currentMultiplier: 11, resultingMultiplier: 12.1, renovationCount: 9
-        )
-        #expect(hint.kind == .early)
     }
 }

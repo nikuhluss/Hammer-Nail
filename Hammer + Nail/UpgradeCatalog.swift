@@ -2,7 +2,7 @@
 //  UpgradeCatalog.swift
 //  Hammer + Nail
 //
-//  Upgrades: bought with Builder Bucks, cleared by a renovation.
+//  Upgrades: bought with Builder Bucks, cleared when a new house starts.
 //
 
 import Foundation
@@ -39,22 +39,37 @@ struct UpgradeDefinition: Equatable, Identifiable {
     let effect: UpgradeEffect
     let unlock: UpgradeUnlock
 
-    /// One line for the store row.
-    var effectLine: String {
+    /// What it does right now, in real numbers. Pass the crew's current speed and upgrades.
+    func effectLine(crewPerSecond: Double, marks: Int, goldenInterval: Double, rushDuration: Double) -> String {
+        func more(_ share: Double) -> String { "+\(ShortNumberFormatter.rate(crewPerSecond * share)) from your crew" }
+        switch effect {
+        case .helper:
+            return summary
+        case .swingFromCrew(let fraction):
+            return "+\(ShortNumberFormatter.string(max(1, (crewPerSecond * fraction).rounded()))) nails per hit"
+        case .everything(let multiplier):
+            return more(multiplier - 1)
+        case .pride(let perMark):
+            return more(perMark * Double(marks))
+        case .goldenInterval(let factor):
+            let usual = (Phase3Catalog.goldenNailBaseMinInterval + Phase3Catalog.goldenNailBaseMaxInterval) / 2 * goldenInterval
+            return "Golden Nail every \(Int(usual.rounded()))s → \(Int((usual * factor).rounded()))s"
+        case .rushDuration(let factor):
+            let usual = Phase3Catalog.foremanRushBaseDuration * rushDuration
+            return "Foreman Rush \(Int(usual.rounded()))s → \(Int((usual * factor).rounded()))s"
+        }
+    }
+
+    /// What it does in general, for upgrades already owned.
+    var summary: String {
         switch effect {
         case .helper(let id, let multiplier):
-            let name = GameCatalog.helper(id: id)?.name ?? id
-            return "\(name) works \(Self.times(multiplier))"
-        case .swingFromCrew(let fraction):
-            return "Swings also drive \(Self.percent(fraction)) of your nails per second"
-        case .everything(let multiplier):
-            return "\(Self.percent(multiplier - 1)) more nails from everything"
-        case .pride(let perMark):
-            return "+\(Self.percent(perMark)) nails for each achievement"
-        case .goldenInterval(let factor):
-            return "Golden Nails arrive \(Self.percent(1 - factor)) sooner"
-        case .rushDuration(let factor):
-            return "Foreman Rush lasts \(Self.percent(factor - 1)) longer"
+            return "\(GameCatalog.helper(id: id)?.name ?? id) works ×\(Int(multiplier))"
+        case .swingFromCrew: return "Your crew helps with every hit"
+        case .everything: return "Everything drives more nails"
+        case .pride: return "More nails for every achievement"
+        case .goldenInterval: return "Golden Nails show up more often"
+        case .rushDuration: return "Foreman Rush lasts longer"
         }
     }
 
@@ -63,16 +78,6 @@ struct UpgradeDefinition: Equatable, Identifiable {
         return nil
     }
 
-    private static func times(_ value: Double) -> String {
-        value == value.rounded() ? "×\(Int(value))" : String(format: "×%.1f", value)
-    }
-
-    private static func percent(_ value: Double) -> String {
-        let points = value * 100
-        return abs(points - points.rounded()) < 0.001
-            ? "\(Int(points.rounded()))%"
-            : String(format: "%.1f%%", points)
-    }
 }
 
 enum UpgradeCatalog {
@@ -256,10 +261,11 @@ enum StoreUpgradeItem: Equatable {
         }
     }
 
-    var effectLine: String {
+    /// What it does in general, for upgrades already owned.
+    var summary: String {
         switch self {
-        case .handle(let handle): return "\(handle.nailsPerHit) nails per swing"
-        case .upgrade(let upgrade): return upgrade.effectLine
+        case .handle(let handle): return "\(handle.nailsPerHit) nails per hit"
+        case .upgrade(let upgrade): return upgrade.summary
         }
     }
 

@@ -107,7 +107,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         switch tab {
         case .build: return nil
         case .store: made = StoreViewController(host: self)
-        case .renovate: made = RenovateViewController(host: self)
+        case .houses: made = HousesViewController(host: self)
         case .more: made = MoreViewController(host: self)
         }
         pages[tab] = made
@@ -179,9 +179,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         // A Golden Nail is worth coming back for.
         tabBar.setBadge(activeTab != .build && gameModel.activeEvents.activeNail != nil ? "!" : nil, for: .build)
         tabBar.setBadge(ready > 0 ? "\(min(ready, 99))" : nil, for: .store)
-        let canSpend = SkillTreeCatalog.nodes.contains { SkillTreeCatalog.status($0.id, in: gameModel.state) == .available }
-        let shouldRenovate = RenovationSummary.make(from: gameModel)?.timingHint.kind == .strong
-        tabBar.setBadge(shouldRenovate || canSpend ? "!" : nil, for: .renovate)
+        tabBar.setBadge(gameModel.houseProgress.isDone ? "!" : nil, for: .houses)
 
         sawdustLayer.update(level: Sawdust.level(marks: gameModel.state.unlockedAchievementIDs.count))
     }
@@ -514,7 +512,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
                 self.showCelebration(.brassBurst(amount: 2_500))
             case "rush":
                 self.showCelebration(.foremanRush(
-                    duration: Int(Phase3Catalog.foremanRushDuration(luckyRank: 0)), multiplier: Int(Phase3Catalog.foremanRushMultiplier)
+                    duration: Int(Phase3Catalog.foremanRushBaseDuration), multiplier: Int(Phase3Catalog.foremanRushMultiplier)
                 ))
             case "crate":
                 self.showCelebration(.supplyCrateOpened(bucks: 1_500))
@@ -527,13 +525,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
                     builderBucksEarned: 12_000, jobsCompleted: 1, completedJobNames: ["Build a Picnic Table"]
                 )
                 self.present(WelcomeBackViewController(summary: summary), animated: false)
-            case "renovated":
-                let starter = Phase3Catalog.starterToolboxBuilderBucks(rank: self.gameModel.blueprintPerkRank(.starterToolbox))
-                let result = self.gameModel.performBlueprintRenovation()
-                CelebrationPresenter.presentFlourish(
-                    .renovationComplete(blueprintsEarned: result.blueprintsEarned, message: result.message, starterToolboxBucks: starter),
-                    in: self.view
-                )
+            case "house":
+                CelebrationPresenter.presentFlourish(.houseFinished(built: 1), in: self.view)
             default:
                 // "job" shows the picnic table; any catalog job id shows that build.
                 let job = GameCatalog.jobs.first { $0.id == (kind == "job" ? "picnic" : kind) } ?? GameCatalog.jobs[0]
@@ -1843,13 +1836,12 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         rateLabel.accessibilityLabel = "\(ShortNumberFormatter.rate(gameModel.nailsPerSecond)) idle, \(gameModel.nailsPerHit) per hit"
 
         if let job = gameModel.currentJob {
-            let pct = ShortNumberFormatter.progress(
+            let count = ShortNumberFormatter.progress(
                 current: state.currentJobProgress,
-                total: job.nailsRequired,
-                asPercent: true
+                total: job.nailsRequired
             )
-            jobLabel.text = "\(job.name) · \(pct)"
-            hudCard.accessibilityLabel = "\(job.name), \(pct) complete"
+            jobLabel.text = "\(job.name) · \(count)"
+            hudCard.accessibilityLabel = "\(job.name), \(count) nails"
             let progress = Float(state.currentJobProgress) / Float(max(job.nailsRequired, 1))
             jobProgressView.setProgress(progress, animated: true)
             jobProgressView.isHidden = false
@@ -1870,16 +1862,15 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         let cue = NextGoalAdvisor.cue(for: gameModel)
         let title: String
         switch cue.kind {
-        case .handle(let name, _), .helper(let name, _), .upgrade(let name, _), .blueprintPerk(let name, _):
+        case .handle(let name, _), .helper(let name, _), .upgrade(let name, _):
             // No progress means the player can get it now.
             if cue.progress == nil {
                 title = NextGoalAdvisor.isNudge(cue) ? "New: \(name)" : "Ready: \(name)"
             } else {
-                // Round down so an unaffordable goal never reads 100%.
-                title = "Next: \(name) · \(Int((cue.progress ?? 0) * 100))%"
+                title = "Next: \(name) · \(ShortNumberFormatter.string(cue.shortfall)) to go"
             }
-        case .renovation:
-            title = "Ready: Renovate"
+        case .house:
+            title = "Ready: Next house"
         case .none:
             title = cue.title
         }
@@ -2026,6 +2017,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     func syncWorkshopHelpers() {
         guard scnScene != nil, gameModel != nil else { return }
         HelperWorkshopNodes.sync(in: scnScene, helperCounts: gameModel.state.helperCounts)
+        let needed = gameModel.currentJob?.nailsRequired ?? 0
+        JobsiteProject.sync(in: scnScene, progress: Double(gameModel.state.currentJobProgress) / Double(max(1, needed)))
     }
 
     func startIdleTimer() {
@@ -2152,34 +2145,17 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     @objc func openNextGoal() {
         switch ProgressionReveal.destination(for: NextGoalAdvisor.cue(for: gameModel).kind) {
         case .store(let section): openStore(section)
-        case .blueprintTree: openSkillTree()
-        case .renovation: openRenovation()
+        case .houses: select(.houses)
         }
     }
 
-    // MARK: - Renovation and the Blueprint tree
-
-    func openRenovation() {
-        guard let summary = RenovationSummary.make(from: gameModel) else {
-            select(.renovate)
-            return
-        }
-        stopAutoHammering()
-        let controller = RenovationConfirmViewController(gameModel: gameModel, summary: summary)
-        controller.delegate = self
-        present(controller, animated: true)
-    }
-
-    func openSkillTree(whenShown: ((SkillTreeViewController) -> Void)? = nil) {
-        stopAutoHammering()
-        let tree = SkillTreeViewController(host: self)
-        tree.modalPresentationStyle = .fullScreen
-        tree.modalTransitionStyle = .crossDissolve
-        present(tree, animated: true) { whenShown?(tree) }
-    }
-
-    func closeSkillTree() {
-        dismiss(animated: true) { [weak self] in self?.gameDidChange() }
+    /// Finishes the house, then celebrates over a clean board with the new crew on it.
+    func startNextHouse() {
+        guard gameModel.startNextHouse() != nil else { return }
+        select(.build)
+        updateNailDepth(animated: false, presentFreshNail: true)
+        gameDidChange()
+        CelebrationPresenter.presentFlourish(.houseFinished(built: gameModel.state.housesBuilt), in: view)
     }
 
     func performiCloudSync(showToast: Bool) {
@@ -2477,28 +2453,6 @@ extension GameViewController: UIAdaptivePresentationControllerDelegate {
     func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
         restoreJobsiteChrome()
         flushJobCompletionBannersIfNeeded()
-    }
-}
-
-extension GameViewController: RenovationConfirmViewControllerDelegate {
-    func renovationConfirmDidCancel(_ controller: RenovationConfirmViewController) {}
-
-    func renovationConfirmDidComplete(_ controller: RenovationConfirmViewController, result: RenovationResult) {
-        guard result.success else {
-            showCelebration(.yardPurchase(message: result.message, success: false))
-            return
-        }
-        // Start the new run on a clean board, with the tree open so the Blueprints can be spent.
-        select(.build)
-        updateNailDepth(animated: false, presentFreshNail: true)
-        gameDidChange()
-        let content = CelebrationContent.renovationComplete(
-            blueprintsEarned: result.blueprintsEarned,
-            message: result.message,
-            starterToolboxBucks: Phase3Catalog.starterToolboxBuilderBucks(rank: gameModel.blueprintPerkRank(.starterToolbox))
-        )
-        // Wait until the tree is on screen, so a slow phone doesn't spend the celebration on the transition.
-        openSkillTree { tree in CelebrationPresenter.presentFlourish(content, in: tree.view) }
     }
 }
 

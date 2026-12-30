@@ -8,10 +8,6 @@
 import Foundation
 
 enum Sawdust {
-    static let percentPerMark = 4
-
-    static func percent(marks: Int) -> Int { max(0, marks) * percentPerMark }
-
     /// How far up the Build screen the pile reaches, 0...1.
     static func level(marks: Int) -> Double {
         min(1, Double(max(0, marks)) / Double(max(1, AchievementID.allCases.count)))

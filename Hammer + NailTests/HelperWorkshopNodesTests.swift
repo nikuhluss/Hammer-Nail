@@ -40,7 +40,7 @@ struct HelperWorkshopNodesTests {
         #expect(figures(in: scene).contains { $0 === original })
     }
 
-    @Test func renovatedCrewLeavesTheScene() {
+    @Test func dismissedCrewLeavesTheScene() {
         let scene = SCNScene()
         HelperWorkshopNodes.sync(in: scene, helperCounts: fullCrew)
         #expect(figures(in: scene).count == GameCatalog.helpers.count * 2)
@@ -67,6 +67,59 @@ struct HelperWorkshopNodesTests {
                 let isRight = corners.allSatisfy { $0 > 0.35 }
                 #expect(isLeft || isRight, "\(figure.name ?? "") covers the nail")
             }
+        }
+    }
+
+    // MARK: - Tasks
+
+    @Test func everyoneStartsOnADifferentTask() {
+        let scene = SCNScene()
+        HelperWorkshopNodes.sync(in: scene, helperCounts: fullCrew)
+        let tasks = figures(in: scene).compactMap(WorkerTask.current)
+        #expect(tasks.count == HelperWorkshopNodes.people.count * 2)
+        #expect(Set(tasks).count == tasks.count)
+    }
+
+    @Test func nextTaskIsNewAndFreeWhenItCanBe() {
+        var random = SystemRandomNumberGenerator()
+        for current in WorkerTask.allCases {
+            let free: Set<WorkerTask> = [current == .coffee ? .sawing : .coffee]
+            let busy = Set(WorkerTask.allCases).subtracting(free).subtracting([current])
+            for _ in 0..<20 {
+                #expect(free.contains(WorkerTask.next(after: current, busy: busy, using: &random)))
+                #expect(WorkerTask.next(after: current, busy: Set(WorkerTask.allCases), using: &random) != current)
+            }
+        }
+    }
+
+    @Test func swappingTasksLeavesOneToolAndStaysClearOfTheNail() throws {
+        let scene = SCNScene()
+        HelperWorkshopNodes.sync(in: scene, helperCounts: ["apprentice": 10])
+        for worker in figures(in: scene) {
+            let isLeft = worker.position.x < 0
+            for task in WorkerTask.allCases {
+                task.start(on: worker, facing: isLeft ? -1 : 1, animated: false)
+                #expect(WorkerTask.current(of: worker) == task)
+                #expect(worker.childNodes.filter { $0.name?.hasPrefix(WorkerTask.nodeName) == true }.count == 1)
+                worker.enumerateHierarchy { node, _ in
+                    #expect(node.categoryBitMask == HelperWorkshopNodes.categoryBitMask)
+                    guard node.geometry != nil else { return }
+                    let x = node.convertPosition(SCNVector3Zero, to: scene.rootNode).x
+                    #expect(isLeft ? x < -0.5 : x > 0.5, "\(task) reaches the nail")
+                }
+            }
+        }
+    }
+
+    @Test func theJobGoesUpPieceByPiece() throws {
+        #expect(JobsiteProject.visiblePieces(progress: 0) == 0)
+        #expect(JobsiteProject.visiblePieces(progress: 1) == JobsiteProject.pieceCount)
+        let scene = SCNScene()
+        for progress in [0.5, 0.99, 0.0] {
+            JobsiteProject.sync(in: scene, progress: progress)
+            let root = try #require(scene.rootNode.childNode(withName: JobsiteProject.rootName, recursively: false))
+            #expect(root.childNodes.count == JobsiteProject.pieceCount)
+            #expect(root.childNodes.filter { !$0.isHidden }.count == JobsiteProject.visiblePieces(progress: progress))
         }
     }
 

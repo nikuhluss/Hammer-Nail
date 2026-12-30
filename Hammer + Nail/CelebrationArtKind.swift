@@ -11,7 +11,6 @@ import Foundation
 enum YardPurchaseKind: Equatable {
     case handle
     case helper(id: String)
-    case perk
 }
 
 enum CelebrationArtKind: Equatable {
@@ -25,12 +24,14 @@ enum CelebrationArtKind: Equatable {
     case toolboxStamp
     case supplyCrate
     case welcomeBack
-    case renovated
+    /// A finished house, by its place in the street.
+    case house(Int)
     case workshop
     case subtle
 
     var assetName: String {
-        "celebration-" + assetSuffix
+        if case .house(let index) = self { return "house-" + HouseCatalog.house(at: index).id }
+        return "celebration-" + assetSuffix
     }
 
     private var assetSuffix: String {
@@ -44,7 +45,6 @@ enum CelebrationArtKind: Equatable {
             case .handle: return "yard-handle"
             case .helper(let id):
                 return GameCatalog.helpers.contains { $0.id == id } ? "yard-\(id)" : "yard-apprentice"
-            case .perk: return "yard-perk"
             }
         case .yardHoldUp: return "yard-holdup"
         case .foremanRush: return "foreman-rush"
@@ -52,7 +52,7 @@ enum CelebrationArtKind: Equatable {
         case .toolboxStamp: return "toolbox"
         case .supplyCrate: return "supply-crate"
         case .welcomeBack: return "welcome-back"
-        case .renovated: return "renovated"
+        case .house: return ""
         case .workshop: return "workshop"
         case .subtle: return "note"
         }
@@ -63,7 +63,7 @@ enum CelebrationArtKind: Equatable {
         switch self {
         case .yardPurchase, .yardHoldUp, .workshop, .subtle: return 1
         case .welcomeBack: return 2
-        case .renovated: return 200.0 / 130.0
+        case .house: return 160.0 / 136.0
         default: return 4.0 / 3.0
         }
     }

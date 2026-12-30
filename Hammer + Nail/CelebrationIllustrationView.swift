@@ -3,8 +3,7 @@
 //  Hammer + Nail
 //
 //  Shows a celebration's vector art with light motion: a pop-in, a gentle
-//  bob, twinkling sparkles, and an unroll for the renovation blueprint.
-//  Reduce Motion leaves the art still.
+//  bob, and twinkling sparkles. Reduce Motion leaves the art still.
 //
 
 import UIKit
@@ -106,16 +105,7 @@ final class CelebrationIllustrationView: UIView {
         pop.stiffness = 180
         pop.duration = pop.settlingDuration
 
-        if artKind == .renovated {
-            let unroll = CABasicAnimation(keyPath: "transform.scale.x")
-            unroll.fromValue = 0.1
-            unroll.toValue = 1
-            unroll.duration = 0.6
-            unroll.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            imageView.layer.add(unroll, forKey: "artUnroll")
-        } else {
-            imageView.layer.add(pop, forKey: "artPop")
-        }
+        imageView.layer.add(pop, forKey: "artPop")
 
         let bob = CABasicAnimation(keyPath: "transform.translation.y")
         bob.fromValue = 0

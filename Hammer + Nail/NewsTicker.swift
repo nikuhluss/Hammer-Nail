@@ -43,8 +43,8 @@ enum NewsTicker {
 
         // Milestones
         if state.lifetimeGoldenNailsCaught > 0 { lines.append("Golden nail spotted! Foreman says “finders keepers”.") }
-        if state.renovationCount > 0 { lines.append("Builder tears it all down to build it again, only better.") }
-        if state.renovationCount >= 5 { lines.append("City stops asking why you keep renovating.") }
+        if state.housesBuilt > 0 { lines.append("New house on the street. Neighbours already borrowing sugar.") }
+        if state.housesBuilt >= 5 { lines.append("City runs out of street. Builder draws more street.") }
         if state.lifetimeWorkOrdersCompleted > 0 { lines.append("Your phone number is written on every fridge in town.") }
         if state.totalNailsHammered >= 1_000_000 { lines.append("Nail shop owner buys a boat. Names it after you.") }
         if state.totalNailsHammered >= 1_000_000_000 { lines.append("Scientists confirm: the planet is slightly heavier now.") }

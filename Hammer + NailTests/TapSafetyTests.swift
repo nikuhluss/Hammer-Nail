@@ -105,7 +105,7 @@ struct TapSafetyTests {
         let (window, game) = try makeGame(DemoScreenshotSeed.makeState(), on: screen)
         let now = Date()
         for _ in 0..<12 {
-            var events = ActiveEventEngine.fresh(now: now, luckyRank: 0, roll: 0)
+            var events = ActiveEventEngine.fresh(now: now, roll: 0)
             events.activeNail = GoldenNailSpawn(
                 spawnedAt: now, expiresAt: now.addingTimeInterval(60), rewardKind: .foremanRush, burstBuilderBucks: 0
             )
@@ -146,30 +146,5 @@ struct TapSafetyTests {
             }
         }
         window.isHidden = true
-    }
-
-    @Test(arguments: screens) func theTreeStaysClearOfItsBarAndPanel(screen: Screen) throws {
-        let (window, game) = try makeGame(DemoScreenshotSeed.makeState(), on: screen)
-        let tree = SkillTreeViewController(host: game)
-        window.rootViewController = tree
-        window.layoutIfNeeded()
-        for node in SkillTreeCatalog.nodes {
-            tree.select(node.id, animated: false)
-            window.layoutIfNeeded()
-            let view = try #require(find("node.\(node.id.rawValue)", in: tree.view))
-            let center = view.convert(CGPoint(x: view.bounds.midX, y: 33), to: window)
-            #expect(window.hitTest(center, with: nil)?.isDescendant(of: view) == true, "\(node.title) is covered on \(screen)")
-            for id in ["closeSkillTree", "buySkillNode"] {
-                let button = try #require(find(id, in: tree.view))
-                #expect(button.bounds.height >= 43.5)
-            }
-        }
-        withExtendedLifetime(game) {}
-        window.isHidden = true
-    }
-
-    private func find(_ id: String, in view: UIView) -> UIView? {
-        if view.accessibilityIdentifier == id { return view }
-        return view.subviews.lazy.compactMap { self.find(id, in: $0) }.first
     }
 }

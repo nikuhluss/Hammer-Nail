@@ -3,7 +3,7 @@
 //  Hammer + Nail
 //
 //  Static balance data for jobs, handles, helpers, work orders,
-//  wood species, and Blueprint Renovation.
+//  and wood species.
 //
 
 import Foundation
@@ -74,14 +74,6 @@ enum WoodSpecies: String, CaseIterable, Equatable, Codable {
     }
 }
 
-struct BlueprintRenovationPreview: Equatable {
-    let blueprintsToEarn: Int
-    let currentBlueprints: Int
-    let resultingBlueprints: Int
-    let currentMultiplier: Double
-    let resultingMultiplier: Double
-}
-
 enum GameCatalog {
     /// Cookie Clicker-style cost growth per helper owned.
     static let helperCostGrowth: Double = 1.15
@@ -91,10 +83,7 @@ enum GameCatalog {
     static let proOfflineCapSeconds: TimeInterval = 16 * 60 * 60
     static let proProductionMultiplier: Double = 2.0
 
-    /// Permanent production bonus per Blueprint from Renovation.
-    static let blueprintBonusPerBlueprint: Double = 0.10
-
-    /// Tier 0 is the free starter grip. The rest are bought in order and reset with a renovation.
+    /// Tier 0 is the free starter grip. The rest are bought in order and reset with each new house.
     static let handles: [HandleDefinition] = [
         HandleDefinition(id: "basic", name: "Basic Grip", nailsPerHit: 1, cost: 0, blurb: "A plain wooden handle. Gets the job started."),
         HandleDefinition(id: "worn", name: "Worn Grip", nailsPerHit: 2, cost: 60, blurb: "Sandpaper-rough and broken in just right."),
@@ -274,48 +263,5 @@ enum GameCatalog {
         }
         let workNumber = (workOrderNumber(forJobIndex: index) ?? 1) - 1
         return speciesOrder[workNumber % speciesOrder.count]
-    }
-
-    // MARK: - Blueprint Renovation
-
-    static func blueprintMultiplier(blueprints: Int) -> Double {
-        1.0 + blueprintBonusPerBlueprint * Double(max(0, blueprints))
-    }
-
-    /// The first Blueprint takes this many nails in one run. N Blueprints take N⁴ times as many,
-    /// so every renovation asks for a longer run than the one before.
-    static let blueprintNailDivisor: Double = 100_000
-
-    /// Blueprints for renovating now. Only this run's nails count.
-    static func blueprintsEarned(runNails: Int) -> Int {
-        var count = Int(pow(Double(max(0, runNails)) / blueprintNailDivisor, 0.25))
-        // Roots of exact powers can land a hair low.
-        if self.runNails(forBlueprints: count + 1) <= runNails { count += 1 }
-        return count
-    }
-
-    /// Nails this run needs before it is worth `blueprints`.
-    static func runNails(forBlueprints blueprints: Int) -> Int {
-        Int(pow(Double(blueprints), 4) * blueprintNailDivisor)
-    }
-
-    static func renovationPreview(
-        runNailsHammered: Int,
-        currentBlueprints: Int,
-        totalBlueprintsEarned: Int? = nil
-    ) -> BlueprintRenovationPreview? {
-        let earned = blueprintsEarned(runNails: runNailsHammered)
-        guard earned > 0 else { return nil }
-        let unspentAfter = currentBlueprints + earned
-        // Prestige multiplier is keyed off lifetime Blueprints earned (spending perks never reduces it).
-        let lifetime = max(totalBlueprintsEarned ?? currentBlueprints, currentBlueprints)
-        let lifetimeAfter = lifetime + earned
-        return BlueprintRenovationPreview(
-            blueprintsToEarn: earned,
-            currentBlueprints: currentBlueprints,
-            resultingBlueprints: unspentAfter,
-            currentMultiplier: blueprintMultiplier(blueprints: lifetime),
-            resultingMultiplier: blueprintMultiplier(blueprints: lifetimeAfter)
-        )
     }
 }

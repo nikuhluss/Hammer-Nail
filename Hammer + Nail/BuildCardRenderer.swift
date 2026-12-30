@@ -13,9 +13,7 @@ enum BuildCardRenderer {
 
     struct Snapshot: Equatable {
         var totalNails: Int
-        var blueprintsEarned: Int
-        var blueprintsUnspent: Int
-        var renovationCount: Int
+        var housesBuilt: Int
         var crewSize: Int
         var currentJobName: String
         var handleName: String
@@ -43,9 +41,7 @@ enum BuildCardRenderer {
         let jobName = GameCatalog.activeJob(at: state.currentJobIndex)?.name ?? "Workshop Ready"
         return Snapshot(
             totalNails: state.totalNailsHammered,
-            blueprintsEarned: state.totalBlueprintsEarned,
-            blueprintsUnspent: state.blueprints,
-            renovationCount: state.renovationCount,
+            housesBuilt: state.housesBuilt,
             crewSize: state.totalCrewOwned,
             currentJobName: jobName,
             handleName: GameCatalog.handle(at: state.handleTier).name,
@@ -149,8 +145,8 @@ enum BuildCardRenderer {
         let tiles: [(String, String, UIColor)] = [
             ("Lifetime nails", format(snapshot.totalNails), DesignPalette.honeyWash),
             ("Trophy Shelf", "\(snapshot.trophyCount)/\(snapshot.trophyTotal)", DesignPalette.sageWash),
-            ("Blueprints · \(snapshot.blueprintsUnspent) unspent", format(snapshot.blueprintsEarned), DesignPalette.blueprintWash),
-            ("Crew · \(snapshot.renovationCount) renovations", format(snapshot.crewSize), DesignPalette.orangeWash)
+            ("Houses finished", format(snapshot.housesBuilt), DesignPalette.blueprintWash),
+            ("Crew", format(snapshot.crewSize), DesignPalette.orangeWash)
         ]
         for (index, tile) in tiles.enumerated() {
             let box = CGRect(x: left + CGFloat(index % 2) * (width + gap), y: 650 + CGFloat(index / 2) * (height + gap), width: width, height: height)

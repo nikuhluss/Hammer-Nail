@@ -266,21 +266,16 @@ final class StoreListView: UIView {
 final class PageCard: UIView {
     let body = UIStackView()
 
-    init(title: String, art: CelebrationArtKind? = nil, detail: String? = nil, isBlueprint: Bool = false) {
+    init(title: String, art: CelebrationArtKind? = nil, detail: String? = nil) {
         super.init(frame: .zero)
-        let ink = isBlueprint ? Phase3Chrome.blueprintInk : DesignPalette.walnut
-        DesignChrome.styleCard(
-            self,
-            fill: isBlueprint ? Phase3Chrome.blueprintNavy : DesignPalette.card,
-            borderColor: isBlueprint ? Phase3Chrome.blueprintLine : DesignPalette.border
-        )
-        let titleLabel = DesignChrome.makeLabel(title, font: DesignTypography.title3(), color: ink)
+        DesignChrome.styleCard(self)
+        let titleLabel = DesignChrome.makeLabel(title, font: DesignTypography.title3())
         titleLabel.accessibilityTraits = .header
         let text = UIStackView(arrangedSubviews: [titleLabel])
         text.axis = .vertical
         text.spacing = 2
         if let detail {
-            text.addArrangedSubview(DesignChrome.makeLabel(detail, font: DesignTypography.footnote(), color: isBlueprint ? ink : DesignPalette.walnutSoft))
+            text.addArrangedSubview(DesignChrome.makeLabel(detail, font: DesignTypography.footnote(), color: DesignPalette.walnutSoft))
         }
         let header = UIStackView(arrangedSubviews: [text])
         header.alignment = .center

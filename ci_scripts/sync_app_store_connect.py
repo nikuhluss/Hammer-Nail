@@ -49,7 +49,7 @@ ACHIEVEMENTS: list[dict[str, Any]] = [
     {"vendor": "com.app.Hammer_Nail.achievement.crewTen", "name": "Small Crew", "points": 10},
     {"vendor": "com.app.Hammer_Nail.achievement.goldenFive", "name": "Five Golden Catches", "points": 10},
     {"vendor": "com.app.Hammer_Nail.achievement.goldenTwentyFive", "name": "Golden Nail Ace", "points": 20},
-    {"vendor": "com.app.Hammer_Nail.achievement.renovation", "name": "Blueprint Renovator", "points": 15},
+    {"vendor": "com.app.Hammer_Nail.achievement.renovation", "name": "First House", "points": 15},
     {"vendor": "com.app.Hammer_Nail.achievement.nailsTenThousand", "name": "Ten Thousand Driven", "points": 15},
     {"vendor": "com.app.Hammer_Nail.achievement.nailsOneMillion", "name": "Million Nail Club", "points": 25},
 ]

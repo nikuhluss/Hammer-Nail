@@ -13,12 +13,11 @@ struct DemoScreenshotSeedTests {
         #expect(state.builderBucks > 0)
         #expect(state.hasProHammer)
         #expect(state.currentJobIndex >= GameCatalog.jobs.count)
-        #expect(state.blueprints > 0)
+        #expect(state.housesBuilt > 0)
         #expect(state.totalCrewOwned >= 10)
-        // Renovation confirm + RENOVATED! screenshot scenes require a renovable demo board.
+        // The Houses and celebration screenshots need a finished house.
         let model = GameModel(state: state)
-        #expect(model.canRenovate)
-        #expect(model.renovationPreview != nil)
+        #expect(model.houseProgress.isDone)
         // Isolated directory name must not collide with production saves.
         #expect(DemoScreenshotSeed.isolatedDirectoryName == "HammerNailASCScreenshots")
         #expect(DemoScreenshotSeed.isolatedDirectoryName != "HammerNail")

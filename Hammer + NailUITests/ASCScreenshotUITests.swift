@@ -9,7 +9,7 @@ final class ASCScreenshotUITests: XCTestCase {
         "01-main-hammering",
         "02-contractor-yard", // The Store tab. Name kept so uploads replace the old file.
         "03-customize",
-        "04-blueprint-renovation",
+        "04-blueprint-renovation", // The Houses tab. Names kept for the same reason.
         "05-renovated-celebration",
         "06-workshop-trophies",
     ]
@@ -40,28 +40,22 @@ final class ASCScreenshotUITests: XCTestCase {
         app.buttons["Close customize"].tap()
         Thread.sleep(forTimeInterval: 1)
 
-        openRenovationConfirm(app)
-        let confirmCTA = renovationConfirmButton(app)
-        XCTAssertTrue(confirmCTA.waitForExistence(timeout: 4), "Renovate CTA missing on confirm screen")
-        scrollUntilHittable(confirmCTA, in: app)
-        Thread.sleep(forTimeInterval: 0.8)
+        openTab(app, "houses")
+        XCTAssertTrue(app.buttons["startNextHouse"].waitForExistence(timeout: 5), "Next house button missing")
         capture(name: scenes[3])
 
-        completeRenovationForCelebration(app)
-        let renovated = app.staticTexts["RENOVATED!"]
+        startNextHouse(app)
+        let done = app.staticTexts["HOUSE DONE!"]
         let stamp = app.descendants(matching: .any)["celebrationStamp"]
         XCTAssertTrue(
-            renovated.waitForExistence(timeout: 12) || stamp.waitForExistence(timeout: 1),
-            "RENOVATED! celebration missing"
+            done.waitForExistence(timeout: 12) || stamp.waitForExistence(timeout: 1),
+            "HOUSE DONE! celebration missing"
         )
         // Let it finish dropping in. Screenshot runs hold it for 15 seconds.
         Thread.sleep(forTimeInterval: 0.6)
         capture(name: scenes[4])
 
-        // Wait out the flourish, then leave the Blueprint tree it plays over.
-        XCTAssertTrue(renovated.waitForNonExistence(timeout: 25), "Celebration never finished")
-        app.buttons["closeSkillTree"].tap()
-        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(done.waitForNonExistence(timeout: 25), "Celebration never finished")
 
         openTab(app, "more")
         app.buttons["more.stats"].tap()
@@ -81,16 +75,13 @@ final class ASCScreenshotUITests: XCTestCase {
         app.segmentedControls.buttons["Upgrades"].tap()
         Thread.sleep(forTimeInterval: 0.6)
         capture(name: "08-store-upgrades")
-        openTab(app, "renovate")
-        capture(name: "07-renovate")
-        let tree = app.buttons["openSkillTree"]
-        scrollUntilHittable(tree, in: app)
-        tree.tap()
-        XCTAssertTrue(app.buttons["closeSkillTree"].waitForExistence(timeout: 5), "Blueprint tree did not appear")
-        Thread.sleep(forTimeInterval: 1)
-        capture(name: "09-blueprint-tree")
-        app.buttons["closeSkillTree"].tap()
-        Thread.sleep(forTimeInterval: 1)
+        openTab(app, "houses")
+        capture(name: "07-houses")
+        startNextHouse(app)
+        XCTAssertTrue(app.staticTexts["HOUSE DONE!"].waitForNonExistence(timeout: 30), "Celebration never finished")
+        capture(name: "08-new-house-build")
+        openTab(app, "houses")
+        capture(name: "09-new-house")
         openTab(app, "more")
         capture(name: "10-more")
         app.buttons["more.settings"].tap()
@@ -129,23 +120,11 @@ final class ASCScreenshotUITests: XCTestCase {
     }
 
     @MainActor
-    private func openRenovationConfirm(_ app: XCUIApplication) {
-        openTab(app, "build")
-        openTab(app, "renovate")
-        let review = app.buttons["renovationReviewButton"]
-        XCTAssertTrue(review.waitForExistence(timeout: 5), "Renovation button missing")
-        // The Renovate tab keeps its scroll position, so come back to the top first.
-        for _ in 0..<3 where !review.isHittable { app.scrollViews.firstMatch.swipeDown() }
-        review.tap()
-        let screen = app.descendants(matching: .any)["renovationConfirmScreen"]
-        XCTAssertTrue(screen.waitForExistence(timeout: 8), "Renovation confirm screen missing")
-    }
-
-    @MainActor
-    private func renovationConfirmButton(_ app: XCUIApplication) -> XCUIElement {
-        let byID = app.buttons["renovationConfirmButton"]
-        if byID.exists { return byID }
-        return app.buttons["Renovate"]
+    private func startNextHouse(_ app: XCUIApplication) {
+        app.buttons["startNextHouse"].tap()
+        let build = app.alerts.buttons["Build"]
+        XCTAssertTrue(build.waitForExistence(timeout: 5), "Confirmation missing")
+        build.tap()
     }
 
     @MainActor
@@ -173,18 +152,6 @@ final class ASCScreenshotUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.3)
             swipes += 1
         }
-    }
-
-    @MainActor
-    private func completeRenovationForCelebration(_ app: XCUIApplication) {
-        let cta = renovationConfirmButton(app)
-        XCTAssertTrue(cta.waitForExistence(timeout: 4), "Renovate CTA missing")
-        scrollUntilHittable(cta, in: app)
-        cta.tap()
-
-        let alertCTA = app.alerts.buttons["Renovate"]
-        XCTAssertTrue(alertCTA.waitForExistence(timeout: 5), "Second renovation confirmation missing")
-        alertCTA.tap()
     }
 
     @MainActor

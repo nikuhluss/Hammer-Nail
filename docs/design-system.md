@@ -71,14 +71,14 @@ let art = DesignArt.tile(.job(jobID: job.id))
 | --- | --- | --- |
 | `.primary` | Orange, white text | The main action on a screen |
 | `.secondary` | Honey, walnut text | Supporting actions |
-| `.blueprint` | Blue, white text | Renovation |
+| `.blueprint` | Blue, white text | Rare accents |
 | `.quiet` | Cream with border | Cancel and utility actions |
 | `.pill`, `.pillUnavailable`, `.pillSuccess` | Capsule | Cost and status pills |
 
 Use `styleLegacyButton` only where code changes a button's fill in place.
 
 HUD goal cues follow the same palette: honey wash for **Ready:**, sage wash
-with a star for **New:** nudges (helpers, perks), and cream for progress.
+with a star for **New:** nudges (helpers, upgrades), and cream for progress.
 
 ## Nothing blocks a tap
 
@@ -133,5 +133,5 @@ the right, and they still describe the colours and shapes in use.
 ![Renovation](screenshots/design-system/renovation.png)
 ![Welcome Back](screenshots/design-system/welcome_back.png)
 
-`ASCScreenshotUITests/testCaptureDesignSystemExtras` captures the tabs, the Blueprint tree,
+`ASCScreenshotUITests/testCaptureDesignSystemExtras` captures the tabs, the Houses screen,
 Settings, and Welcome Back. `ci_scripts/capture_asc_screenshots.sh` captures the App Store set.

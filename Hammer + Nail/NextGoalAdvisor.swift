@@ -8,7 +8,7 @@
 import Foundation
 
 enum NextGoalAdvisor {
-    /// Whatever just became available first (a worthwhile renovation, a tree node, an upgrade,
+    /// Whatever just became available first (a finished house, an upgrade,
     /// a new helper type), then a routine hire. Otherwise the closest thing to save up for.
     static func cue(for model: GameModel) -> NextGoalCue {
         var affordable: [(priority: Int, cost: Int, cue: NextGoalCue)] = []
@@ -16,7 +16,7 @@ enum NextGoalAdvisor {
 
         // Next handle
         if let next = model.nextHandle {
-            let price = model.upgradePrice(next.cost)
+            let price = next.cost
             let canAfford = model.state.builderBucks >= price
             let cue = NextGoalCue(
                 kind: .handle(name: next.name, cost: price),
@@ -24,7 +24,8 @@ enum NextGoalAdvisor {
                 detail: canAfford
                     ? "\(ConstructionTheme.formatBucks(price)) Builder Bucks · In the Store"
                     : "Need \(ConstructionTheme.formatBucks(price)) Builder Bucks",
-                progress: canAfford ? nil : progressToward(cost: price, have: model.state.builderBucks)
+                progress: canAfford ? nil : progressToward(cost: price, have: model.state.builderBucks),
+                shortfall: max(0, price - model.state.builderBucks)
             )
             if canAfford {
                 affordable.append((0, price, cue))
@@ -53,7 +54,8 @@ enum NextGoalAdvisor {
                 detail: canAfford
                     ? "\(ConstructionTheme.formatBucks(helper.cost)) Builder Bucks · In the Store"
                     : "Need \(ConstructionTheme.formatBucks(helper.cost)) Builder Bucks",
-                progress: canAfford ? nil : progressToward(cost: helper.cost, have: model.state.builderBucks)
+                progress: canAfford ? nil : progressToward(cost: helper.cost, have: model.state.builderBucks),
+                shortfall: max(0, helper.cost - model.state.builderBucks)
             )
             if canAfford {
                 affordable.append((newHelper == nil ? 1 : -1, helper.cost, cue))
@@ -74,7 +76,8 @@ enum NextGoalAdvisor {
                 detail: canAfford
                     ? "\(ConstructionTheme.formatBucks(price)) Builder Bucks · In the Store"
                     : "Need \(ConstructionTheme.formatBucks(price)) Builder Bucks",
-                progress: canAfford ? nil : progress
+                progress: canAfford ? nil : progress,
+                shortfall: max(0, price - model.state.builderBucks)
             )
             if canAfford {
                 affordable.append((-1, price, cue))
@@ -83,45 +86,14 @@ enum NextGoalAdvisor {
             }
         }
 
-        // Blueprint tree
-        for node in SkillTreeCatalog.nodes {
-            let status = SkillTreeCatalog.status(node.id, in: model.state)
-            guard status == .available || status == .tooExpensive,
-                  let cost = SkillTreeCatalog.nextCost(node.id, in: model.state) else { continue }
-            let canAfford = status == .available
-            let progress = progressToward(cost: cost, have: model.state.blueprints)
-            let cue = NextGoalCue(
-                kind: .blueprintPerk(name: node.title, cost: cost),
-                title: node.title,
-                detail: canAfford
-                    ? "\(cost) Blueprint\(cost == 1 ? "" : "s") · Open the tree"
-                    : "Need \(cost) Blueprint\(cost == 1 ? "" : "s")",
-                progress: canAfford ? nil : progress
-            )
-            if canAfford {
-                // Lead with the tree early in a run. Leftover Blueprints later shouldn't hide upgrades.
-                let earlyInRun = model.state.currentJobIndex < 5
-                affordable.append((earlyInRun ? -3 : 3, cost, cue))
-            } else {
-                upcoming.append((progress, cost, cue))
-            }
-        }
-
-        if let preview = model.renovationPreview {
-            let cue = NextGoalCue(
-                kind: .renovation,
-                title: "Renovate",
-                detail: "\(preview.blueprintsToEarn) Blueprints are waiting",
+        let house = model.houseProgress
+        if house.isDone {
+            affordable.append((-4, 0, NextGoalCue(
+                kind: .house,
+                title: "House done!",
+                detail: "The \(house.house.name) is finished. Start the next house",
                 progress: nil
-            )
-            let hint = RenovationSummary.timingHint(
-                blueprintsToEarn: preview.blueprintsToEarn,
-                currentMultiplier: preview.currentMultiplier,
-                resultingMultiplier: preview.resultingMultiplier,
-                renovationCount: model.state.renovationCount
-            )
-            // Only worth pointing at once it is a real jump. The Renovate tab always shows the exact number.
-            if hint.kind == .strong { affordable.append((-4, 0, cue)) }
+            )))
         }
 
         if let best = affordable.min(by: { lhs, rhs in
@@ -146,7 +118,7 @@ enum NextGoalAdvisor {
     /// True for cues that introduce a newly available feature.
     static func isNudge(_ cue: NextGoalCue) -> Bool {
         switch cue.kind {
-        case .upgrade, .blueprintPerk: return true
+        case .upgrade: return true
         case .helper: return cue.title.hasPrefix("New helper")
         default: return false
         }

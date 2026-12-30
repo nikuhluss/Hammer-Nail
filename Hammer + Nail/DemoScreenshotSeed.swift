@@ -53,11 +53,6 @@ enum DemoScreenshotSeed {
         helpers["crane"] = 11
         helpers["sawmill"] = 4
 
-        var perkRanks: [String: Int] = [:]
-        for perk in Phase3Catalog.blueprintPerks {
-            perkRanks[perk.id.rawValue] = min(2, perk.maxRank)
-        }
-
         let jobIDs = GameCatalog.jobs.map(\.id)
         let achievements = AchievementID.allCases.map(\.rawValue)
 
@@ -67,17 +62,14 @@ enum DemoScreenshotSeed {
             runNailsHammered: 262_000_000,
             builderBucks: 1_850_000,
             purchasedBuilderBucks: 10_000,
-            currentJobIndex: GameCatalog.jobs.count, // past Mountain Cabin → Work Orders / Renovation ready
+            currentJobIndex: GameCatalog.jobs.count, // past Mountain Cabin → Work Orders, second house done
             currentJobProgress: 63_000_000,
             handleTier: 5,
             helperCounts: helpers,
             lastSaveDate: now,
             hasProHammer: true,
             creditedTransactionIDs: [],
-            blueprints: 8,
-            totalBlueprintsEarned: 14,
-            renovationCount: 1,
-            blueprintPerkRanks: perkRanks,
+            housesBuilt: 1,
             lifetimeCompletedJobIDs: jobIDs,
             lifetimeWorkOrdersCompleted: 4,
             lifetimeGoldenNailsCaught: 18,
@@ -90,9 +82,6 @@ enum DemoScreenshotSeed {
             "apprentice.1", "apprentice.2", "nailgun.1", "nailgun.2", "framing.1", "framing.2", "pneumatic.1",
             "pneumatic.2", "crane.1", "sawmill.1", "swing.1", "swing.2", "all.1", "all.2", "pride.1", "golden.1",
         ]
-        state.unlockedSkillNodeIDs = [
-            SkillNodeID.bulkSupplier, .starterCrew,
-        ].map(\.rawValue)
         state.lifetimeTaps = 8_400
         state.lifetimeHandNails = 19_600_000
         state.gameStartedAt = now.addingTimeInterval(-12 * 86_400)

@@ -3,7 +3,7 @@
 //  Hammer + Nail
 //
 //  Intensity, theme, and copy for workshop celebration banners —
-//  scaled feedback for idle moments (purchase → job done → renovation).
+//  scaled feedback for idle moments (purchase → job done → house done).
 //
 
 import UIKit
@@ -13,7 +13,7 @@ enum CelebrationIntensity: Equatable {
     case minor
     /// Banner flourish — jobs, achievements, Golden Nail, daily stamp, crates.
     case medium
-    /// Full jobsite flourish — Blueprint Renovation complete.
+    /// Full jobsite flourish — a finished house.
     case major
 
     var holdSeconds: TimeInterval {
@@ -149,7 +149,6 @@ struct CelebrationContent: Equatable {
         case _ where !success: title = "Can't Buy Yet"
         case .handle: title = "New Handle!"
         case .helper: title = "Crew Hired!"
-        case .perk: title = "Perk Unlocked!"
         }
         return CelebrationContent(
             stamp: success ? "EQUIPPED" : "HOLD UP",
@@ -197,23 +196,21 @@ struct CelebrationContent: Equatable {
         )
     }
 
-    static func renovationComplete(
-        blueprintsEarned: Int,
-        message: String,
-        starterToolboxBucks: Int = 0
-    ) -> CelebrationContent {
-        var lines = ["+\(blueprintsEarned) Blueprint\(blueprintsEarned == 1 ? "" : "s") · build faster forever"]
-        if starterToolboxBucks > 0 {
-            lines.append("Starter Toolbox: +\(ConstructionTheme.formatBucks(starterToolboxBucks)) Builder Bucks")
+    /// `built` counts the house just finished.
+    static func houseFinished(built: Int) -> CelebrationContent {
+        let house = HouseCatalog.house(at: built - 1)
+        let count = HouseCatalog.nailsCount(built: built)
+        var line = "Every nail is now ×\(ShortNumberFormatter.string(count))"
+        if let gift = HouseCatalog.gift(at: built - 1), let helper = GameCatalog.helper(id: gift.giftHelperID) {
+            line += "\n+\(gift.giftCount) free \(helper.name)"
         }
         return CelebrationContent(
-            stamp: "RENOVATED!",
-            title: "Fresh Job Site!",
-            message: lines.joined(separator: "\n"),
+            stamp: "HOUSE DONE!",
+            title: house.name,
+            message: line,
             intensity: .major,
             theme: .blueprint,
-            artKind: .renovated,
-            spokenMessage: message.isEmpty ? nil : message
+            artKind: .house(built - 1)
         )
     }
 

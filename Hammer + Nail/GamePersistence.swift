@@ -467,11 +467,11 @@ enum GamePersistence {
             return GameState.migrated(from: merged)
         }
 
-        // The save that has renovated more is further along, then lifetime nails, then the later save.
+        // The save with more houses is further along, then lifetime nails, then the later save.
         let primary: GameState
         let secondary: GameState
         func progress(_ state: GameState) -> (Int, Int, Date) {
-            (state.renovationCount, state.totalNailsHammered, state.lastSaveDate)
+            (state.housesBuilt, state.totalNailsHammered, state.lastSaveDate)
         }
         if progress(localM) >= progress(remoteM) {
             primary = localM
@@ -484,9 +484,7 @@ enum GamePersistence {
         var merged = primary
 
         merged.totalNailsHammered = max(localM.totalNailsHammered, remoteM.totalNailsHammered)
-        merged.totalBlueprintsEarned = max(localM.totalBlueprintsEarned, remoteM.totalBlueprintsEarned)
-        merged.blueprints = max(localM.blueprints, remoteM.blueprints)
-        merged.renovationCount = max(localM.renovationCount, remoteM.renovationCount)
+        merged.housesBuilt = max(localM.housesBuilt, remoteM.housesBuilt)
         merged.hasProHammer = localM.hasProHammer || remoteM.hasProHammer
         merged.lifetimeWorkOrdersCompleted = max(localM.lifetimeWorkOrdersCompleted, remoteM.lifetimeWorkOrdersCompleted)
         merged.lifetimeGoldenNailsCaught = max(localM.lifetimeGoldenNailsCaught, remoteM.lifetimeGoldenNailsCaught)
@@ -500,26 +498,17 @@ enum GamePersistence {
             Set(localM.creditedTransactionIDs + remoteM.creditedTransactionIDs)
         ).sorted().suffix(200).map { $0 }
 
-        merged.unlockedSkillNodeIDs = Array(Set(localM.unlockedSkillNodeIDs + remoteM.unlockedSkillNodeIDs))
         merged.lifetimeTaps = max(localM.lifetimeTaps, remoteM.lifetimeTaps)
         merged.lifetimeHandNails = max(localM.lifetimeHandNails, remoteM.lifetimeHandNails)
         merged.gameStartedAt = min(localM.gameStartedAt, remoteM.gameStartedAt)
         // The run follows the leading save. A finished run on the other device must not leak into it,
         // but when both are on the same run the player keeps the best of each.
-        if localM.renovationCount == remoteM.renovationCount {
+        if localM.housesBuilt == remoteM.housesBuilt {
             merged.runNailsHammered = max(localM.runNailsHammered, remoteM.runNailsHammered)
             merged.builderBucks = max(localM.builderBucks, remoteM.builderBucks, merged.purchasedBuilderBucks)
             merged.handleTier = max(localM.handleTier, remoteM.handleTier)
             merged.ownedUpgradeIDs = Array(Set(localM.ownedUpgradeIDs + remoteM.ownedUpgradeIDs))
         }
-
-        var ranks = merged.blueprintPerkRanks
-        for perk in Phase3Catalog.blueprintPerks {
-            let key = perk.id.rawValue
-            let best = max(localM.blueprintPerkRanks[key] ?? 0, remoteM.blueprintPerkRanks[key] ?? 0)
-            ranks[key] = min(best, perk.maxRank)
-        }
-        merged.blueprintPerkRanks = ranks
 
         // Keep equipped cosmetics only if unlocked after the union.
         if !merged.unlockedCosmeticIDs.contains(merged.equippedNailFinishID) {

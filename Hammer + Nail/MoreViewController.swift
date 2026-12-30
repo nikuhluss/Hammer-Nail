@@ -165,7 +165,7 @@ final class MoreViewController: PageViewController {
     private func confirmWipe() {
         let alert = UIAlertController(
             title: "Wipe This Save?",
-            message: "This is not a renovation. Nails, crew, Blueprints, the whole tree, and every mark are gone for good. Purchases stay.",
+            message: "Nails, crew, every house, and every mark are gone for good. Purchases stay.",
             preferredStyle: .alert
         )
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))

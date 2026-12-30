@@ -3,7 +3,7 @@ import Testing
 @testable import HammerAndNail
 
 /// Plays the real `GameModel` like an attentive player: 4 taps/s for 40 s, 20 s idle, best value per Builder Buck,
-/// renovating when the game itself says it is a great time.
+/// starting the next house the moment one is finished.
 final class PacingSimulation {
     private enum Purchase {
         case helper(String)
@@ -26,7 +26,7 @@ final class PacingSimulation {
     private(set) var t = 0
     private(set) var first: [String: Int] = [:]
     private(set) var purchaseTimes: [Int] = []
-    private(set) var renovations: [(time: Int, blueprints: Int)] = []
+    private(set) var houses: [Int] = []
     private(set) var tapShares: [Double] = []
 
     private var tapRemainder = 0.0
@@ -117,28 +117,16 @@ final class PacingSimulation {
         }
     }
 
-    private func renovate() {
-        let result = model.performBlueprintRenovation()
-        renovations.append((t, result.blueprintsEarned))
-        let order: [BlueprintPerkID] = [.crewDiscount, .starterToolbox, .luckyJobsite, .perfectStrike, .offlineCrew]
-        while true {
-            let choices = order.enumerated().compactMap { index, id -> (Int, Int, BlueprintPerkID)? in
-                guard let cost = Phase3Catalog.perkRankCost(id: id, nextRank: model.blueprintPerkRank(id) + 1) else {
-                    return nil
-                }
-                return (cost, index, id)
-            }
-            guard let pick = choices.min(by: { ($0.0, $0.1) < ($1.0, $1.1) }),
-                  model.buyBlueprintPerkRank(pick.2).success else { break }
-            mark("perk.\(pick.2.rawValue)")
-        }
+    private func moveOn() {
+        guard model.startNextHouse() != nil else { return }
+        houses.append(t)
         buy()
     }
 
     // MARK: Loop
 
     @discardableResult
-    func play(runs: Int = 2, limit: Int = 3 * 3600) -> PacingSimulation {
+    func play(runs: Int = 3, limit: Int = 4 * 3600) -> PacingSimulation {
         while t < limit {
             now = start.addingTimeInterval(Double(t))
             let rushing = model.foremanRushMultiplier
@@ -170,17 +158,17 @@ final class PacingSimulation {
             }
             buy()
             t += 1
-            if let summary = RenovationSummary.make(from: model), summary.timingHint.kind == .strong {
-                renovate()
-                if renovations.count >= runs { break }
+            if model.houseProgress.isDone {
+                moveOn()
+                if houses.count >= runs { break }
             }
         }
         return self
     }
 
-    /// Waits between purchase moments in the first run, including the wait before renovation.
+    /// Waits between purchase moments in the first run, including the wait for the house.
     var firstRunGaps: [(start: Int, length: Int)] {
-        guard let end = renovations.first?.time else { return [] }
+        guard let end = houses.first else { return [] }
         let times = [0] + Array(Set(purchaseTimes.filter { $0 < end - 1 })).sorted() + [end]
         return zip(times, times.dropFirst()).map { (start: $0, length: $1 - $0) }
     }
@@ -191,12 +179,13 @@ struct PacingSimulationTests {
     nonisolated(unsafe) private static let sim = PacingSimulation().play()
     private var sim: PacingSimulation { Self.sim }
 
-    @Test func firstRenovationIsWorthItWithinTheFirstHour() throws {
-        try #require(sim.renovations.count == 2)
-        let first = sim.renovations[0]
-        #expect((25 * 60...60 * 60).contains(first.time), "first renovation at \(first.time)s")
-        #expect(GameCatalog.blueprintMultiplier(blueprints: first.blueprints) >= 1.45)
-        #expect(sim.first.keys.contains { $0.hasPrefix("perk.") })
+    /// Each house takes about as long as the last, so doubling always feels like a step up.
+    @Test func housesArriveAtASteadyPace() throws {
+        try #require(sim.houses.count == 3)
+        let lengths = zip([0] + sim.houses, sim.houses).map { $1 - $0 }
+        for (index, length) in lengths.enumerated() {
+            #expect((20 * 60...55 * 60).contains(length), "house \(index + 1) took \(length)s")
+        }
     }
 
     @Test func firstPurchasesComeInTheFirstMinutes() throws {

@@ -36,32 +36,6 @@ struct StoreCopyTests {
         )
     }
 
-    @Test func blueprintBoostIsPercentAboveBaseEverywhere() {
-        #expect(BlueprintCopy.boostLabel(multiplier: 1.0) == "+0%")
-        #expect(BlueprintCopy.boostLabel(multiplier: 2.4) == "+140%")
-        #expect(BlueprintCopy.boostRange(from: 2.4, to: 3.5) == "Boost  +140% → +250%")
-        #expect(BlueprintCopy.gainChip(count: 11) == "+11")
-        #expect(!BlueprintCopy.oneLiner.lowercased().contains("unspent"))
-        #expect(!BlueprintCopy.oneLiner.lowercased().contains("lifetime"))
-        #expect(!BlueprintCopy.oneLiner.lowercased().contains("production"))
-    }
-
-    @Test func renovationGainEffectUsesBoostLabels() {
-        let preview = BlueprintRenovationPreview(
-            blueprintsToEarn: 11,
-            currentBlueprints: 0,
-            resultingBlueprints: 11,
-            currentMultiplier: 1.0,
-            resultingMultiplier: 2.1
-        )
-        let effect = StoreCopy.renovationGainEffect(preview)
-        #expect(effect.contains("+11"))
-        #expect(effect.contains("+0%"))
-        #expect(effect.contains("+110%"))
-        #expect(!effect.lowercased().contains("production"))
-        #expect(!effect.lowercased().contains("unspent"))
-    }
-
     @Test func shopSectionSubtitlesAndColorPackCopy() {
         #expect(ShopRowCopy.sectionSubtitle(for: 0, hasProducts: true)?.contains("Permanent") == true)
         #expect(ShopRowCopy.sectionSubtitle(for: 1, hasProducts: true)?.contains("Builder Bucks") == true)

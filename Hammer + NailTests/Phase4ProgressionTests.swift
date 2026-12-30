@@ -37,7 +37,7 @@ struct Phase4ProgressionTests {
         state.helperCounts["apprentice"] = 10
         #expect(AchievementEvaluator.evaluate(.crewTen, state: state).isComplete)
 
-        state.renovationCount = 1
+        state.housesBuilt = 1
         #expect(AchievementEvaluator.evaluate(.renovation, state: state).isComplete)
     }
 
@@ -53,10 +53,10 @@ struct Phase4ProgressionTests {
 
     // MARK: - Trophy Shelf
 
-    @Test func trophyShelfPersistsAcrossBlueprintRenovation() throws {
+    @Test func trophyShelfPersistsAcrossHouses() throws {
         var state = GameState.fresh()
         state.currentJobIndex = GameCatalog.jobs.count
-        state.runNailsHammered = 500_000
+        state.runNailsHammered = HouseCatalog.nailsRequired(at: 0)
         state.lifetimeCompletedJobIDs = GameCatalog.jobs.map(\.id)
         state.lifetimeWorkOrdersCompleted = 2
         let model = GameModel(state: state)
@@ -66,7 +66,7 @@ struct Phase4ProgressionTests {
             #expect(WorkshopTrophyCatalog.isUnlocked(trophy, state: model.state))
         }
 
-        #expect(model.performBlueprintRenovation().success)
+        #expect(model.startNextHouse() != nil)
         #expect(model.state.currentJobIndex == 0)
         #expect(model.state.lifetimeCompletedJobIDs.count == GameCatalog.jobs.count)
         #expect(model.state.lifetimeWorkOrdersCompleted == 2)
@@ -118,9 +118,9 @@ struct Phase4ProgressionTests {
         #expect(stained.displayWoodSpecies == .oak)
     }
 
-    @Test func cosmeticsAndGoldenCountSurviveRenovation() {
+    @Test func cosmeticsAndGoldenCountSurviveANewHouse() {
         var state = GameState.fresh()
-        state.runNailsHammered = GameCatalog.runNails(forBlueprints: 1)
+        state.runNailsHammered = HouseCatalog.nailsRequired(at: 0)
         state.lifetimeGoldenNailsCaught = 7
         state.unlockedCosmeticIDs = [
             EarnableCosmeticCatalog.defaultNailFinishID,
@@ -129,7 +129,7 @@ struct Phase4ProgressionTests {
         ]
         state.equippedNailFinishID = "nail.copper"
         let model = GameModel(state: state)
-        #expect(model.performBlueprintRenovation().success)
+        #expect(model.startNextHouse() != nil)
         #expect(model.state.lifetimeGoldenNailsCaught == 7)
         #expect(model.state.equippedNailFinishID == "nail.copper")
         #expect(model.state.unlockedCosmeticIDs.contains("nail.copper"))
@@ -148,8 +148,7 @@ struct Phase4ProgressionTests {
             EarnableCosmeticCatalog.defaultBoardStainID,
             "nail.brass"
         ]
-        local.totalBlueprintsEarned = 2
-        local.blueprints = 1
+        local.housesBuilt = 1
 
         var remote = GameState.fresh()
         remote.totalNailsHammered = 40_000
@@ -161,16 +160,14 @@ struct Phase4ProgressionTests {
             EarnableCosmeticCatalog.defaultBoardStainID,
             "stain.honeyOak"
         ]
-        remote.totalBlueprintsEarned = 5
-        remote.blueprints = 3
+        remote.housesBuilt = 1
         remote.lifetimeGoldenNailsCaught = 9
 
         let merged = GamePersistence.mergeSaves(local: local, remote: remote)
         #expect(merged.totalNailsHammered == 50_000)
         #expect(merged.purchasedBuilderBucks == 1_500)
         #expect(merged.builderBucks >= 1_500)
-        #expect(merged.totalBlueprintsEarned == 5)
-        #expect(merged.blueprints == 3)
+        #expect(merged.housesBuilt == 1)
         #expect(Set(merged.lifetimeCompletedJobIDs) == Set(["picture", "fence", "birdhouse"]))
         #expect(merged.unlockedCosmeticIDs.contains("nail.brass"))
         #expect(merged.unlockedCosmeticIDs.contains("stain.honeyOak"))
@@ -218,7 +215,7 @@ struct Phase4ProgressionTests {
         var state = GameState.fresh()
         state.totalNailsHammered = 2_500
         state.lifetimeCompletedJobIDs = ["picture"]
-        state.totalBlueprintsEarned = 3
+        state.housesBuilt = 3
         let snapshot = BuildCardRenderer.snapshot(
             state: state,
             headColor: .darkGray,

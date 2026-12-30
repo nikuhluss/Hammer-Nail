@@ -3,7 +3,7 @@
 //  Hammer + Nail
 //
 //  Workshop Trophy Shelf + in-app achievement progress.
-//  Lasting competence display that survives Blueprint Renovation.
+//  Lasting competence display that carries over to every house.
 //
 
 import UIKit
@@ -74,7 +74,7 @@ final class WorkshopViewController: UIViewController {
 
         let shelfHeader = makeSectionHeader(
             title: "Trophy Shelf",
-            detail: "Finished builds stay on this shelf forever — even after Blueprint Renovation."
+            detail: "Finished builds stay on this shelf forever, whichever house you're on."
         )
         contentStack.addArrangedSubview(shelfHeader)
 
@@ -195,7 +195,7 @@ final class WorkshopViewController: UIViewController {
         if let index = trophy.jobIndex, GameCatalog.jobs.indices.contains(index) {
             art = .job(jobID: GameCatalog.jobs[index].id)
         } else {
-            art = .renovated
+            art = .house(0)
         }
         let icon = UIImageView(image: UIImage(named: art.assetName))
         icon.translatesAutoresizingMaskIntoConstraints = false
@@ -255,7 +255,7 @@ final class WorkshopViewController: UIViewController {
             .replacingOccurrences(of: "Renovate a ", with: "")
             .replacingOccurrences(of: "Raise a ", with: "")
             .replacingOccurrences(of: "Finish a ", with: "")
-            .replacingOccurrences(of: "Work Orders & Renovations", with: "Orders")
+            .replacingOccurrences(of: "Work Orders & Houses", with: "Orders")
     }
 
     private func makeAchievementRow(_ progress: AchievementProgress) -> UIView {

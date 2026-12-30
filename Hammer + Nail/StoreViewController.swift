@@ -55,7 +55,7 @@ enum StoreRows {
                 id: item.id,
                 icon: icon(for: item),
                 title: item.name,
-                effect: item.effectLine,
+                effect: model.effectLine(of: item),
                 flavour: item.flavour,
                 price: StoreCopy.buyButtonTitle(cost: price),
                 spokenPrice: StoreCopy.buySpokenTitle(itemName: item.name, cost: price, wallet: wallet),
@@ -246,16 +246,13 @@ final class StoreViewController: PageViewController {
         var lines = [helper.blurb]
         if owned > 0 {
             lines.append("\(ShortNumberFormatter.string(owned)) on the crew drive \(ShortNumberFormatter.rate(total)).")
-            if model.nailsPerSecond > 0 {
-                lines.append("That's \(Int((total / model.nailsPerSecond * 100).rounded()))% of all helper work.")
-            }
         }
         showInfo(title: helper.name, message: lines.joined(separator: "\n\n"))
     }
 
     private func explainUpgrade(_ id: String) {
         guard let item = model.availableUpgrades.first(where: { $0.id == id }) else { return }
-        showInfo(title: item.name, message: StoreCopy.upgradeInfo(item))
+        showInfo(title: item.name, message: StoreCopy.upgradeInfo(item, effect: model.effectLine(of: item)))
     }
 }
 
@@ -285,7 +282,7 @@ final class OwnedUpgradesViewController: PageViewController {
             stack.addArrangedSubview(DesignChrome.makeLabel("Nothing yet. Upgrades show up in the Store as your crew grows.", font: DesignTypography.callout(), color: DesignPalette.walnutSoft))
         }
         for upgrade in owned {
-            let card = PageCard(title: upgrade.name, detail: "\(upgrade.effectLine)\n\(upgrade.flavour)")
+            let card = PageCard(title: upgrade.name, detail: "\(upgrade.summary)\n\(upgrade.flavour)")
             stack.addArrangedSubview(card)
         }
     }

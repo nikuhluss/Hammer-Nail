@@ -39,8 +39,7 @@ struct ShortNumberFormatterTests {
 
     @Test func ratesAndProgressStayShort() {
         #expect(ShortNumberFormatter.rate(1_150) == "1.15K/s")
-        #expect(ShortNumberFormatter.progress(current: 53_349, total: 100_000) == "53.3K/100K")
-        #expect(ShortNumberFormatter.progress(current: 53_349, total: 100_000, asPercent: true) == "53%")
+        #expect(ShortNumberFormatter.progress(current: 53_349, total: 100_000) == "53.3K / 100K")
     }
 
     @Test func constructionThemeUsesShortFormatter() {

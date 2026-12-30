@@ -32,7 +32,7 @@ enum StatsReport {
             Row(label: "Workshop opened", value: ago(state.gameStartedAt, now: now)),
         ]
         if ProgressionReveal.isVeteran(state) {
-            rows.append(Row(label: "Renovations", value: number(state.renovationCount)))
+            rows.append(Row(label: "Houses finished", value: number(state.housesBuilt)))
         }
         return rows
     }
@@ -159,6 +159,6 @@ final class StatsViewController: PageViewController {
         let marks = state.unlockedAchievementIDs.count
         marksLabel.text = "\(marks) of \(AchievementID.allCases.count) earned"
         marksBar.progress = Float(marks) / Float(max(1, AchievementID.allCases.count))
-        sawdustLabel.text = "Sawdust: \(Sawdust.percent(marks: marks))% · \(Sawdust.rankTitle(marks: marks)). Each mark piles it higher on the Build screen."
+        sawdustLabel.text = "\(Sawdust.rankTitle(marks: marks)). Each mark piles it higher on the Build screen."
     }
 }

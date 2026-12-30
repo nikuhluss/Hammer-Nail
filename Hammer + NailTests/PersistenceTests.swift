@@ -184,34 +184,32 @@ struct PersistenceTests {
         #expect(migrated.builderBucks == 10)
         #expect(migrated.schemaVersion == GameState.currentSchemaVersion)
         #expect(migrated.runNailsHammered == 50)
-        #expect(migrated.blueprints == 0)
+        #expect(migrated.housesBuilt == 0)
     }
 
-    @Test func blueprintRenovationPersistsThroughSaveLoad() throws {
+    @Test func aNewHousePersistsThroughSaveLoad() throws {
         try withIsolatedStore {
             var state = GameState.fresh()
             state.currentJobIndex = GameCatalog.jobs.count
-            state.runNailsHammered = 1_000_000
+            state.runNailsHammered = HouseCatalog.nailsRequired(at: 0)
             state.handleTier = 3
             state.hasProHammer = true
             state.builderBucks = 9_000
             state.lifetimeCompletedJobIDs = GameCatalog.jobs.map(\.id)
             let model = GameModel(state: state)
             #expect(model.creditBuilderBucks(500, transactionID: "crate"))
-            #expect(model.performBlueprintRenovation().success)
+            #expect(model.startNextHouse() != nil)
             GamePersistence.save(model.state)
 
             let loaded = try #require(GamePersistence.load())
-            #expect(loaded.blueprints == model.state.blueprints)
-            #expect(loaded.renovationCount == 1)
+            #expect(loaded.housesBuilt == 1)
+            #expect(loaded.helperCounts["apprentice"] == 5)
             #expect(loaded.builderBucks == 500)
             #expect(loaded.purchasedBuilderBucks == 500)
             #expect(loaded.handleTier == 0)
             #expect(loaded.hasProHammer)
             #expect(loaded.currentJobIndex == 0)
             #expect(loaded.schemaVersion == GameState.currentSchemaVersion)
-            #expect(loaded.totalBlueprintsEarned == model.state.totalBlueprintsEarned)
-            #expect(loaded.blueprintPerkRanks.values.allSatisfy { $0 == 0 })
             #expect(loaded.lifetimeCompletedJobIDs.contains("cabin"))
             #expect(loaded.lifetimeCompletedJobIDs.count == GameCatalog.jobs.count)
         }
@@ -249,10 +247,7 @@ struct PersistenceTests {
             #expect(loaded.creditedTransactionIDs == ["tx-legacy"])
             let largestCrate = try #require(GameCatalog.crateBuilderBucks.values.max())
             #expect(loaded.purchasedBuilderBucks == min(12345, largestCrate))
-            #expect(loaded.blueprints == 0)
-            #expect(loaded.totalBlueprintsEarned == 0)
-            #expect(loaded.renovationCount == 0)
-            #expect((loaded.blueprintPerkRanks[BlueprintPerkID.perfectStrike.rawValue] ?? 0) == 0)
+            #expect(loaded.housesBuilt == 0)
             #expect(loaded.lifetimeCompletedJobIDs.contains("picture"))
             #expect(loaded.lifetimeCompletedJobIDs.contains("shed"))
             #expect(loaded.equippedNailFinishID == EarnableCosmeticCatalog.defaultNailFinishID)
@@ -262,7 +257,7 @@ struct PersistenceTests {
         }
     }
 
-    @Test func v2SaveMigratesToV4PreservingBlueprintsAndPurchasedBucks() throws {
+    @Test func v2SaveMigratesToV4TurningBlueprintsIntoHousesAndKeepingPurchasedBucks() throws {
         try withIsolatedStore {
             let v2JSON = """
             {
@@ -286,11 +281,9 @@ struct PersistenceTests {
 
             let loaded = try #require(GamePersistence.load())
             #expect(loaded.schemaVersion == GameState.currentSchemaVersion)
-            #expect(loaded.blueprints == 7)
-            #expect(loaded.totalBlueprintsEarned == 7)
+            #expect(loaded.housesBuilt == 1)
             #expect(loaded.purchasedBuilderBucks == 350)
             #expect(loaded.builderBucks == 800)
-            #expect(loaded.renovationCount == 2)
             #expect(loaded.handleTier == 5)
             #expect(loaded.hasProHammer)
             #expect(loaded.helperCounts["apprentice"] == 12)
@@ -328,11 +321,10 @@ struct PersistenceTests {
 
             let loaded = try #require(GamePersistence.load())
             #expect(loaded.schemaVersion == GameState.currentSchemaVersion)
-            #expect(loaded.blueprints == 2)
-            #expect(loaded.totalBlueprintsEarned == 2)
-            #expect((loaded.blueprintPerkRanks[BlueprintPerkID.perfectStrike.rawValue] ?? 0) == 1)
+            #expect(loaded.housesBuilt == 2)
             #expect(loaded.lifetimeCompletedJobIDs.contains("picture"))
-            #expect(loaded.lifetimeCompletedJobIDs.contains("closet") == false)
+            // Blueprints only ever came from finishing the whole board.
+            #expect(loaded.lifetimeCompletedJobIDs.count == GameCatalog.jobs.count)
             #expect(loaded.lifetimeGoldenNailsCaught == 0)
         }
     }

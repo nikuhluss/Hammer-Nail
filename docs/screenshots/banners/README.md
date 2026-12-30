@@ -13,4 +13,4 @@ Before/after captures for the illustrated celebration banners.
 | `after_ipad_job_done.png` | Job complete on iPad |
 
 To recapture, launch a Debug build with `-CelebrationBannerPreview=<kind>`.
-Kinds: `job` (or any catalog job id such as `barn`), `mark`, `golden`, `rush`, `toolbox`, `crate`, `yard`, `welcome`, `renovated`.
+Kinds: `job` (or any catalog job id such as `barn`), `mark`, `golden`, `rush`, `toolbox`, `crate`, `yard`, `welcome`, `house`.

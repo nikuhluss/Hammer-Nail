@@ -31,10 +31,9 @@ struct ShellPageTests {
             let host = makeHost(state)
             let pages: [PageViewController] = [
                 StoreViewController(host: host),
-                RenovateViewController(host: host),
+                HousesViewController(host: host),
                 StatsViewController(host: host),
                 MoreViewController(host: host),
-                SkillTreeViewController(host: host),
                 OwnedUpgradesViewController(host: host),
             ]
             for page in pages {
@@ -59,12 +58,35 @@ struct ShellPageTests {
         withExtendedLifetime(host) {}
     }
 
-    @Test func renovateTabOffersRenovationWhenReady() {
+    @Test func housesTabOffersTheNextHouseOnlyWhenThisOneIsDone() throws {
+        for (state, isDone) in [(GameState.fresh(), false), (DemoScreenshotSeed.makeState(), true)] {
+            let host = makeHost(state)
+            let page = HousesViewController(host: host)
+            layOut(page)
+            #expect(try #require(find("startNextHouse", in: page.view)).isHidden == !isDone)
+            withExtendedLifetime(host) {}
+        }
+    }
+
+    /// Percentages were hard to read, so no label on any page may show one.
+    @Test func nothingIsShownAsAPercentage() {
+        func texts(in view: UIView) -> [String] {
+            ([(view as? UILabel)?.text, (view as? UIButton)?.configuration?.title].compactMap { $0 })
+                + view.subviews.flatMap(texts)
+        }
         let host = makeHost(DemoScreenshotSeed.makeState())
-        let page = RenovateViewController(host: host)
-        layOut(page)
-        #expect(find("renovationReviewButton", in: page.view) != nil)
-        #expect(find("openSkillTree", in: page.view) != nil)
+        let store = StoreViewController(host: host)
+        let pages: [PageViewController] = [
+            store, HousesViewController(host: host), StatsViewController(host: host),
+            MoreViewController(host: host), OwnedUpgradesViewController(host: host),
+        ]
+        for page in pages {
+            layOut(page)
+            #expect(texts(in: page.view).allSatisfy { !$0.contains("%") }, "\(type(of: page))")
+        }
+        store.show(.upgrades)
+        layOut(store)
+        #expect(texts(in: store.view).allSatisfy { !$0.contains("%") })
         withExtendedLifetime(host) {}
     }
 
@@ -74,12 +96,5 @@ struct ShellPageTests {
             #expect(find("tab.\(tab.title.lowercased())", in: bar) != nil)
         }
         #expect(AppTab.allCases.count == 4)
-    }
-
-    @Test func treeDrawsEveryNodeInsideTheCanvas() {
-        let canvas = CGRect(origin: .zero, size: SkillTreeViewController.layout.size)
-        for node in SkillTreeCatalog.nodes {
-            #expect(canvas.insetBy(dx: 60, dy: 60).contains(SkillTreeViewController.point(for: node)), "\(node.title)")
-        }
     }
 }

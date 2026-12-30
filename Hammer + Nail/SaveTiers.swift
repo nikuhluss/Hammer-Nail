@@ -2,7 +2,7 @@
 //  SaveTiers.swift
 //  Hammer + Nail
 //
-//  Says which part of the save each field belongs to. A renovation clears the
+//  Says which part of the save each field belongs to. A new house clears the
 //  run tier and nothing else; only a wipe clears the rest. Screen preferences
 //  live outside the save, in `PlayerFeedbackPreferences`.
 //
@@ -10,7 +10,7 @@
 import Foundation
 
 enum SaveTier: Equatable {
-    /// Cleared by a Blueprint Renovation.
+    /// Cleared when a new house starts.
     case run
     /// Kept for good. Cleared only by wiping the save.
     case meta
@@ -27,10 +27,9 @@ extension GameState {
         case .runNailsHammered, .builderBucks, .currentJobIndex, .currentJobProgress, .helperCounts,
              .handleTier, .ownedUpgradeIDs, .runStartedAt:
             return .run
-        case .totalNailsHammered, .blueprints, .totalBlueprintsEarned, .renovationCount,
-             .blueprintPerkRanks, .lifetimeCompletedJobIDs, .lifetimeWorkOrdersCompleted,
+        case .totalNailsHammered, .housesBuilt, .lifetimeCompletedJobIDs, .lifetimeWorkOrdersCompleted,
              .lifetimeGoldenNailsCaught, .unlockedCosmeticIDs, .equippedNailFinishID, .equippedBoardStainID,
-             .unlockedAchievementIDs, .unlockedSkillNodeIDs, .gameStartedAt, .lifetimeTaps, .lifetimeHandNails:
+             .unlockedAchievementIDs, .gameStartedAt, .lifetimeTaps, .lifetimeHandNails:
             return .meta
         case .hasProHammer, .purchasedBuilderBucks, .creditedTransactionIDs:
             return .paid

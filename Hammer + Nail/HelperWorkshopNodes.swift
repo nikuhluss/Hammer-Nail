@@ -34,8 +34,8 @@ enum HelperWorkshopNodes {
             Placement(position: SCNVector3(0.65, boardTopY, -0.4), scale: 0.8, yaw: .pi),
         ],
         "framing": [
-            Placement(position: SCNVector3(-1.72, groundY, 0.5)),
-            Placement(position: SCNVector3(1.72, groundY, 0.5)),
+            Placement(position: SCNVector3(-0.8, -0.35, -1.6), scale: 0.9),
+            Placement(position: SCNVector3(0.8, -0.35, -1.6), scale: 0.9),
         ],
         "pneumatic": [
             Placement(position: SCNVector3(-1.3, boardTopY, -0.3), scale: 0.8),
@@ -47,19 +47,21 @@ enum HelperWorkshopNodes {
         ],
         // Behind the board, tall enough to show over it.
         "sawmill": [
-            Placement(position: SCNVector3(-1.2, -0.7, -1.9), scale: 1.3),
-            Placement(position: SCNVector3(1.2, -0.7, -1.9), scale: 1.3),
+            Placement(position: SCNVector3(-1.45, -0.55, -2.7), scale: 1.2),
+            Placement(position: SCNVector3(1.45, -0.55, -2.7), scale: 1.2),
         ],
         "prefab": [
-            Placement(position: SCNVector3(-1.7, -0.3, -3.4), scale: 1.5),
-            Placement(position: SCNVector3(1.7, -0.3, -3.4), scale: 1.5),
+            Placement(position: SCNVector3(-1.75, -0.2, -4), scale: 1.6),
+            Placement(position: SCNVector3(1.75, -0.2, -4), scale: 1.6),
         ],
-        // In front of the board, below the nail.
         "robots": [
-            Placement(position: SCNVector3(-0.95, groundY, 1.3)),
-            Placement(position: SCNVector3(0.95, groundY, 1.3)),
+            Placement(position: SCNVector3(-1.5, -0.35, -1.4), scale: 0.95),
+            Placement(position: SCNVector3(1.5, -0.35, -1.4), scale: 0.95),
         ],
     ]
+
+    /// The helpers with hands. Everyone else is a machine and just hums along.
+    static let people = ["apprentice", "framing", "robots"]
 
     /// One figure once hired, and a second at 10.
     static func visibleFigureCount(owned: Int) -> Int {
@@ -93,7 +95,14 @@ enum HelperWorkshopNodes {
                     figure.scale = SCNVector3(placement.scale, placement.scale, placement.scale)
                     figure.eulerAngles.y = placement.yaw
                     figure.enumerateHierarchy { node, _ in node.categoryBitMask = categoryBitMask }
-                    if !UIAccessibility.isReduceMotionEnabled {
+                    let isMoving = !UIAccessibility.isReduceMotionEnabled
+                    if let person = people.firstIndex(of: helper.id) {
+                        // Tools point away from the nail, so nothing is held in front of it.
+                        let facing: Float = placement.position.x < 0 ? -1 : 1
+                        let tasks = WorkerTask.allCases
+                        tasks[(person * 2 + copy) % tasks.count].start(on: figure, facing: facing, animated: isMoving)
+                        if isMoving { WorkerTask.keepBusy(figure, facing: facing) }
+                    } else if isMoving {
                         applyIdleBob(to: figure, phase: Double(typeIndex * 2 + copy) * 0.37)
                     }
                     root.addChildNode(figure)
@@ -127,7 +136,7 @@ enum HelperWorkshopNodes {
         }
     }
 
-    private static func part(_ geometry: SCNGeometry, _ color: UIColor, at position: SCNVector3, in root: SCNNode) -> SCNNode {
+    static func part(_ geometry: SCNGeometry, _ color: UIColor, at position: SCNVector3, in root: SCNNode) -> SCNNode {
         geometry.materials = [solid(color)]
         let node = SCNNode(geometry: geometry)
         node.position = position
@@ -171,12 +180,10 @@ enum HelperWorkshopNodes {
     }
 
     private static func makeFramingCrew(tintShift: Int) -> SCNNode {
-        let root = makeWorker(
+        makeWorker(
             body: tintShift % 2 == 0 ? DesignPalette.tangerine : DesignPalette.blueprintSoft,
             skin: DesignPalette.hex(0xD9A47C), hat: DesignPalette.hex(0xF4B81F), size: 1.15
         )
-        _ = part(SCNBox(width: 0.55, height: 0.07, length: 0.08, chamferRadius: 0.025), DesignPalette.hex(0xE8B57A), at: SCNVector3(0, 0.24, 0.15), in: root)
-        return root
     }
 
     private static func makePneumaticRig() -> SCNNode {

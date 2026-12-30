@@ -200,8 +200,8 @@ final class ShellTabBar: UIView {
     static func icon(for tab: AppTab) -> DesignDoodle {
         switch tab {
         case .build: return .hammer
-        case .store: return .house
-        case .renovate: return .sparkle
+        case .store: return .coin
+        case .houses: return .house
         case .more: return .menu
         }
     }

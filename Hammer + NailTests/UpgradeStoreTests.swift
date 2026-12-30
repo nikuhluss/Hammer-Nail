@@ -22,17 +22,44 @@ struct UpgradeStoreTests {
             #expect(own.map(\.cost) == own.map(\.cost).sorted())
         }
         for upgrade in UpgradeCatalog.all {
-            #expect(!upgrade.name.isEmpty && !upgrade.flavour.isEmpty && !upgrade.effectLine.isEmpty)
+            #expect(!upgrade.name.isEmpty && !upgrade.flavour.isEmpty && !upgrade.summary.isEmpty)
             #expect(upgrade.cost > 0)
         }
     }
 
-    @Test func effectLinesUsePlainNumbers() throws {
-        #expect(try #require(UpgradeCatalog.upgrade(id: "apprentice.1")).effectLine == "Apprentice works ×2")
-        #expect(try #require(UpgradeCatalog.upgrade(id: "apprentice.2")).effectLine == "Apprentice works ×2")
-        #expect(try #require(UpgradeCatalog.upgrade(id: "pride.1")).effectLine == "+1% nails for each achievement")
-        #expect(try #require(UpgradeCatalog.upgrade(id: "golden.1")).effectLine == "Golden Nails arrive 10% sooner")
-        #expect(try #require(UpgradeCatalog.upgrade(id: "all.1")).effectLine == "10% more nails from everything")
+    @Test func effectLinesShowRealNumbers() throws {
+        var state = GameState.fresh()
+        state.helperCounts["framing"] = 125 // 1,000 nails a second
+        state.unlockedAchievementIDs = AchievementID.allCases.prefix(6).map(\.rawValue)
+        let model = GameModel(state: state)
+        func line(_ id: String) throws -> String {
+            model.effectLine(of: .upgrade(try #require(UpgradeCatalog.upgrade(id: id))))
+        }
+        #expect(try line("apprentice.1") == "Apprentice works ×2")
+        #expect(try line("swing.1") == "+10 nails per hit")
+        #expect(try line("all.1") == "+100/s from your crew")
+        #expect(try line("pride.1") == "+60/s from your crew")
+        #expect(try line("golden.1") == "Golden Nail every 110s → 99s")
+        #expect(try line("golden.2") == "Foreman Rush 20s → 25s")
+    }
+
+    /// The numbers on the row are what the player gets, and nothing reads as a percentage.
+    @Test func effectLinesComeTrueWithoutPercentages() throws {
+        var state = DemoScreenshotSeed.makeState()
+        state.ownedUpgradeIDs = []
+        for upgrade in UpgradeCatalog.all {
+            let model = GameModel(state: state)
+            let item = StoreUpgradeItem.upgrade(upgrade)
+            #expect(!(model.effectLine(of: item) + upgrade.summary).contains("%"), "\(upgrade.id)")
+            var after = state
+            after.ownedUpgradeIDs = [upgrade.id]
+            let gain = GameModel(state: after).nailsPerSecond - model.nailsPerSecond
+            switch upgrade.effect {
+            case .everything, .pride:
+                #expect(model.effectLine(of: item) == "+\(ShortNumberFormatter.rate(gain)) from your crew", "\(upgrade.id)")
+            default: break
+            }
+        }
     }
 
     // MARK: - List
@@ -123,9 +150,9 @@ struct UpgradeStoreTests {
         #expect(ProgressionReveal.visibleHelperCount(state: state) == 4)
         state.builderBucks = 0
         #expect(ProgressionReveal.visibleHelperCount(state: state) == 4)
-        // Renovated players climb the same ladder.
+        // Players on a later house climb the same ladder.
         state.runNailsHammered = 0
-        state.renovationCount = 4
+        state.housesBuilt = 4
         #expect(ProgressionReveal.visibleHelperCount(state: state) == 1)
     }
 }

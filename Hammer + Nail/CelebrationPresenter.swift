@@ -57,7 +57,7 @@ enum CelebrationPresenter {
         return banner
     }
 
-    /// Full-bleed dimmed flourish for Blueprint Renovation (and similar majors).
+    /// Full-bleed dimmed flourish for a finished house (and similar majors).
     static func presentFlourish(
         _ content: CelebrationContent,
         in view: UIView,

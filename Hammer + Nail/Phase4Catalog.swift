@@ -63,7 +63,7 @@ enum AchievementID: String, CaseIterable, Equatable, Codable {
         case .crewTen: return "Small Crew"
         case .goldenFive: return "Five Golden Catches"
         case .goldenTwentyFive: return "Golden Nail Ace"
-        case .renovation: return "Blueprint Renovator"
+        case .renovation: return "First House"
         case .nailsTenThousand: return "Ten Thousand Driven"
         case .nailsOneMillion: return "Million Nail Club"
         case .crewFifty: return "Full House"
@@ -74,7 +74,7 @@ enum AchievementID: String, CaseIterable, Equatable, Codable {
         case .upgradesTen: return "Well Equipped"
         case .upgradesThirty: return "Nothing Left on the Shelf"
         case .goldenHundred: return "Midas Mitts"
-        case .renovationFive: return "Serial Renovator"
+        case .renovationFive: return "Whole Street"
         case .renovationTwenty: return "Can't Leave It Alone"
         case .nailsHundredMillion: return "Hundred Million Club"
         case .nailsTenBillion: return "Nail Shortage"
@@ -93,7 +93,7 @@ enum AchievementID: String, CaseIterable, Equatable, Codable {
         case .crewTen: return "Hire 10 helpers on your crew."
         case .goldenFive: return "Catch 5 Golden Nails."
         case .goldenTwentyFive: return "Catch 25 Golden Nails."
-        case .renovation: return "Complete a Blueprint Renovation."
+        case .renovation: return "Finish your first house."
         case .nailsTenThousand: return "Drive 10,000 lifetime nails."
         case .nailsOneMillion: return "Drive 1,000,000 lifetime nails."
         case .crewFifty: return "Have 50 helpers at once."
@@ -104,8 +104,8 @@ enum AchievementID: String, CaseIterable, Equatable, Codable {
         case .upgradesTen: return "Own 10 upgrades in one run."
         case .upgradesThirty: return "Own 30 upgrades in one run."
         case .goldenHundred: return "Catch 100 Golden Nails."
-        case .renovationFive: return "Complete 5 Blueprint Renovations."
-        case .renovationTwenty: return "Complete 20 Blueprint Renovations."
+        case .renovationFive: return "Finish 5 houses."
+        case .renovationTwenty: return "Finish 10 houses."
         case .nailsHundredMillion: return "Drive 100,000,000 lifetime nails."
         case .nailsTenBillion: return "Drive 10,000,000,000 lifetime nails."
         case .workOrderTwentyFive: return "Finish 25 Work Orders."
@@ -175,7 +175,7 @@ enum AchievementEvaluator {
             current = Double(state.lifetimeGoldenNailsCaught)
             target = 25
         case .renovation:
-            current = Double(min(state.renovationCount, 1))
+            current = Double(min(state.housesBuilt, 1))
             target = 1
         case .nailsTenThousand:
             current = Double(state.totalNailsHammered)
@@ -208,11 +208,11 @@ enum AchievementEvaluator {
             current = Double(state.lifetimeGoldenNailsCaught)
             target = 100
         case .renovationFive:
-            current = Double(state.renovationCount)
+            current = Double(state.housesBuilt)
             target = 5
         case .renovationTwenty:
-            current = Double(state.renovationCount)
-            target = 20
+            current = Double(state.housesBuilt)
+            target = 10
         case .nailsHundredMillion:
             current = Double(state.totalNailsHammered)
             target = 100_000_000
@@ -248,12 +248,12 @@ struct TrophyDefinition: Equatable, Identifiable {
     let title: String
     let blurb: String
     let nailsRequired: Int
-    /// Main job index, or nil for the Work Orders / Renovations plaque.
+    /// Main job index, or nil for the Work Orders / Houses plaque.
     let jobIndex: Int?
 }
 
 enum WorkshopTrophyCatalog {
-    /// One plaque per main chapter, plus a Work Orders / Renovations plaque.
+    /// One plaque per main chapter, plus a Work Orders / Houses plaque.
     static var plaques: [TrophyDefinition] {
         var items = GameCatalog.jobs.enumerated().map { index, job in
             TrophyDefinition(
@@ -267,8 +267,8 @@ enum WorkshopTrophyCatalog {
         items.append(
             TrophyDefinition(
                 id: "workorders-renovations",
-                title: "Work Orders & Renovations",
-                blurb: "Repeatable contractor calls and Blueprint Renovations — lasting workshop pride.",
+                title: "Work Orders & Houses",
+                blurb: "Every extra job you took on, and every house you finished.",
                 nailsRequired: 0,
                 jobIndex: nil
             )
@@ -278,7 +278,7 @@ enum WorkshopTrophyCatalog {
 
     static func isUnlocked(_ trophy: TrophyDefinition, state: GameState) -> Bool {
         if trophy.id == "workorders-renovations" {
-            return state.lifetimeWorkOrdersCompleted > 0 || state.renovationCount > 0
+            return state.lifetimeWorkOrdersCompleted > 0 || state.housesBuilt > 0
         }
         return state.lifetimeCompletedJobIDs.contains(trophy.id)
     }
@@ -287,15 +287,15 @@ enum WorkshopTrophyCatalog {
         if trophy.id == "workorders-renovations" {
             let unlocked = isUnlocked(trophy, state: state)
             let status = unlocked
-                ? "Earned · \(state.lifetimeWorkOrdersCompleted) Work Orders · \(state.renovationCount) Renovations"
-                : "Locked · Finish a Work Order or Blueprint Renovation"
+                ? "Earned · \(state.lifetimeWorkOrdersCompleted) Work Orders · \(state.housesBuilt) Houses"
+                : "Locked · Finish a Work Order or a house"
             return (status, trophy.blurb)
         }
         let unlocked = isUnlocked(trophy, state: state)
         let nails = ConstructionTheme.formatBucks(trophy.nailsRequired)
         let status = unlocked
             ? "Finished · \(nails) nails required"
-            : "Blueprint outline · \(nails) nails to unlock"
+            : "Locked · \(nails) nails to unlock"
         return (status, trophy.blurb)
     }
 }
@@ -428,7 +428,7 @@ enum EarnableCosmeticCatalog {
             id: "stain.ebonyChar",
             kind: .boardStain,
             name: "Ebony Char",
-            blurb: "Near-black finish from renovation ash.",
+            blurb: "Near-black finish from the wood stove.",
             unlock: .renovation,
             color: UIColor(red: 0.18, green: 0.14, blue: 0.12, alpha: 1),
             woodSpeciesOverride: .cherry
@@ -470,7 +470,7 @@ enum EarnableCosmeticCatalog {
         case .crewSize(let count):
             return state.totalCrewOwned >= count
         case .renovation:
-            return state.renovationCount > 0
+            return state.housesBuilt > 0
         }
     }
 
@@ -490,7 +490,7 @@ enum EarnableCosmeticCatalog {
             let have = min(state.totalCrewOwned, count)
             return "Unlock: Hire \(count) helpers (\(have)/\(count))"
         case .renovation:
-            return "Unlock: Complete a Blueprint Renovation"
+            return "Unlock: Finish your first house"
         }
     }
 

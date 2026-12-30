@@ -49,23 +49,23 @@ struct StateTierTests {
         }
     }
 
-    @Test func renovationOnlyAddsBlueprintsToPermanentState() throws {
+    @Test func aNewHouseOnlyChangesTheHouseCount() throws {
         let model = GameModel(state: busyState())
         let old = try fields(model.state)
-        #expect(model.performBlueprintRenovation().success)
+        #expect(model.startNextHouse() != nil)
         let new = try fields(model.state)
-        let expectedToChange: Set<GameState.CodingKeys> = [.blueprints, .totalBlueprintsEarned, .renovationCount]
+        let expectedToChange: Set<GameState.CodingKeys> = [.housesBuilt]
         for key in GameState.CodingKeys.allCases where GameState.tier(of: key) != .run {
             #expect((new[key.rawValue] != old[key.rawValue]) == expectedToChange.contains(key), "\(key.rawValue)")
         }
     }
 
-    @Test func renovationNeverTouchesScreenPreferences() throws {
+    @Test func aNewHouseNeverTouchesScreenPreferences() throws {
         let defaults = try #require(UserDefaults(suiteName: "tier-\(UUID().uuidString)"))
         PlayerFeedbackPreferences.withIsolatedTestStores(defaults: defaults) {
             PlayerFeedbackPreferences.wallColor = .meadow
             PlayerFeedbackPreferences.storeQuantity = .hundred
-            GameModel(state: busyState()).performBlueprintRenovation()
+            GameModel(state: busyState()).startNextHouse()
             #expect(PlayerFeedbackPreferences.wallColor == .meadow)
             #expect(PlayerFeedbackPreferences.storeQuantity == .hundred)
         }
@@ -89,7 +89,7 @@ struct StateTierTests {
         var old = try fields(DemoScreenshotSeed.makeState())
         for key in GameState.CodingKeys.allCases {
             switch key {
-            case .ownedUpgradeIDs, .runStartedAt, .unlockedSkillNodeIDs, .gameStartedAt, .lifetimeTaps,
+            case .ownedUpgradeIDs, .runStartedAt, .gameStartedAt, .lifetimeTaps,
                  .lifetimeHandNails, .saveEpoch:
                 old[key.rawValue] = nil
             default: break
@@ -102,9 +102,7 @@ struct StateTierTests {
         #expect(state.totalNailsHammered == 412_000_000)
         #expect(state.ownedUpgradeIDs.isEmpty)
         #expect(state.gameStartedAt == state.lastSaveDate)
-        // Players who already renovated find the tree open, with the perks they bought.
-        #expect(SkillTreeCatalog.isOwned(.legacy, in: state))
-        #expect(SkillTreeCatalog.isOwned(.crewDiscount, in: state))
+        #expect(state.housesBuilt == 1)
     }
 
     // MARK: - Export / import
@@ -201,27 +199,18 @@ struct StateTierTests {
             GamePersistence.mergeSaves(local: old, remote: wiped),
         ] {
             #expect(merged.totalNailsHammered == 0)
-            #expect(merged.totalBlueprintsEarned == 0)
+            #expect(merged.housesBuilt == 0)
             #expect(merged.hasProHammer)
             #expect(merged.purchasedBuilderBucks == old.purchasedBuilderBucks)
         }
     }
 
-    @Test func mergeKeepsTreeNodesFromBothDevices() {
-        var phone = busyState()
-        var pad = busyState()
-        phone.unlockedSkillNodeIDs = [SkillNodeID.lastingShine.rawValue]
-        pad.unlockedSkillNodeIDs = [SkillNodeID.bulkSupplier.rawValue]
-        let merged = GamePersistence.mergeSaves(local: phone, remote: pad)
-        #expect(Set(merged.unlockedSkillNodeIDs) == [SkillNodeID.lastingShine.rawValue, SkillNodeID.bulkSupplier.rawValue])
-    }
-
     @Test func mergeNeverMixesTwoRuns() {
-        // The phone renovated and just started over. The pad still holds the old, richer run.
+        // The phone just started its next house. The pad still holds the old, richer run.
         var pad = busyState()
         pad.purchasedBuilderBucks = 0
         var phone = pad
-        phone.renovationCount += 1
+        phone.housesBuilt += 1
         phone.beginNewRun(now: Date())
         phone.totalNailsHammered += 10
         let merged = GamePersistence.mergeSaves(local: phone, remote: pad)

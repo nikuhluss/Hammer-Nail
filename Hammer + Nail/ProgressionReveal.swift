@@ -11,14 +11,14 @@ import Foundation
 enum AppTab: Int, CaseIterable, Equatable {
     case build
     case store
-    case renovate
+    case houses
     case more
 
     var title: String {
         switch self {
         case .build: return "Build"
         case .store: return "Store"
-        case .renovate: return "Renovate"
+        case .houses: return "Houses"
         case .more: return "More"
         }
     }
@@ -41,8 +41,7 @@ enum StoreSection: Int, CaseIterable, Equatable {
 /// Where a Next Goal cue takes the player.
 enum GoalDestination: Equatable {
     case store(StoreSection)
-    case blueprintTree
-    case renovation
+    case houses
 }
 
 enum ProgressionReveal {
@@ -50,7 +49,7 @@ enum ProgressionReveal {
     static let goldenNailUnlockJobIndex = 3
 
     static func isVeteran(_ state: GameState) -> Bool {
-        state.renovationCount > 0 || state.totalBlueprintsEarned > 0 || state.blueprints > 0
+        state.housesBuilt > 0
     }
 
     static func goldenNailUnlocked(state: GameState) -> Bool {
@@ -83,8 +82,7 @@ enum ProgressionReveal {
         switch kind {
         case .helper, .none: return .store(.crew)
         case .handle, .upgrade: return .store(.upgrades)
-        case .blueprintPerk: return .blueprintTree
-        case .renovation: return .renovation
+        case .house: return .houses
         }
     }
 }
