@@ -30,12 +30,11 @@ final class ASCScreenshotUITests: XCTestCase {
 
         capture(name: scenes[0])
 
-        openMenu(app)
-        tapMenuOption(app, title: "Contractor Yard")
+        openShopHub(app)
         XCTAssertTrue(
-            app.navigationBars["Contractor Yard"].waitForExistence(timeout: 8)
-                || app.staticTexts["Contractor Yard"].waitForExistence(timeout: 2),
-            "Contractor Yard did not appear"
+            app.navigationBars["Shop"].waitForExistence(timeout: 8)
+                || app.segmentedControls.buttons["Yard"].waitForExistence(timeout: 2),
+            "Shop hub did not appear"
         )
         Thread.sleep(forTimeInterval: 1)
         capture(name: scenes[1])
@@ -89,6 +88,51 @@ final class ASCScreenshotUITests: XCTestCase {
         dismissSheet(app)
     }
 
+    /// Simplified UX docs shots — HUD nail tab, Shop cards, Progress, renovation, large numbers.
+    @MainActor
+    func testCaptureSimplifiedUXScreenshots() throws {
+        let app = XCUIApplication()
+        app.launchArguments.append(launchArgument)
+        app.launch()
+
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20))
+        XCTAssertTrue(app.buttons["Menu"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["nailShopTab"].waitForExistence(timeout: 8), "Nail Shop tab missing")
+        Thread.sleep(forTimeInterval: 1)
+        capture(name: "01-hud-nail-tab")
+
+        openShopHub(app)
+        XCTAssertTrue(
+            app.navigationBars["Shop"].waitForExistence(timeout: 8)
+                || app.segmentedControls.buttons["Yard"].waitForExistence(timeout: 2),
+            "Shop hub missing"
+        )
+        Thread.sleep(forTimeInterval: 1)
+        capture(name: "02-shop-yard-cards")
+        dismissSheet(app)
+
+        openMenu(app)
+        tapMenuOption(app, title: "Progress")
+        XCTAssertTrue(
+            app.navigationBars["Progress"].waitForExistence(timeout: 8)
+                || app.staticTexts["Totals"].waitForExistence(timeout: 2),
+            "Progress screen missing"
+        )
+        Thread.sleep(forTimeInterval: 1)
+        capture(name: "03-progress")
+        // Same pane shows short large numbers (62M nails / 185K bucks from demo seed).
+        capture(name: "05-large-numbers")
+        dismissSheet(app)
+
+        openRenovationConfirm(app)
+        let confirmScreen = app.descendants(matching: .any)["renovationConfirmScreen"]
+        XCTAssertTrue(confirmScreen.waitForExistence(timeout: 8), "Renovation confirm missing")
+        // Capture the top: pitch + before/after Blueprints numbers (not the scrolled keep list).
+        Thread.sleep(forTimeInterval: 0.8)
+        capture(name: "04-blueprints-renovation")
+        dismissSheet(app)
+    }
+
     /// Extra design-system shots (menu, Settings, Welcome Back) — kept out of the ASC scene set.
     @MainActor
     func testCaptureDesignSystemExtras() throws {
@@ -135,9 +179,21 @@ final class ASCScreenshotUITests: XCTestCase {
     }
 
     @MainActor
+    private func openShopHub(_ app: XCUIApplication) {
+        let nail = app.buttons["nailShopTab"]
+        if nail.waitForExistence(timeout: 4) {
+            nail.tap()
+            return
+        }
+        // Fallback: accessibility label.
+        let shop = app.buttons["Shop"]
+        XCTAssertTrue(shop.waitForExistence(timeout: 4), "Nail Shop tab missing")
+        shop.tap()
+    }
+
+    @MainActor
     private func openRenovationConfirm(_ app: XCUIApplication) {
-        openMenu(app)
-        tapMenuOption(app, title: "Contractor Yard")
+        openShopHub(app)
         Thread.sleep(forTimeInterval: 1)
 
         let jobsTab = app.segmentedControls.buttons["Jobs"]
@@ -236,7 +292,13 @@ final class ASCScreenshotUITests: XCTestCase {
 
     @MainActor
     private func dismissSheet(_ app: XCUIApplication) {
-        if app.buttons["Close"].waitForExistence(timeout: 1) {
+        if app.alerts.buttons["Got it"].waitForExistence(timeout: 0.5) {
+            app.alerts.buttons["Got it"].tap()
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        if app.buttons["Done"].waitForExistence(timeout: 1) {
+            app.buttons["Done"].tap()
+        } else if app.buttons["Close"].waitForExistence(timeout: 1) {
             app.buttons["Close"].tap()
         } else if app.navigationBars.buttons.element(boundBy: 0).waitForExistence(timeout: 1) {
             let navButton = app.navigationBars.buttons.element(boundBy: 0)

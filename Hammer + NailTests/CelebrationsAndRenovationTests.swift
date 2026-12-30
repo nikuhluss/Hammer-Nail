@@ -174,7 +174,7 @@ struct CelebrationsAndRenovationTests {
         #expect(summary.resultingUnspentBlueprints == 13)
         #expect(summary.currentMultiplierPercent == 120)
         #expect(summary.resultingMultiplierPercent == 230)
-        #expect(summary.beforeAfterHeadline == "120% → 230% production")
+        #expect(summary.beforeAfterHeadline == "120% → 230%")
         #expect(summary.blueprintsGainLine.contains("+11 Blueprints"))
         #expect(summary.productionFasterDescription.lowercased().contains("faster"))
         #expect(summary.purchasedBuilderBucksKept == 350)
@@ -195,17 +195,17 @@ struct CelebrationsAndRenovationTests {
         let summary = try #require(RenovationSummary.make(from: model))
 
         let resetTitles = summary.resets.map(\.title).joined(separator: " ")
-        #expect(resetTitles.contains("Job progress"))
-        #expect(resetTitles.contains("helpers") || resetTitles.contains("crew"))
+        #expect(resetTitles.contains("Jobs"))
+        #expect(resetTitles.contains("helpers") || resetTitles.contains("Helpers"))
         #expect(resetTitles.contains("Earned Builder Bucks"))
 
         let keepTitles = summary.keeps.map(\.title).joined(separator: " ")
-        #expect(keepTitles.contains("200") || keepTitles.contains("purchased"))
+        #expect(keepTitles.contains("200") || keepTitles.contains("Bought"))
         #expect(keepTitles.contains("Handle"))
-        #expect(keepTitles.contains("Blueprint Perks"))
+        #expect(keepTitles.contains("Perks") || keepTitles.contains("Blueprints"))
         #expect(keepTitles.contains("Pro Hammer"))
-        #expect(keepTitles.contains("trophies") || keepTitles.contains("Craftsmanship"))
-        #expect(keepTitles.contains("Nail Finishes") || keepTitles.contains("Board Stains") || keepTitles.contains("colors"))
+        #expect(keepTitles.contains("Trophies") || keepTitles.contains("Marks"))
+        #expect(keepTitles.contains("Colors") || keepTitles.contains("finishes"))
 
         // No purchased bucks → that keep row is omitted.
         let none = RenovationSummary.make(
@@ -215,7 +215,7 @@ struct CelebrationsAndRenovationTests {
             starterToolboxRank: 0,
             renovationCount: 0
         )
-        #expect(!none.keeps.map(\.title).joined(separator: " ").contains("purchased"))
+        #expect(!none.keeps.map(\.title).joined(separator: " ").contains("Bought"))
     }
 
     @Test func renovationTimingHintScalesWithBonus() {
@@ -259,9 +259,8 @@ struct CelebrationsAndRenovationTests {
         let model = GameModel(state: state)
         let summary = try #require(RenovationSummary.make(from: model))
         let yard = YardRowCopy.renovationYardDetail(summary)
-        #expect(yard.contains(RenovationSummary.pitchLine))
-        #expect(yard.contains(summary.beforeAfterHeadline))
-        #expect(yard.contains(summary.timingHint.text))
+        #expect(yard == BlueprintCopy.oneLiner)
+        #expect(yard.contains("permanent boost"))
         // Dense YOU GAIN block remains available for tests / VoiceOver fallbacks.
         let dense = YardRowCopy.renovationPreviewDetail(
             try #require(model.renovationPreview),

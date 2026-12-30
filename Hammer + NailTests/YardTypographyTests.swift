@@ -18,7 +18,7 @@ struct YardTypographyTests {
             milestoneMultiplier: 2.0,
             blurb: "Steady helper."
         )
-        #expect(milestoneDetail == "+1.0/s each (10/s total) · 2× milestone bonus, next at 25 — Steady helper.")
+        #expect(milestoneDetail == "+1/s each (10/s total) · 2× milestone bonus, next at 25 — Steady helper.")
         #expect(detail.hasPrefix("+0.5/s each"))
         #expect(detail.contains("Steady helper."))
     }
@@ -28,18 +28,18 @@ struct YardTypographyTests {
         #expect(current.contains("In progress"))
         #expect(current.contains("10/150"))
         #expect(current.contains("Builder Bucks"))
-        #expect(YardRowCopy.jobCompletedDetail(reward: 40) == "Completed · +40 Builder Bucks")
-        #expect(YardRowCopy.jobUnlockedDetail(required: 200, reward: 50).contains("Builder Bucks"))
-        #expect(YardRowCopy.jobCurrentEffect(progress: 10, required: 150, reward: 25).contains("Pays"))
+        #expect(YardRowCopy.jobCompletedDetail(reward: 40) == "+40")
+        #expect(YardRowCopy.jobUnlockedDetail(required: 200, reward: 50).contains("+50"))
+        #expect(YardRowCopy.jobCurrentEffect(progress: 10, required: 150, reward: 25).contains("+25"))
     }
 
     @Test func buyButtonTitleFormatsCostsWithoutBBAbbreviation() {
-        #expect(YardRowCopy.buyButtonTitle(cost: 15) == "Buy · 15")
-        #expect(YardRowCopy.buyButtonTitle(cost: 12_500).hasPrefix("Buy ·"))
+        #expect(YardRowCopy.buyButtonTitle(cost: 15) == "15")
+        #expect(YardRowCopy.buyButtonTitle(cost: 12_500) == ShortNumberFormatter.string(12_500))
         #expect(!YardRowCopy.buyButtonTitle(cost: 15).contains("BB"))
-        #expect(YardRowCopy.handleUpgradeEffect(from: 2, to: 4) == "2 → 4 nails per hit")
-        #expect(YardRowCopy.handleEffect(nailsPerHit: 1) == "1 nail per hit")
-        #expect(YardRowCopy.handleEffect(nailsPerHit: 8) == "8 nails per hit")
+        #expect(YardRowCopy.handleUpgradeEffect(from: 2, to: 4) == "2 → 4/hit")
+        #expect(YardRowCopy.handleEffect(nailsPerHit: 1) == "1/hit")
+        #expect(YardRowCopy.handleEffect(nailsPerHit: 8) == "8/hit")
     }
 
     @Test func themeInkColorsRemainHighContrastOnCardFill() {

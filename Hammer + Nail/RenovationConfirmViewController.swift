@@ -208,7 +208,7 @@ final class RenovationConfirmViewController: UIViewController {
             color: ConstructionTheme.inkSecondary
         )
         let each = makeCenteredLabel(
-            "+\(summary.bonusPerBlueprintPercent)% production per lifetime Blueprint",
+            "+\(summary.bonusPerBlueprintPercent)% each",
             font: DesignTypography.scaled(size: 12, weight: .medium),
             color: ConstructionTheme.inkSecondary
         )

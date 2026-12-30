@@ -82,14 +82,10 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
                 self.updateAvailableColors()
                 self.presentCustomizationScreen()
             case 3:
-                // Always open the Shop. Loading / empty / error UI lives inside Jobsite Shop
-                // so we never block behind a misleading "check your internet" alert.
-                self.presentShop(manager: self.storeManager)
+                self.openProgressOverview()
             case 4:
-                self.openYard()
-            case 5:
                 self.openSettings()
-            case 6:
+            case 5:
                 self.shareProgress()
             default:
                 break
@@ -159,8 +155,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             DesignArt.icon(.star, size: 32),
             DesignArt.tile(.achievement, size: 32, wash: nil),
             DesignArt.icon(.palette, size: 32),
-            DesignArt.tile(.supplyCrate, size: 32, wash: nil),
-            DesignArt.tile(.yardPurchase(.helper(id: "apprentice")), size: 32, wash: nil),
+            DesignArt.icon(.info, size: 32),
             DesignArt.icon(.gear, size: 32),
             DesignArt.icon(.card, size: 32)
         ]
@@ -307,6 +302,11 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     var jobProgressView: UIProgressView!
     var rateLabel: UILabel!
     var yardButton: UIButton!
+    var nailTabButton: UIButton!
+    var nailTabContainer: UIView!
+    var nailTabBadge: UILabel!
+    private var nailTabLeading: NSLayoutConstraint!
+    private var nailTabTrailing: NSLayoutConstraint!
     var hammerButton: UIButton!
     var autoHammerTimer: Timer?
     var isAutoHammering = false
@@ -606,16 +606,17 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
     func setupUI() {
         func hudLabel(_ font: UIFont, _ color: UIColor) -> UILabel {
-            let label = DesignChrome.makeLabel(font: font, color: color, alignment: .center)
+            let label = DesignChrome.makeLabel(font: font.withMonospacedDigits, color: color, alignment: .center)
             label.numberOfLines = 1
             label.adjustsFontSizeToFitWidth = true
-            label.minimumScaleFactor = 0.7
+            label.minimumScaleFactor = 0.65
             return label
         }
         bucksLabel = hudLabel(DesignTypography.hudStat(), DesignPalette.walnut)
         nailsLabel = hudLabel(DesignTypography.hudSecondary(), DesignPalette.walnutMuted)
+        nailsLabel.isHidden = true // Full totals live on Progress; HUD stays essential-only.
         jobLabel = hudLabel(DesignTypography.hudSecondary(), DesignPalette.blueprint)
-        jobLabel.numberOfLines = 2
+        jobLabel.numberOfLines = 1
         rateLabel = hudLabel(DesignTypography.hudMeta(), DesignPalette.walnutSoft)
 
         jobProgressView = UIProgressView(progressViewStyle: .default)
@@ -628,21 +629,26 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         wallet.alignment = .center
         wallet.spacing = 6
 
-        let stack = UIStackView(arrangedSubviews: [wallet, nailsLabel, jobLabel, jobProgressView, rateLabel])
+        // Essentials only: Builder Bucks, rate, current job progress.
+        let stack = UIStackView(arrangedSubviews: [wallet, rateLabel, jobLabel, jobProgressView])
         stack.axis = .vertical
         stack.alignment = .center
         stack.spacing = 3
-        stack.setCustomSpacing(DesignSpacing.xs, after: nailsLabel)
+        stack.setCustomSpacing(DesignSpacing.xs, after: rateLabel)
         stack.setCustomSpacing(DesignSpacing.xs, after: jobLabel)
-        stack.setCustomSpacing(6, after: jobProgressView)
         stack.translatesAutoresizingMaskIntoConstraints = false
 
         hudCard = UIView()
-        hudCard.isUserInteractionEnabled = false
+        hudCard.isUserInteractionEnabled = true
         DesignChrome.styleCard(hudCard, radius: DesignRadius.sheet, borderColor: DesignPalette.borderStrong, shadowed: true)
         hudCard.translatesAutoresizingMaskIntoConstraints = false
         hudCard.addSubview(stack)
         view.addSubview(hudCard)
+
+        let hudTap = UITapGestureRecognizer(target: self, action: #selector(openProgressOverview))
+        hudCard.addGestureRecognizer(hudTap)
+        hudCard.accessibilityTraits.insert(.button)
+        hudCard.accessibilityHint = "Opens Progress"
 
         // Leave room on the trailing side for the menu button.
         let fill = hudCard.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 14)
@@ -690,23 +696,97 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     }
 
     func setupYardButton() {
+        // Legacy property kept for daily-bonus / golden-nail layout anchors.
+        // The big Yard CTA is replaced by the side nail Shop tab.
         yardButton = UIButton(type: .system)
-        DesignChrome.styleButton(
-            yardButton, .secondary, title: "Contractor Yard",
-            image: DesignArt.tile(.yardPurchase(.helper(id: "apprentice")), size: 30, wash: nil),
-            font: DesignTypography.rounded(.headline, weight: .heavy, maximumPointSize: 22)
-        )
-        yardButton.configuration?.cornerStyle = .capsule
-        yardButton.configuration?.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 20)
+        yardButton.isHidden = true
+        yardButton.isUserInteractionEnabled = false
         yardButton.translatesAutoresizingMaskIntoConstraints = false
-        yardButton.addTarget(self, action: #selector(openYard), for: .touchUpInside)
         view.addSubview(yardButton)
-
         NSLayoutConstraint.activate([
             yardButton.bottomAnchor.constraint(equalTo: hammerButton.topAnchor, constant: -12),
             yardButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            yardButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 240)
+            yardButton.heightAnchor.constraint(equalToConstant: 1),
+            yardButton.widthAnchor.constraint(equalToConstant: 1)
         ])
+
+        setupNailTab()
+    }
+
+    /// Cute nail doodle peeking from the screen edge opposite the hammer.
+    func setupNailTab() {
+        nailTabContainer = UIView()
+        nailTabContainer.translatesAutoresizingMaskIntoConstraints = false
+        nailTabContainer.isAccessibilityElement = false
+        view.addSubview(nailTabContainer)
+
+        nailTabButton = UIButton(type: .custom)
+        nailTabButton.setImage(DesignArt.icon(.nail, size: 52), for: .normal)
+        nailTabButton.backgroundColor = DesignPalette.card
+        DesignChrome.applyContinuousCorners(nailTabButton, radius: 18)
+        nailTabButton.layer.borderWidth = DesignStroke.soft
+        nailTabButton.layer.borderColor = DesignPalette.borderStrong.cgColor
+        DesignShadow.softPill(on: nailTabButton.layer)
+        DesignMotion.attachPressAnimation(to: nailTabButton)
+        nailTabButton.translatesAutoresizingMaskIntoConstraints = false
+        nailTabButton.accessibilityLabel = "Shop"
+        nailTabButton.accessibilityHint = "Opens Yard upgrades and Jobsite Shop"
+        nailTabButton.accessibilityIdentifier = "nailShopTab"
+        nailTabButton.addTarget(self, action: #selector(openYard), for: .touchUpInside)
+        nailTabContainer.addSubview(nailTabButton)
+
+        nailTabBadge = UILabel()
+        nailTabBadge.font = DesignTypography.roundedFixed(size: 11, weight: .heavy)
+        nailTabBadge.textColor = .white
+        nailTabBadge.textAlignment = .center
+        nailTabBadge.backgroundColor = DesignPalette.warmOrange
+        nailTabBadge.layer.cornerRadius = 9
+        nailTabBadge.clipsToBounds = true
+        nailTabBadge.isHidden = true
+        nailTabBadge.isAccessibilityElement = false
+        nailTabBadge.translatesAutoresizingMaskIntoConstraints = false
+        nailTabButton.addSubview(nailTabBadge)
+
+        nailTabLeading = nailTabContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: -8)
+        nailTabTrailing = nailTabContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: 8)
+        NSLayoutConstraint.activate([
+            nailTabContainer.centerYAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerYAnchor, constant: 40),
+            nailTabContainer.widthAnchor.constraint(equalToConstant: 56),
+            nailTabContainer.heightAnchor.constraint(equalToConstant: 64),
+            nailTabButton.topAnchor.constraint(equalTo: nailTabContainer.topAnchor),
+            nailTabButton.bottomAnchor.constraint(equalTo: nailTabContainer.bottomAnchor),
+            nailTabButton.leadingAnchor.constraint(equalTo: nailTabContainer.leadingAnchor),
+            nailTabButton.trailingAnchor.constraint(equalTo: nailTabContainer.trailingAnchor),
+            nailTabBadge.topAnchor.constraint(equalTo: nailTabButton.topAnchor, constant: 4),
+            nailTabBadge.trailingAnchor.constraint(equalTo: nailTabButton.trailingAnchor, constant: -4),
+            nailTabBadge.widthAnchor.constraint(greaterThanOrEqualToConstant: 18),
+            nailTabBadge.heightAnchor.constraint(equalToConstant: 18)
+        ])
+        applyNailTabEdge(for: PlayerFeedbackPreferences.hammerSide)
+    }
+
+    func applyNailTabEdge(for hammerSide: HammerSide) {
+        guard nailTabContainer != nil else { return }
+        let edge = NailTabEdge.opposite(of: hammerSide)
+        nailTabLeading.isActive = false
+        nailTabTrailing.isActive = false
+        switch edge {
+        case .leading:
+            nailTabLeading.isActive = true
+            nailTabContainer.transform = CGAffineTransform(rotationAngle: -.pi / 10)
+        case .trailing:
+            nailTabTrailing.isActive = true
+            nailTabContainer.transform = CGAffineTransform(rotationAngle: .pi / 10)
+        }
+        nailTabButton.accessibilityValue = edge == .leading ? "Left edge" : "Right edge"
+    }
+
+    func refreshNailTabBadge() {
+        guard nailTabBadge != nil, gameModel != nil else { return }
+        let affordable = NextGoalAdvisor.cue(for: gameModel).detail.contains("Open Yard")
+            || NextGoalAdvisor.cue(for: gameModel).detail.contains("Ready")
+        nailTabBadge.isHidden = !affordable
+        nailTabBadge.text = affordable ? "!" : nil
     }
 
     /// Compact Phase 3 cues: Next Goal workshop tag, Foreman Rush ribbon, Golden Nail catch.
@@ -1162,8 +1242,9 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
     /// Repositions the hammer for Right- or Left-Handed play without rebuilding geometry.
     func applyHammerSide(_ side: HammerSide) {
-        guard hammerNode != nil, let pivotNode = hammerNode.childNodes.first else { return }
         activeHammerSide = side
+        applyNailTabEdge(for: side)
+        guard hammerNode != nil, let pivotNode = hammerNode.childNodes.first else { return }
         pivotNode.removeAction(forKey: hammerAnimationKey)
         // Disable implicit actions so the flip is immediate under a covering page sheet.
         SCNTransaction.begin()
@@ -1301,14 +1382,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     
     // --- NEW: Helper to present Shop ---
     private func presentShop(manager: StoreManager) {
-        let shopVC = ShopViewController()
-        shopVC.storeManager = manager // Pass the instance
-
-        // Embed in a Navigation Controller for the title bar and close button
-        let navController = UINavigationController(rootViewController: shopVC)
-        ConstructionTheme.applyReadableNavigationBar(to: navController)
-        navController.modalPresentationStyle = .pageSheet // Or .formSheet etc.
-        self.present(navController, animated: true, completion: nil)
+        presentShopHub(startingAt: .jobsite, yardTab: .handles)
     }
     
     // --- NEW: Helper for simple alerts ---
@@ -1888,30 +1962,31 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     func refreshHUD() {
         guard bucksLabel != nil else { return }
         let state = gameModel.state
-        bucksLabel.text = "\(ConstructionTheme.formatBucks(state.builderBucks)) Builder Bucks"
-        let nails = ConstructionTheme.formatBucks(state.totalNailsHammered)
-        // Shorter label once Blueprints exist, so the line never runs under the menu button.
-        nailsLabel.text = state.totalBlueprintsEarned > 0
-            ? "Nails: \(nails) · Blueprints: \(state.blueprints)/\(state.totalBlueprintsEarned)"
-            : "Nails Hammered: \(nails)"
-        let wood = gameModel.currentWoodSpecies.displayName
-        // Foreman Rush uses its own amber pill — keep the rate line clean.
-        rateLabel.text = "\(ConstructionTheme.formatNailsPerSecond(gameModel.nailsPerSecond))/s · \(gameModel.nailsPerHit) per hit · \(GameCatalog.handle(at: state.handleTier).name) · \(wood)"
+        bucksLabel.text = ShortNumberFormatter.string(state.builderBucks)
+        bucksLabel.accessibilityLabel = "\(ShortNumberFormatter.spoken(state.builderBucks)) Builder Bucks"
+        rateLabel.text = "\(ShortNumberFormatter.rate(gameModel.nailsPerSecond)) · \(ShortNumberFormatter.string(gameModel.nailsPerHit))/hit"
+        rateLabel.accessibilityLabel = "\(ShortNumberFormatter.rate(gameModel.nailsPerSecond)) idle, \(gameModel.nailsPerHit) per hit"
 
         if let job = gameModel.currentJob {
-            let title = gameModel.isOnWorkOrder ? job.name : "Job: \(job.name)"
-            jobLabel.text = "\(title)  (\(state.currentJobProgress)/\(job.nailsRequired))"
+            let pct = ShortNumberFormatter.progress(
+                current: state.currentJobProgress,
+                total: job.nailsRequired,
+                asPercent: true
+            )
+            jobLabel.text = "\(job.name) · \(pct)"
+            jobLabel.accessibilityLabel = "\(job.name), \(pct) complete"
             let progress = Float(state.currentJobProgress) / Float(max(job.nailsRequired, 1))
             jobProgressView.setProgress(progress, animated: true)
             jobProgressView.isHidden = false
         } else {
-            jobLabel.text = "All contractor jobs complete! Keep hammering for the leaderboard."
+            jobLabel.text = "Jobs done"
             jobProgressView.setProgress(1, animated: true)
         }
 
         refreshNextGoalCue()
         refreshForemanRushHUD()
         refreshGoldenNailHUD()
+        refreshNailTabBadge()
         syncBoardWoodSpeciesIfNeeded()
         syncWorkshopHelpers()
     }
@@ -2176,19 +2251,32 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     }
 
     @objc func openYard() {
-        presentYard(startingAt: .handles)
+        presentShopHub(startingAt: .yard, yardTab: .handles)
     }
 
-    /// The goal button opens the tab that holds the goal it names.
+    /// The goal button opens the Yard tab that holds the goal it names.
     @objc func openYardForNextGoal() {
-        presentYard(startingAt: ProgressionReveal.tab(for: NextGoalAdvisor.cue(for: gameModel).kind))
+        presentShopHub(
+            startingAt: .yard,
+            yardTab: ProgressionReveal.tab(for: NextGoalAdvisor.cue(for: gameModel).kind)
+        )
     }
 
-    private func presentYard(startingAt tab: YardTab) {
-        let yard = YardViewController(gameModel: gameModel)
-        yard.initialTab = tab
-        yard.delegate = self
-        let nav = UINavigationController(rootViewController: yard)
+    @objc func openProgressOverview() {
+        let progress = ProgressOverviewViewController(gameModel: gameModel)
+        let nav = UINavigationController(rootViewController: progress)
+        presentJobsiteSheet(nav)
+    }
+
+    private func presentShopHub(startingAt segment: ShopHubSegment, yardTab: YardTab) {
+        let hub = ShopHubViewController(
+            gameModel: gameModel,
+            storeManager: storeManager,
+            startingAt: segment,
+            yardTab: yardTab
+        )
+        hub.delegate = self
+        let nav = UINavigationController(rootViewController: hub)
         presentJobsiteSheet(nav)
     }
 
@@ -2272,15 +2360,15 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         }
         nav.presentationController?.delegate = self
         menuButton?.isHidden = true
+        nailTabContainer?.isHidden = true
         present(nav, animated: true)
     }
 
     func restoreJobsiteChrome() {
         menuButton?.isHidden = false
+        nailTabContainer?.isHidden = false
         // Page sheets can pause SceneKit updates; re-sync after dismiss so Left/Right always matches Settings.
-        if hammerNode != nil {
-            applyHammerSide(PlayerFeedbackPreferences.hammerSide)
-        }
+        applyHammerSide(PlayerFeedbackPreferences.hammerSide)
     }
 
     func announceJobCompletions(_ jobs: [JobDefinition], bucks: Int) {
@@ -2689,17 +2777,27 @@ extension GameViewController: UIAdaptivePresentationControllerDelegate {
     }
 }
 
-extension GameViewController: YardViewControllerDelegate {
-    func yardDidChangeGameState() {
+extension GameViewController: ShopHubViewControllerDelegate {
+    func shopHubDidChangeGameState() {
         refreshHUD()
         updateNailDepth(animated: true, presentFreshNail: false)
         persistGame()
     }
 
-    func yardDidRequestBlueprintRenovation() {
+    func shopHubDidRequestBlueprintRenovation() {
         refreshHUD()
         updateNailDepth(animated: false, presentFreshNail: true)
         persistGame()
+    }
+}
+
+extension GameViewController: YardViewControllerDelegate {
+    func yardDidChangeGameState() {
+        shopHubDidChangeGameState()
+    }
+
+    func yardDidRequestBlueprintRenovation() {
+        shopHubDidRequestBlueprintRenovation()
     }
 }
 

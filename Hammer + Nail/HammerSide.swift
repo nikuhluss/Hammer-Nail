@@ -75,3 +75,17 @@ extension Notification.Name {
     /// Posted on the main thread when Jobsite Settings changes hammer side.
     static let hammerSideDidChange = Notification.Name("HammerNail.hammerSideDidChange")
 }
+
+/// Where the Shop nail tab peeks from — always opposite the hammer.
+enum NailTabEdge: Equatable {
+    case leading
+    case trailing
+
+    /// Hammer on the right → nail peeks from the left, and vice versa.
+    static func opposite(of hammerSide: HammerSide) -> NailTabEdge {
+        switch hammerSide {
+        case .right: return .leading
+        case .left: return .trailing
+        }
+    }
+}
