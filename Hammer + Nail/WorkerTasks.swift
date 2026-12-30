@@ -36,7 +36,10 @@ enum WorkerTask: String, CaseIterable, Equatable {
 
     /// Swaps the worker's arm, tool, and workpiece. `facing` is 1 or -1: the side the tool is on.
     func start(on worker: SCNNode, facing: Float, animated: Bool) {
-        worker.childNodes.filter { $0.name?.hasPrefix(Self.nodeName) == true }.forEach { $0.removeFromParentNode() }
+        for old in worker.childNodes where old.name?.hasPrefix(Self.nodeName) == true {
+            old.enumerateHierarchy { node, _ in node.removeAllActions() }
+            old.removeFromParentNode()
+        }
         let node = SCNNode()
         node.name = "\(Self.nodeName).\(rawValue)"
         build(in: node, facing: facing, animated: animated)
@@ -47,18 +50,6 @@ enum WorkerTask: String, CaseIterable, Equatable {
             child.categoryBitMask = HelperWorkshopNodes.categoryBitMask
         }
         worker.addChildNode(node)
-    }
-
-    /// Runs for as long as the worker is on site.
-    static func keepBusy(_ worker: SCNNode, facing: Float) {
-        let swap = SCNAction.run { worker in
-            let others = worker.parent?.childNodes.filter { $0 !== worker } ?? []
-            var random = SystemRandomNumberGenerator()
-            next(after: current(of: worker), busy: Set(others.compactMap(current)), using: &random)
-                .start(on: worker, facing: facing, animated: true)
-        }
-        let work = SCNAction.wait(duration: duration, withRange: spread)
-        worker.runAction(.repeatForever(.sequence([work, swap])), forKey: "tasks")
     }
 
     // MARK: - Tools and motion
@@ -141,6 +132,33 @@ enum WorkerTask: String, CaseIterable, Equatable {
 
     private func add(_ geometry: SCNGeometry, _ color: UIColor, at position: SCNVector3, in root: SCNNode) -> SCNNode {
         HelperWorkshopNodes.part(geometry, color, at: position, in: root)
+    }
+}
+
+/// Decides who changes task, and when. Call it from the idle tick, on the main thread.
+/// Never swap tasks from an `SCNAction`: those run on SceneKit's render thread, in the middle of
+/// stepping the very nodes a swap removes.
+struct WorkerShift {
+    private var due: [String: Date] = [:]
+
+    /// Moves at most one worker to a new task, so the work is spread over several ticks.
+    mutating func tick(in scene: SCNScene, now: Date) {
+        guard let root = scene.rootNode.childNode(withName: HelperWorkshopNodes.rootName, recursively: false) else { return }
+        var random = SystemRandomNumberGenerator()
+        let workers = root.childNodes.filter { WorkerTask.current(of: $0) != nil }
+        var hasSwapped = false
+        for worker in workers {
+            guard let name = worker.name else { continue }
+            if let time = due[name], now < time { continue }
+            if due[name] != nil {
+                guard !hasSwapped else { continue }
+                hasSwapped = true
+                let busy = Set(workers.filter { $0 !== worker }.compactMap(WorkerTask.current))
+                WorkerTask.next(after: WorkerTask.current(of: worker), busy: busy, using: &random)
+                    .start(on: worker, facing: worker.position.x < 0 ? -1 : 1, animated: true)
+            }
+            due[name] = now.addingTimeInterval(WorkerTask.duration + .random(in: -0.5...0.5) * WorkerTask.spread)
+        }
     }
 }
 

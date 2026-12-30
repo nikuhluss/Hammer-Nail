@@ -206,9 +206,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         GamePersistence.channel = channel
         gameModel.replaceState(GamePersistence.load() ?? .fresh())
         syncProEntitlement()
-        if let offline = gameModel.applyOfflineProgress(), offline.nailsEarned > 0 {
-            pendingOfflineSummary = offline
-        }
+        pendingOfflineSummary = nil
+        queueShiftReport(gameModel.applyOfflineProgress())
         resetBoard()
         persistGame()
     }
@@ -471,9 +470,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             let offline = gameModel.applyOfflineProgress()
             refreshHUD()
             updateNailDepth(animated: false, presentFreshNail: false)
-            if let offline, offline.nailsEarned > 0 || offline.builderBucksEarned > 0 {
-                pendingOfflineSummary = offline
-            }
+            queueShiftReport(offline)
             persistGame()
             if !DemoScreenshotSeed.isLiveBoard { performiCloudSync(showToast: false) }
         }
@@ -2021,6 +2018,9 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         JobsiteProject.sync(in: scnScene, progress: Double(gameModel.state.currentJobProgress) / Double(max(1, needed)))
     }
 
+    /// Who on the crew changes task next.
+    private var workerShift = WorkerShift()
+
     func startIdleTimer() {
         idleTimer?.invalidate()
         if DemoScreenshotSeed.isEnabled {
@@ -2062,6 +2062,10 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             refreshHUD()
         }
 
+        if activeTab == .build, !UIAccessibility.isReduceMotionEnabled {
+            workerShift.tick(in: scnScene, now: now)
+        }
+
         let nailsBefore = gameModel.state.totalNailsHammered
         let result = gameModel.tick(delta: delta)
         if result.nailsAdded > 0 {
@@ -2100,9 +2104,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         persistGame()
         startIdleTimer()
         startAutosaveTimer()
-        if let offline, offline.nailsEarned > 0 || offline.builderBucksEarned > 0 {
-            pendingOfflineSummary = pendingOfflineSummary?.merged(with: offline) ?? offline
-        }
+        queueShiftReport(offline)
         presentReturnSurfacesIfNeeded()
         Task {
             await storeManager.updatePurchasedStatus()
@@ -2416,6 +2418,11 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         guard activeTab == .build else { return }
 
         hammerAction()
+    }
+
+    private func queueShiftReport(_ summary: OfflineProgressSummary?) {
+        guard let summary, summary.nailsEarned > 0, summary.secondsAway >= WelcomeBackViewController.minimumSecondsAway else { return }
+        pendingOfflineSummary = pendingOfflineSummary?.merged(with: summary) ?? summary
     }
 
     /// The shift report. Runs from the idle tick too, so it waits for covering screens to close.

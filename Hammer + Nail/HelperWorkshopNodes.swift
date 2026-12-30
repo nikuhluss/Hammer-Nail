@@ -101,7 +101,6 @@ enum HelperWorkshopNodes {
                         let facing: Float = placement.position.x < 0 ? -1 : 1
                         let tasks = WorkerTask.allCases
                         tasks[(person * 2 + copy) % tasks.count].start(on: figure, facing: facing, animated: isMoving)
-                        if isMoving { WorkerTask.keepBusy(figure, facing: facing) }
                     } else if isMoving {
                         applyIdleBob(to: figure, phase: Double(typeIndex * 2 + copy) * 0.37)
                     }

@@ -63,7 +63,7 @@ struct StoreCopyTests {
             completedJobNames: []
         )
         let notes = WelcomeBackViewController.notes(for: capped)
-        #expect(notes.first?.contains("Offline cap applied") == true)
+        #expect(notes.first?.contains("then went home") == true)
 
         let full = OfflineProgressSummary(
             secondsAway: 3_600,
@@ -74,7 +74,7 @@ struct StoreCopyTests {
             completedJobNames: ["Hang a Picture Frame"]
         )
         let fullNotes = WelcomeBackViewController.notes(for: full)
-        #expect(fullNotes.contains { $0.contains("Full offline shift") })
+        #expect(fullNotes.count == 1)
         #expect(fullNotes.contains { $0.contains("Hang a Picture Frame") })
     }
 

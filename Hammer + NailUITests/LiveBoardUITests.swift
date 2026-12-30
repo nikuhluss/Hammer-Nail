@@ -50,10 +50,10 @@ final class LiveBoardUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 4)
             app.activate()
             XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
-            let back = app.buttons["Back to the Board"]
-            XCTAssertTrue(back.waitForExistence(timeout: 10), "Shift report missing after coming back")
-            back.tap()
-            XCTAssertTrue(back.waitForNonExistence(timeout: 10), "Back to the Board did nothing")
+            // A break this short pays without a card.
+            app.buttons["tab.build"].tap()
+            XCTAssertTrue(app.buttons["Hammer"].waitForExistence(timeout: 10), "Something is covering the board")
+            app.buttons["Hammer"].tap()
         }
         XCTAssertEqual(app.state, .runningForeground, "The game crashed")
     }

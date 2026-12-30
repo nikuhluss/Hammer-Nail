@@ -92,6 +92,26 @@ struct HelperWorkshopNodesTests {
         }
     }
 
+    @Test func theShiftMovesOneWorkerAtATimeAndKeepsEveryoneBusy() {
+        let scene = SCNScene()
+        HelperWorkshopNodes.sync(in: scene, helperCounts: fullCrew)
+        let workers = figures(in: scene).filter { WorkerTask.current(of: $0) != nil }
+        var shift = WorkerShift()
+        var changes = 0
+        let start = Date(timeIntervalSinceReferenceDate: 0)
+        for step in 0..<2_400 { // Ten minutes of idle ticks.
+            let before = workers.map(WorkerTask.current)
+            shift.tick(in: scene, now: start.addingTimeInterval(Double(step) * 0.25))
+            let after = workers.map(WorkerTask.current)
+            let changed = zip(before, after).filter { $0 != $1 }.count
+            #expect(changed <= 1)
+            #expect(Set(after).count == workers.count)
+            changes += changed
+        }
+        // Six workers, about every seven seconds each.
+        #expect((350...700).contains(changes))
+    }
+
     @Test func swappingTasksLeavesOneToolAndStaysClearOfTheNail() throws {
         let scene = SCNScene()
         HelperWorkshopNodes.sync(in: scene, helperCounts: ["apprentice": 10])

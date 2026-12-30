@@ -15,6 +15,9 @@ protocol WelcomeBackViewControllerDelegate: AnyObject {
 final class WelcomeBackViewController: UIViewController {
     weak var delegate: WelcomeBackViewControllerDelegate?
 
+    /// Shorter breaks still pay, but don't interrupt.
+    static let minimumSecondsAway: TimeInterval = 60
+
     private let summary: OfflineProgressSummary
     private let clipboard = UIView()
     private let titleLabel = UILabel()
@@ -205,10 +208,8 @@ final class WelcomeBackViewController: UIViewController {
         var notes: [String] = []
         if summary.cappedSeconds < summary.secondsAway {
             notes.append(
-                "Offline cap applied: crew worked \(ConstructionTheme.formatDuration(summary.cappedSeconds)) of \(ConstructionTheme.formatDuration(summary.secondsAway)) away. Raise the cap with Pro Hammer or Offline Crew perks."
+                "The crew worked \(ConstructionTheme.formatDuration(summary.cappedSeconds)) of the \(ConstructionTheme.formatDuration(summary.secondsAway)), then went home."
             )
-        } else {
-            notes.append("Full offline shift counted — no cap truncated this report.")
         }
         if summary.jobsCompleted > 0 {
             let listed = summary.completedJobNames.prefix(3)
