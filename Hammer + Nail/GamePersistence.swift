@@ -29,7 +29,7 @@ enum GamePersistence {
         get {
             locked {
                 if _directoryOverride != nil { return _testChannel }
-                if DemoScreenshotSeed.isEnabled { return .live }
+                if DemoScreenshotSeed.usesDemoSave { return .live }
                 return UserDefaults.standard.string(forKey: channelKey).flatMap(SaveChannel.init(rawValue:)) ?? .live
             }
         }
@@ -131,7 +131,7 @@ enum GamePersistence {
                 return directoryOverride
             }
             // ASC screenshot UI tests use an isolated folder so real player saves are untouched.
-            if DemoScreenshotSeed.isEnabled {
+            if DemoScreenshotSeed.usesDemoSave {
                 return DemoScreenshotSeed.isolatedDirectory
             }
             let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -159,7 +159,7 @@ enum GamePersistence {
             }
             return directoryOverride
         }
-        if DemoScreenshotSeed.isEnabled {
+        if DemoScreenshotSeed.usesDemoSave {
             return DemoScreenshotSeed.isolatedDirectory
         }
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -185,6 +185,9 @@ enum GamePersistence {
             if DemoScreenshotSeed.isEnabled {
                 // Always seed the demo board for ASC screenshots; never read production saves.
                 return GameState.migrated(from: DemoScreenshotSeed.makeState())
+            }
+            if DemoScreenshotSeed.isLiveBoard {
+                return GameState.migrated(from: DemoScreenshotSeed.makeLiveState())
             }
             switch loadDetailedUnlocked(channel ?? self.channel) {
             case .loaded(let state), .recoveredFromBackup(let state):

@@ -455,7 +455,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             HammerFeedbackPlayer.shared.prepare()
         }
 
-        if !isStill {
+        if !isStill, !DemoScreenshotSeed.isLiveBoard {
             authenticateLocalPlayer()
         }
         if !isStill {
@@ -475,7 +475,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
                 pendingOfflineSummary = offline
             }
             persistGame()
-            performiCloudSync(showToast: false)
+            if !DemoScreenshotSeed.isLiveBoard { performiCloudSync(showToast: false) }
         }
 
         if !isStill {

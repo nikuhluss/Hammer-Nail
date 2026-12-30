@@ -32,6 +32,28 @@ enum DemoScreenshotSeed {
         #endif
     }()
 
+    /// Debug builds only: plays the demo save for real, with timers, saving, and a moving 3D board.
+    /// Screenshots freeze all of that, so `LiveBoardUITests` uses this to catch crashes and hangs.
+    static let liveBoardArgument = "-LiveBoard"
+    static let isLiveBoard: Bool = {
+        #if DEBUG
+        return ProcessInfo.processInfo.arguments.contains(liveBoardArgument)
+        #else
+        return false
+        #endif
+    }()
+
+    /// The player's own save is out of reach.
+    static var usesDemoSave: Bool { isEnabled || isLiveBoard }
+
+    /// The demo save with every helper hired, left alone for two minutes.
+    static func makeLiveState(now: Date = Date()) -> GameState {
+        var state = makeState(now: now)
+        for helper in GameCatalog.helpers { state.helperCounts[helper.id] = 30 }
+        state.lastSaveDate = now.addingTimeInterval(-120)
+        return state
+    }
+
     /// Isolated save directory under Application Support — never the production folder.
     static var isolatedDirectory: URL {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first

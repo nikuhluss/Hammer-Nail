@@ -70,3 +70,4 @@ __pycache__/
 # Generated App Store screenshot xcresults (PNGs under asc_screenshots may be committed after capture)
 ci_scripts/asc_screenshots/*.xcresult/
 ci_scripts/asc_screenshots/**/*.xcresult/
+live-board/
