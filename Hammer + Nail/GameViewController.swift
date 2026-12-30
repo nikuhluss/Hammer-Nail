@@ -2686,7 +2686,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     }
 
     deinit {
-        stopAutoHammering()
+        // Views may never have loaded, so stop the timer without touching the button.
+        autoHammerTimer?.invalidate()
         idleTimer?.invalidate()
         NotificationCenter.default.removeObserver(self)
         print("GameViewController deinitialized")
