@@ -60,7 +60,7 @@ enum DemoScreenshotSeed {
         let jobIDs = GameCatalog.jobs.map(\.id)
         let achievements = AchievementID.allCases.map(\.rawValue)
 
-        return GameState(
+        var state = GameState(
             schemaVersion: GameState.currentSchemaVersion,
             totalNailsHammered: 62_000_000,
             runNailsHammered: 60_800_000,
@@ -89,5 +89,21 @@ enum DemoScreenshotSeed {
             equippedBoardStainID: EarnableCosmeticCatalog.defaultBoardStainID,
             unlockedAchievementIDs: achievements
         )
+        state.ownedUpgradeIDs = [
+            "apprentice.1", "nailgun.1", "framing.1", "swing.1", "swing.2", "all.1", "pride.1", "golden.1",
+        ]
+        state.unlockedSkillNodeIDs = [
+            SkillNodeID.powerSwings, .shopDog, .fetch, .freshPaint, .bulkSupplier, .keptTool, .seasonCalendar,
+        ].map(\.rawValue)
+        state.keptUpgradeIDs = ["swing.2"]
+        state.powerCharges = 42
+        state.dogLevel = 2
+        state.dogTrick = .sniff
+        state.activeSeason = .summer
+        state.lifetimeTaps = 8_400
+        state.lifetimeHandNails = 9_600_000
+        state.gameStartedAt = now.addingTimeInterval(-12 * 86_400)
+        state.runStartedAt = now.addingTimeInterval(-3_100)
+        return state
     }
 }

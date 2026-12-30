@@ -32,16 +32,18 @@ struct HelperDefinition: Equatable, Identifiable {
     let blurb: String
 }
 
-/// How many helpers to buy in one tap from the Contractor Yard.
+/// How many helpers to buy in one tap from the Store.
 enum HelperBuyQuantity: Int, CaseIterable, Equatable {
     case one = 1
     case ten = 10
+    case hundred = 100
     case max = 0
 
     var title: String {
         switch self {
         case .one: return "×1"
         case .ten: return "×10"
+        case .hundred: return "×100"
         case .max: return "Max"
         }
     }
@@ -88,6 +90,7 @@ struct BlueprintRenovationPreview: Equatable {
 enum GameCatalog {
     /// Cookie Clicker-style cost growth per helper owned.
     static let helperCostGrowth: Double = 1.15
+    static let helperCostCeiling: Double = 1e17
 
     static let offlineCapSeconds: TimeInterval = 8 * 60 * 60
     static let proOfflineCapSeconds: TimeInterval = 16 * 60 * 60
@@ -123,9 +126,12 @@ enum GameCatalog {
         HelperDefinition(id: "framing", name: "Framing Crew", baseCost: 1_000, nailsPerSecond: 15.0, blurb: "Three carpenters, one rhythm."),
         HelperDefinition(id: "pneumatic", name: "Pneumatic Rig", baseCost: 5_000, nailsPerSecond: 75.0, blurb: "Compressor, hose, and serious throughput."),
         HelperDefinition(id: "crane", name: "Crane Crew", baseCost: 22_000, nailsPerSecond: 300.0, blurb: "Heavy lift team for the biggest builds."),
+        HelperDefinition(id: "sawmill", name: "Sawmill", baseCost: 90_000, nailsPerSecond: 1_500.0, blurb: "Logs in, lumber out, sawdust everywhere."),
+        HelperDefinition(id: "prefab", name: "Prefab Factory", baseCost: 600_000, nailsPerSecond: 9_000.0, blurb: "Whole walls roll off the line."),
+        HelperDefinition(id: "robots", name: "Robot Line", baseCost: 5_000_000, nailsPerSecond: 65_000.0, blurb: "They never stop. They never blink."),
     ]
 
-    /// Job lengths are fitted with `ci_scripts/pacing_sim.py` so each chapter takes a little
+    /// Job lengths are fitted with PacingSimulationTests so each chapter takes a little
     /// longer than the one before and the first renovation lands near 40 minutes.
     /// See docs/pacing-analysis.md.
     static let jobs: [JobDefinition] = [
@@ -219,6 +225,8 @@ enum GameCatalog {
     static func helperCost(id: String, owned: Int) -> Int {
         guard let helper = helper(id: id) else { return Int.max }
         let scaled = Double(helper.baseCost) * pow(helperCostGrowth, Double(max(0, owned)))
+        // Prices past this point are out of reach anyway, and would overflow Int.
+        guard scaled < helperCostCeiling else { return Int.max }
         return max(helper.baseCost, Int(scaled.rounded()))
     }
 
@@ -261,25 +269,18 @@ enum GameCatalog {
         budget: Int,
         buyQuantity: HelperBuyQuantity
     ) -> HelperBulkQuote {
-        switch buyQuantity {
-        case .one:
-            let cost = helperCost(id: id, owned: owned)
-            let affordable = cost != Int.max && budget >= cost
-            return HelperBulkQuote(quantity: 1, totalCost: cost, affordable: affordable)
-        case .ten:
-            let cost = helperBulkCost(id: id, owned: owned, quantity: 10)
-            let affordable = cost != Int.max && budget >= cost
-            return HelperBulkQuote(quantity: 10, totalCost: cost, affordable: affordable)
-        case .max:
-            let qty = maxAffordableHelpers(id: id, owned: owned, budget: budget)
-            if qty > 0 {
-                let cost = helperBulkCost(id: id, owned: owned, quantity: qty)
-                return HelperBulkQuote(quantity: qty, totalCost: cost, affordable: true)
+        if buyQuantity == .max {
+            let quantity = maxAffordableHelpers(id: id, owned: owned, budget: budget)
+            guard quantity > 0 else {
+                // Show the price of the next single hire so Max stays informative when broke.
+                return HelperBulkQuote(quantity: 0, totalCost: helperCost(id: id, owned: owned), affordable: false)
             }
-            // Show the price of the next single hire so Max stays informative when broke.
-            let next = helperCost(id: id, owned: owned)
-            return HelperBulkQuote(quantity: 0, totalCost: next, affordable: false)
+            let cost = helperBulkCost(id: id, owned: owned, quantity: quantity)
+            return HelperBulkQuote(quantity: quantity, totalCost: cost, affordable: true)
         }
+        let quantity = buyQuantity.rawValue
+        let cost = helperBulkCost(id: id, owned: owned, quantity: quantity)
+        return HelperBulkQuote(quantity: quantity, totalCost: cost, affordable: cost != Int.max && budget >= cost)
     }
 
     // MARK: - Crew milestones

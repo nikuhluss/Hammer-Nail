@@ -11,9 +11,10 @@ struct Phase4ProgressionTests {
         for id in AchievementID.allCases {
             #expect(id.gameCenterID.hasPrefix("com.app.Hammer_Nail.achievement."))
             #expect(!id.title.isEmpty)
-            #expect(id.points > 0)
+            // Only the twelve registered in App Store Connect carry points and get reported.
+            #expect((id.points > 0) == id.isOnGameCenter)
         }
-        #expect(AchievementID.allCases.count == 12)
+        #expect(AchievementID.gameCenterIDs.count == 12)
     }
 
     @Test func achievementThresholdsTrackMilestones() {

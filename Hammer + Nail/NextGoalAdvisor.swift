@@ -8,27 +8,28 @@
 import Foundation
 
 enum NextGoalAdvisor {
-    /// Nudges toward whatever just became available (renovation, perks, synergies, a new
-    /// helper type), then routine upgrades. Otherwise shows the closest unlock by progress.
+    /// Nudges toward whatever just became available (renovation, tree nodes, synergies,
+    /// upgrades, a new helper type), then routine upgrades. Otherwise shows the closest unlock by progress.
     static func cue(for model: GameModel) -> NextGoalCue {
         var affordable: [(priority: Int, cost: Int, cue: NextGoalCue)] = []
         var upcoming: [(progress: Double, remainingHint: Int, cue: NextGoalCue)] = []
 
         // Next handle
         if let next = model.nextHandle {
-            let canAfford = model.state.builderBucks >= next.cost
+            let price = model.upgradePrice(next.cost)
+            let canAfford = model.state.builderBucks >= price
             let cue = NextGoalCue(
-                kind: .handle(name: next.name, cost: next.cost),
+                kind: .handle(name: next.name, cost: price),
                 title: "Next: \(next.name)",
                 detail: canAfford
-                    ? "\(ConstructionTheme.formatBucks(next.cost)) Builder Bucks · Open Yard"
-                    : "Need \(ConstructionTheme.formatBucks(next.cost)) Builder Bucks",
-                progress: canAfford ? nil : progressToward(cost: next.cost, have: model.state.builderBucks)
+                    ? "\(ConstructionTheme.formatBucks(price)) Builder Bucks · In the Store"
+                    : "Need \(ConstructionTheme.formatBucks(price)) Builder Bucks",
+                progress: canAfford ? nil : progressToward(cost: price, have: model.state.builderBucks)
             )
             if canAfford {
-                affordable.append((0, next.cost, cue))
+                affordable.append((0, price, cue))
             } else {
-                upcoming.append((progressToward(cost: next.cost, have: model.state.builderBucks), next.cost, cue))
+                upcoming.append((progressToward(cost: price, have: model.state.builderBucks), price, cue))
             }
         }
 
@@ -50,7 +51,7 @@ enum NextGoalAdvisor {
                 kind: .helper(name: helper.name, cost: helper.cost),
                 title: newHelper == nil ? "Hire \(helper.name)" : "New helper: \(helper.name)",
                 detail: canAfford
-                    ? "\(ConstructionTheme.formatBucks(helper.cost)) Builder Bucks · Open Yard"
+                    ? "\(ConstructionTheme.formatBucks(helper.cost)) Builder Bucks · In the Store"
                     : "Need \(ConstructionTheme.formatBucks(helper.cost)) Builder Bucks",
                 progress: canAfford ? nil : progressToward(cost: helper.cost, have: model.state.builderBucks)
             )
@@ -61,52 +62,58 @@ enum NextGoalAdvisor {
             }
         }
 
-        // Affordable synergy
-        for synergy in Phase3Catalog.crewSynergies {
-            let owned = model.state.unlockedSynergies.contains(synergy.id.rawValue)
-            guard !owned else { continue }
-            let prereqsMet = synergy.prerequisites.allSatisfy {
-                (model.state.helperCounts[$0.helperID] ?? 0) >= $0.ownedRequired
+        // Synergies and regular upgrades that are unlocked
+        for item in model.availableUpgrades {
+            let price = model.price(of: item)
+            let canAfford = model.state.builderBucks >= price
+            let kind: NextGoalKind
+            let priority: Int
+            switch item {
+            case .handle: continue // Covered above.
+            case .synergy:
+                kind = .synergy(name: item.name, cost: price)
+                priority = -2
+            case .upgrade:
+                kind = .upgrade(name: item.name, cost: price)
+                priority = -1
             }
-            let canAfford = prereqsMet && model.state.builderBucks >= synergy.cost
+            let progress = progressToward(cost: price, have: model.state.builderBucks)
             let cue = NextGoalCue(
-                kind: .synergy(name: synergy.displayName, cost: synergy.cost),
-                title: synergy.displayName,
+                kind: kind,
+                title: item.name,
                 detail: canAfford
-                    ? "\(ConstructionTheme.formatBucks(synergy.cost)) Builder Bucks · Open Yard"
-                    : prereqsMet
-                        ? "Need \(ConstructionTheme.formatBucks(synergy.cost)) Builder Bucks"
-                        : "Crew prerequisites",
-                progress: prereqsMet && !canAfford ? progressToward(cost: synergy.cost, have: model.state.builderBucks) : nil
+                    ? "\(ConstructionTheme.formatBucks(price)) Builder Bucks · In the Store"
+                    : "Need \(ConstructionTheme.formatBucks(price)) Builder Bucks",
+                progress: canAfford ? nil : progress
             )
             if canAfford {
-                affordable.append((-2, synergy.cost, cue))
-            } else if prereqsMet {
-                upcoming.append((progressToward(cost: synergy.cost, have: model.state.builderBucks), synergy.cost, cue))
+                affordable.append((priority, price, cue))
+            } else {
+                upcoming.append((progress, price, cue))
             }
         }
 
-        // Affordable blueprint perk rank
-        for perk in Phase3Catalog.blueprintPerks {
-            let rank = model.blueprintPerkRank(perk.id)
-            guard rank < perk.maxRank else { continue }
-            let nextRank = rank + 1
-            guard let cost = Phase3Catalog.perkRankCost(id: perk.id, nextRank: nextRank) else { continue }
-            let canAfford = model.state.blueprints >= cost
+        // Blueprint tree
+        for node in SkillTreeCatalog.nodes {
+            let status = SkillTreeCatalog.status(node.id, in: model.state)
+            guard status == .available || status == .tooExpensive,
+                  let cost = SkillTreeCatalog.nextCost(node.id, in: model.state) else { continue }
+            let canAfford = status == .available
+            let progress = progressToward(cost: cost, have: model.state.blueprints)
             let cue = NextGoalCue(
-                kind: .blueprintPerk(name: perk.id.displayName, cost: cost),
-                title: perk.id.displayName,
+                kind: .blueprintPerk(name: node.title, cost: cost),
+                title: node.title,
                 detail: canAfford
-                    ? "\(cost) Blueprint\(cost == 1 ? "" : "s") · Open Yard"
+                    ? "\(cost) Blueprint\(cost == 1 ? "" : "s") · Open the tree"
                     : "Need \(cost) Blueprint\(cost == 1 ? "" : "s")",
-                progress: canAfford ? nil : progressToward(cost: cost, have: model.state.blueprints)
+                progress: canAfford ? nil : progress
             )
             if canAfford {
-                // Lead with perks early in a run. Leftover Blueprints later shouldn't hide upgrades.
+                // Lead with the tree early in a run. Leftover Blueprints later shouldn't hide upgrades.
                 let earlyInRun = model.state.currentJobIndex < 5
                 affordable.append((earlyInRun ? -3 : 3, cost, cue))
-            } else if model.state.blueprints > 0 || model.state.totalBlueprintsEarned > 0 {
-                upcoming.append((progressToward(cost: cost, have: model.state.blueprints), cost, cue))
+            } else {
+                upcoming.append((progress, cost, cue))
             }
         }
 
@@ -129,7 +136,7 @@ enum NextGoalAdvisor {
             let cue = NextGoalCue(
                 kind: .renovation,
                 title: "Renovate",
-                detail: "Ready · Open Yard",
+                detail: "Ready in Special",
                 progress: nil
             )
             let hint = RenovationSummary.timingHint(
@@ -163,7 +170,7 @@ enum NextGoalAdvisor {
     /// True for cues that introduce a newly available feature.
     static func isNudge(_ cue: NextGoalCue) -> Bool {
         switch cue.kind {
-        case .synergy, .blueprintPerk: return true
+        case .synergy, .upgrade, .blueprintPerk: return true
         case .helper: return cue.title.hasPrefix("New helper")
         default: return false
         }

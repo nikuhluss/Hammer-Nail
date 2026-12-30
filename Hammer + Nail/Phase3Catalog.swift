@@ -108,6 +108,7 @@ struct CrewSynergyDefinition: Equatable, Identifiable {
      case handle(name: String, cost: Int)
      case helper(name: String, cost: Int)
      case synergy(name: String, cost: Int)
+     case upgrade(name: String, cost: Int)
      case blueprintPerk(name: String, cost: Int)
      case renovation
      case milestone(helperName: String, owned: Int, needed: Int)
@@ -183,7 +184,7 @@ struct CrewSynergyDefinition: Equatable, Identifiable {
              id: .crewDiscount,
              maxRank: 5,
              rankCosts: [1, 2, 3, 4, 5],
-             blurb: "Permanent discount when hiring helpers in the Yard."
+             blurb: "Permanent discount when hiring helpers."
          ),
      ]
 

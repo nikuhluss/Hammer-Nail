@@ -2,13 +2,11 @@ import Foundation
 import Testing
 @testable import HammerAndNail
 
-/// Plays the real `GameModel` with the same strategy as `ci_scripts/pacing_sim.py`:
-/// 4 taps/s for 40 s, 20 s idle, 25% perfect strikes, best value per Builder Buck.
+/// Plays the real `GameModel` like an attentive player: 4 taps/s for 40 s, 20 s idle, 25% perfect strikes, best value per Builder Buck.
 final class PacingSimulation {
     private enum Purchase {
-        case handle
         case helper(String)
-        case synergy(CrewSynergyID)
+        case upgrade(StoreUpgradeItem)
     }
 
     private struct Option {
@@ -58,6 +56,7 @@ final class PacingSimulation {
         for job in result.jobsCompleted {
             if let index = GameCatalog.jobs.firstIndex(where: { $0.id == job.id }) { mark("job\(index)") }
         }
+        if !result.jobsCompleted.isEmpty { model.grantPendingCosmeticsAndAchievements() }
         if result.builderBucksEarned > 0 { buy() }
     }
 
@@ -76,13 +75,7 @@ final class PacingSimulation {
         let current = value(state)
         var out: [Option] = []
 
-        if let next = model.nextHandle {
-            var s = state
-            s.handleTier += 1
-            out.append(Option(score: (value(s) - current) / Double(next.cost), cost: next.cost, purchase: .handle))
-        }
-
-        let discount = Phase3Catalog.crewDiscountMultiplier(rank: model.blueprintPerkRank(.crewDiscount))
+        let discount = model.modifiers.helperCost
         for helper in GameCatalog.helpers {
             let owned = state.helperCounts[helper.id] ?? 0
             let cost = model.helperCost(id: helper.id)
@@ -100,15 +93,19 @@ final class PacingSimulation {
             out.append(Option(score: score, cost: cost, purchase: .helper(helper.id)))
         }
 
-        for synergy in Phase3Catalog.crewSynergies where !model.hasSynergy(synergy.id) {
-            guard synergy.prerequisites.allSatisfy({ (state.helperCounts[$0.helperID] ?? 0) >= $0.ownedRequired }) else {
-                continue
-            }
+        for item in model.availableUpgrades {
             var s = state
-            s.unlockedSynergies.append(synergy.id.rawValue)
+            switch item {
+            case .handle: s.handleTier += 1
+            case .synergy(let synergy): s.unlockedSynergies.append(synergy.id.rawValue)
+            case .upgrade(let upgrade): s.ownedUpgradeIDs.append(upgrade.id)
+            }
             var gain = value(s) - current
-            if synergy.id == .nailgunTapAssist { gain *= 1.5 }
-            out.append(Option(score: gain / Double(synergy.cost), cost: synergy.cost, purchase: .synergy(synergy.id)))
+            if item == .synergy(Phase3Catalog.crewSynergy(id: .nailgunTapAssist)) { gain *= 1.5 }
+            // Golden Nail upgrades don't raise steady output, so treat them as a small treat.
+            if gain <= 0 { gain = current * 0.01 }
+            let cost = model.price(of: item)
+            out.append(Option(score: gain / Double(cost), cost: cost, purchase: .upgrade(item)))
         }
 
         return out.sorted { $0.score != $1.score ? $0.score > $1.score : $0.cost < $1.cost }
@@ -128,15 +125,12 @@ final class PacingSimulation {
             }
             let result: PurchaseResult
             switch best.purchase {
-            case .handle:
-                result = model.buyNextHandle()
-                mark("handle\(model.state.handleTier)")
             case .helper(let id):
                 result = model.buyHelper(id: id)
                 mark(id)
-            case .synergy(let id):
-                result = model.buyCrewSynergy(id)
-                mark(id.rawValue)
+            case .upgrade(let item):
+                result = model.buy(item)
+                mark(item.id)
             }
             guard result.success else { return }
             purchaseTimes.append(t)
@@ -236,13 +230,13 @@ struct PacingSimulationTests {
     }
 
     @Test func earlyGameUnlocksArriveQuickly() throws {
-        #expect(try #require(sim.first["handle1"]) <= 15)
+        #expect(try #require(sim.first["handle.worn"]) <= 15)
         #expect(try #require(sim.first["apprentice"]) <= 90)
         let golden = try #require(sim.first["golden"])
         #expect(golden >= (try #require(sim.first["job2"])))
         #expect(golden <= 4 * 60)
         #expect(try #require(sim.first["nailgun"]) <= 6 * 60)
-        #expect(try #require(sim.first["nailgunTapAssist"]) <= 10 * 60)
+        #expect(try #require(sim.first["synergy.nailgunTapAssist"]) <= 10 * 60)
         #expect(try #require(sim.first["crane"]) <= 25 * 60)
     }
 
@@ -273,12 +267,13 @@ struct PacingSimulationTests {
         #expect(try duration(10) > duration(8))
     }
 
-    /// Keep in step with SHARED_CHECKPOINTS in ci_scripts/pacing_sim.py.
-    @Test func matchesPythonSimulation() throws {
-        for (key, expected) in [("job3", 83), ("job8", 810), ("job12", 2317)] {
-            let actual = try #require(sim.first[key])
-            let tolerance = max(5, Double(expected) * 0.1)
-            #expect(abs(Double(actual - expected)) <= tolerance, "\(key): \(actual)s vs \(expected)s")
-        }
+    @Test func upgradesAreASteadyPartOfTheFirstRun() throws {
+        let bought = sim.first.keys.filter { UpgradeCatalog.upgrade(id: $0) != nil }
+        #expect(bought.count >= 12)
+        let firstUpgrade = try #require(bought.compactMap { sim.first[$0] }.min())
+        #expect(firstUpgrade <= 8 * 60, "first upgrade at \(firstUpgrade)s")
+        // The biggest helpers are something to reach for, not an early skip.
+        let sawmill = try #require(sim.first["sawmill"])
+        #expect(sawmill > (try #require(sim.first["crane"])))
     }
 }

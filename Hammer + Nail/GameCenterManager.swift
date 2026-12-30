@@ -271,7 +271,7 @@ final class GameCenterManager: NSObject, GKGameCenterControllerDelegate {
 
     /// Reports achievement progress from the current game state. Safe when Game Center is offline.
     func reportAchievements(for state: GameState) {
-        let progressList = AchievementEvaluator.evaluate(state: state)
+        let progressList = AchievementID.gameCenterIDs.map { AchievementEvaluator.evaluate($0, state: state) }
         for progress in progressList {
             let percent = progress.isComplete ? 100.0 : progress.percentComplete
             queueAchievement(id: progress.id.gameCenterID, percentComplete: percent)

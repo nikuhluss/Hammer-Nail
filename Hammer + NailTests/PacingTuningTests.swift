@@ -47,7 +47,7 @@ struct PacingTuningTests {
         let raw = try JSONDecoder().decode(GameState.self, from: Data(json.utf8))
         let state = GameState.migrated(from: raw)
 
-        #expect(state.schemaVersion == 5)
+        #expect(state.schemaVersion == GameState.currentSchemaVersion)
         #expect(state.totalNailsHammered == 5_000_000)
         #expect(state.currentJobIndex == 9)
         #expect(state.handleTier == 5)
@@ -167,8 +167,6 @@ struct PacingTuningTests {
 
     @Test func featuresStayHiddenUntilUseful() {
         var state = GameState.fresh()
-        #expect(!ProgressionReveal.showsPerksTab(state: state))
-        #expect(!ProgressionReveal.showsSynergies(state: state))
         #expect(!ProgressionReveal.showsDailyBonus(state: state))
         #expect(ProgressionReveal.visibleHelperCount(state: state) == 1)
 
@@ -180,13 +178,11 @@ struct PacingTuningTests {
         state.helperCounts["nailgun"] = 1
         #expect(ProgressionReveal.goldenNailUnlocked(state: state))
         #expect(ProgressionReveal.showsDailyBonus(state: state))
-        #expect(ProgressionReveal.showsSynergies(state: state))
         #expect(ProgressionReveal.visibleHelperCount(state: state) == 3)
 
         state.renovationCount = 1
         state.currentJobIndex = 0
         state.helperCounts = [:]
-        #expect(ProgressionReveal.showsPerksTab(state: state))
         #expect(ProgressionReveal.goldenNailUnlocked(state: state))
         #expect(ProgressionReveal.visibleHelperCount(state: state) == GameCatalog.helpers.count)
     }
@@ -205,7 +201,7 @@ struct PacingTuningTests {
         var cue = NextGoalAdvisor.cue(for: GameModel(state: state))
         #expect(cue.kind == .helper(name: "Apprentice", cost: 40))
         #expect(NextGoalAdvisor.isNudge(cue))
-        #expect(ProgressionReveal.tab(for: cue.kind) == .helpers)
+        #expect(ProgressionReveal.destination(for: cue.kind) == .store(.crew))
 
         state.helperCounts["nailgun"] = 3
         state.builderBucks = 2_000
@@ -216,34 +212,11 @@ struct PacingTuningTests {
         state.runNailsHammered = 55_000_000
         let model = GameModel(state: state)
         #expect(NextGoalAdvisor.cue(for: model).kind == .renovation)
-        #expect(ProgressionReveal.tab(for: .renovation) == .jobs)
+        #expect(ProgressionReveal.destination(for: .renovation) == .renovation)
 
         model.performBlueprintRenovation()
         cue = NextGoalAdvisor.cue(for: model)
-        #expect(ProgressionReveal.tab(for: cue.kind) == .perks)
-    }
-
-    @Test @MainActor func yardOpensOnTheGoalTabAndHidesPerksEarly() throws {
-        func segments(_ yard: YardViewController) throws -> UISegmentedControl {
-            yard.loadViewIfNeeded()
-            return try #require(yard.view.subviews.compactMap { $0 as? UISegmentedControl }.first)
-        }
-        let early = YardViewController(gameModel: GameModel())
-        early.initialTab = .jobs
-        let control = try segments(early)
-        #expect(control.numberOfSegments == 3)
-        #expect(control.titleForSegment(at: control.selectedSegmentIndex) == "Jobs")
-        let table = try #require(early.view.subviews.compactMap { $0 as? UITableView }.first)
-        #expect(table.numberOfRows(inSection: 0) == GameCatalog.jobs.count)
-
-        var state = GameState.fresh()
-        state.renovationCount = 1
-        state.blueprints = 5
-        let veteran = YardViewController(gameModel: GameModel(state: state))
-        veteran.initialTab = .perks
-        let full = try segments(veteran)
-        #expect(full.numberOfSegments == 4)
-        #expect(full.titleForSegment(at: full.selectedSegmentIndex) == "Perks")
+        #expect(ProgressionReveal.destination(for: cue.kind) == .blueprintTree)
     }
 
     @Test func smallRelativeGainIsNotCalledStrong() {

@@ -43,35 +43,44 @@ struct ActiveEventEngine: Equatable {
         luckyRank: Int,
         jobReward: Int,
         intervalRoll: Double,
-        rewardRoll: Double
+        rewardRoll: Double,
+        intervalFactor: Double = 1,
+        windowFactor: Double = 1
     ) -> GoldenNailSpawn? {
         pruneExpired(now: now)
         guard activeNail == nil else { return nil }
         guard now >= nextSpawnAt else { return nil }
 
+        let spawned = spawn(now: now, jobReward: jobReward, rewardRoll: rewardRoll, windowFactor: windowFactor)
+        // Schedule the next attempt after the catch window so misses stay pure upside.
+        let interval = Phase3Catalog.goldenNailInterval(luckyRank: luckyRank, roll: intervalRoll) * intervalFactor
+        nextSpawnAt = spawned.expiresAt.addingTimeInterval(interval)
+        return spawned
+    }
+
+    /// Puts a Golden Nail up right away, without touching the schedule.
+    @discardableResult
+    mutating func spawn(now: Date, jobReward: Int, rewardRoll: Double, windowFactor: Double = 1) -> GoldenNailSpawn {
         let kind: GoldenNailRewardKind = rewardRoll < Phase3Catalog.foremanRushChance
             ? .foremanRush
             : .builderBucksBurst
-        let burst = kind == .builderBucksBurst
-            ? Phase3Catalog.goldenNailBurstAmount(jobReward: jobReward)
-            : 0
         let spawn = GoldenNailSpawn(
             spawnedAt: now,
-            expiresAt: now.addingTimeInterval(Phase3Catalog.goldenNailCatchWindow),
+            expiresAt: now.addingTimeInterval(Phase3Catalog.goldenNailCatchWindow * windowFactor),
             rewardKind: kind,
-            burstBuilderBucks: burst
+            burstBuilderBucks: kind == .builderBucksBurst
+                ? Phase3Catalog.goldenNailBurstAmount(jobReward: jobReward)
+                : 0
         )
         activeNail = spawn
-        // Schedule the next attempt after the catch window so misses stay pure upside.
-        let interval = Phase3Catalog.goldenNailInterval(luckyRank: luckyRank, roll: intervalRoll)
-        nextSpawnAt = spawn.expiresAt.addingTimeInterval(interval)
         return spawn
     }
 
     /// Claims the active Golden Nail if still within the catch window.
     mutating func claim(
         now: Date,
-        luckyRank: Int
+        luckyRank: Int,
+        durationFactor: Double = 1
     ) -> GoldenNailClaimResult? {
         pruneExpired(now: now)
         guard let nail = activeNail, now < nail.expiresAt else {
@@ -82,7 +91,7 @@ struct ActiveEventEngine: Equatable {
 
         switch nail.rewardKind {
         case .foremanRush:
-            let duration = Phase3Catalog.foremanRushDuration(luckyRank: luckyRank)
+            let duration = Phase3Catalog.foremanRushDuration(luckyRank: luckyRank) * durationFactor
             let ends = now.addingTimeInterval(duration)
             foremanRush = ForemanRushState(
                 endsAt: ends,

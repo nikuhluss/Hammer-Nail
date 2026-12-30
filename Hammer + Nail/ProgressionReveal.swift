@@ -8,11 +8,43 @@
 
 import Foundation
 
-enum YardTab: Equatable {
-    case handles
-    case helpers
-    case perks
-    case jobs
+enum AppTab: Int, CaseIterable, Equatable {
+    case build
+    case store
+    case special
+    case stats
+    case more
+
+    var title: String {
+        switch self {
+        case .build: return "Build"
+        case .store: return "Store"
+        case .special: return "Special"
+        case .stats: return "Stats"
+        case .more: return "More"
+        }
+    }
+}
+
+enum StoreSection: Int, CaseIterable, Equatable {
+    case crew
+    case upgrades
+    case supplies
+
+    var title: String {
+        switch self {
+        case .crew: return "Crew"
+        case .upgrades: return "Upgrades"
+        case .supplies: return "Supplies"
+        }
+    }
+}
+
+/// Where a Next Goal cue takes the player.
+enum GoalDestination: Equatable {
+    case store(StoreSection)
+    case blueprintTree
+    case renovation
 }
 
 enum ProgressionReveal {
@@ -37,11 +69,6 @@ enum ProgressionReveal {
             || state.currentJobIndex >= dailyBonusUnlockJobIndex
     }
 
-    /// Perks are paid for with Blueprints, so the tab appears with the first ones.
-    static func showsPerksTab(state: GameState) -> Bool {
-        isVeteran(state) || state.blueprintPerkRanks.values.contains { $0 > 0 }
-    }
-
     /// Shows every helper the player owns or can afford, plus the next one to aim for.
     static func visibleHelperCount(state: GameState) -> Int {
         let helpers = GameCatalog.helpers
@@ -57,18 +84,19 @@ enum ProgressionReveal {
         return min(helpers.count, max(1, reached + 2))
     }
 
-    /// Synergies appear once the player has hired their first Nail Gun.
-    static func showsSynergies(state: GameState) -> Bool {
-        if isVeteran(state) || !state.unlockedSynergies.isEmpty { return true }
-        return GameCatalog.helpers.dropFirst().contains { (state.helperCounts[$0.id] ?? 0) > 0 }
+    /// Helper types still ahead of the player, shown as `???` rows.
+    static let silhouetteCount = 2
+
+    static func silhouetteHelpers(state: GameState) -> [HelperDefinition] {
+        Array(GameCatalog.helpers.dropFirst(visibleHelperCount(state: state)).prefix(silhouetteCount))
     }
 
-    static func tab(for kind: NextGoalKind) -> YardTab {
+    static func destination(for kind: NextGoalKind) -> GoalDestination {
         switch kind {
-        case .handle, .none: return .handles
-        case .helper, .synergy, .milestone: return .helpers
-        case .blueprintPerk: return .perks
-        case .renovation: return .jobs
+        case .helper, .milestone, .none: return .store(.crew)
+        case .handle, .synergy, .upgrade: return .store(.upgrades)
+        case .blueprintPerk: return .blueprintTree
+        case .renovation: return .renovation
         }
     }
 

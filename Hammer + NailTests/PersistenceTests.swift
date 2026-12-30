@@ -237,7 +237,7 @@ struct PersistenceTests {
             try Data(v1JSON.utf8).write(to: GamePersistence.saveURL, options: [.atomic])
 
             let loaded = try #require(GamePersistence.load())
-            #expect(loaded.schemaVersion == 5)
+            #expect(loaded.schemaVersion == GameState.currentSchemaVersion)
             #expect(loaded.totalNailsHammered == 55000)
             #expect(loaded.runNailsHammered == 1_100_000)
             #expect(loaded.builderBucks == 12345)
@@ -288,7 +288,7 @@ struct PersistenceTests {
             try Data(v2JSON.utf8).write(to: GamePersistence.saveURL, options: [.atomic])
 
             let loaded = try #require(GamePersistence.load())
-            #expect(loaded.schemaVersion == 5)
+            #expect(loaded.schemaVersion == GameState.currentSchemaVersion)
             #expect(loaded.blueprints == 7)
             #expect(loaded.totalBlueprintsEarned == 7)
             #expect(loaded.purchasedBuilderBucks == 350)
@@ -332,7 +332,7 @@ struct PersistenceTests {
             try Data(v3JSON.utf8).write(to: GamePersistence.saveURL, options: [.atomic])
 
             let loaded = try #require(GamePersistence.load())
-            #expect(loaded.schemaVersion == 5)
+            #expect(loaded.schemaVersion == GameState.currentSchemaVersion)
             #expect(loaded.blueprints == 2)
             #expect(loaded.totalBlueprintsEarned == 2)
             #expect((loaded.blueprintPerkRanks[BlueprintPerkID.perfectStrike.rawValue] ?? 0) == 1)

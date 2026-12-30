@@ -33,6 +33,10 @@ struct HammerResult: Equatable {
     let nailsAdded: Int
     let jobsCompleted: [JobDefinition]
     let builderBucksEarned: Int
+    /// True when Power Swing charges boosted this swing.
+    var usedPowerSwing = false
+
+    static let none = HammerResult(nailsAdded: 0, jobsCompleted: [], builderBucksEarned: 0)
 }
 
 struct PurchaseResult: Equatable {
@@ -52,7 +56,8 @@ struct GameState: Codable, Equatable {
     /// v2 → v3: Phase 3 fields (perk ranks, synergies, daily check-in, lifetime blueprints).
     /// v3 → v4: Phase 4 fields (trophy shelf, earnable cosmetics, achievement unlocks, Golden Nail lifetime).
     /// v4 → v5: same fields; rescales job progress and run nails for the longer pacing curve.
-    static let currentSchemaVersion = 5
+    /// v5 → v6: regular upgrades, the Blueprint tree, Shop Dog, seasons, Power Swings, lifetime tap counters.
+    static let currentSchemaVersion = 6
 
     var schemaVersion: Int
     var totalNailsHammered: Int
@@ -101,6 +106,31 @@ struct GameState: Codable, Equatable {
     var equippedBoardStainID: String
     /// In-app / Game Center achievement IDs already unlocked (`AchievementID.rawValue`).
     var unlockedAchievementIDs: [String]
+
+    // MARK: Run state added in v6 (cleared by a renovation)
+
+    /// Regular upgrades owned this run (`UpgradeDefinition.id`).
+    var ownedUpgradeIDs: [String] = []
+    var activeSeason: Season?
+    var dogLevel: Int = 0
+    var dogTrick: DogTrick?
+    var nightShiftOn: Bool = false
+    var powerSwingsOn: Bool = false
+    var powerCharges: Double = 0
+    var runStartedAt: Date
+
+    // MARK: Permanent state added in v6
+
+    /// One-time Blueprint tree nodes (`SkillNodeID.rawValue`). Ranked nodes use `blueprintPerkRanks`.
+    var unlockedSkillNodeIDs: [String] = []
+    /// Upgrades placed in Kept Tool slots.
+    var keptUpgradeIDs: [String] = []
+    var gameStartedAt: Date
+    var lifetimeTaps: Int = 0
+    var lifetimeHandNails: Int = 0
+    var lastFetchDate: Date?
+    /// Raised by a wipe or an import, so an older iCloud copy can't bring the replaced game back.
+    var saveEpoch: Int = 0
 
     /// Sum of all hired helpers (crew size).
     var totalCrewOwned: Int {
@@ -253,6 +283,27 @@ struct GameState: Codable, Equatable {
             state.unlockedAchievementIDs = Array(Set(state.unlockedAchievementIDs)).sorted()
         }
 
+        // Upgrades, tree nodes, and Kept Tools: known IDs only, no duplicates.
+        state.ownedUpgradeIDs = Set(state.ownedUpgradeIDs).filter { UpgradeCatalog.upgrade(id: $0) != nil }.sorted()
+        state.unlockedSkillNodeIDs = Set(state.unlockedSkillNodeIDs)
+            .filter { SkillNodeID(rawValue: $0).map { SkillTreeCatalog.node($0).perk == nil } ?? false }
+            .sorted()
+        var kept: [String] = []
+        for id in state.keptUpgradeIDs where UpgradeCatalog.upgrade(id: id) != nil && !kept.contains(id) {
+            kept.append(id)
+        }
+        state.keptUpgradeIDs = kept
+        state.dogLevel = max(0, min(state.dogLevel, ShopDog.maxLevel))
+        if let trick = state.dogTrick, !ShopDog.knownTricks(level: state.dogLevel).contains(trick) {
+            state.dogTrick = nil
+        }
+        state.powerCharges = state.powerCharges.isFinite
+            ? max(0, min(state.powerCharges, Double(PowerSwings.cap(state: state))))
+            : 0
+        state.lifetimeTaps = max(0, state.lifetimeTaps)
+        state.lifetimeHandNails = max(0, state.lifetimeHandNails)
+        state.gameStartedAt = min(state.gameStartedAt, state.runStartedAt)
+
         // v4 → v5: keep the same share of the current job and the same pending Blueprints.
         if previousSchema < 5 {
             PacingMigration.migrate(&state)
@@ -284,7 +335,7 @@ struct GameState: Codable, Equatable {
         return Array(ids).sorted()
     }
 
-    enum CodingKeys: String, CodingKey {
+    enum CodingKeys: String, CodingKey, CaseIterable {
         case schemaVersion
         case totalNailsHammered
         case runNailsHammered
@@ -312,6 +363,21 @@ struct GameState: Codable, Equatable {
         case equippedNailFinishID
         case equippedBoardStainID
         case unlockedAchievementIDs
+        case ownedUpgradeIDs
+        case activeSeason
+        case dogLevel
+        case dogTrick
+        case nightShiftOn
+        case powerSwingsOn
+        case powerCharges
+        case runStartedAt
+        case unlockedSkillNodeIDs
+        case keptUpgradeIDs
+        case gameStartedAt
+        case lifetimeTaps
+        case lifetimeHandNails
+        case lastFetchDate
+        case saveEpoch
     }
 
     init(
@@ -373,6 +439,8 @@ struct GameState: Codable, Equatable {
         self.equippedNailFinishID = equippedNailFinishID
         self.equippedBoardStainID = equippedBoardStainID
         self.unlockedAchievementIDs = unlockedAchievementIDs
+        self.runStartedAt = lastSaveDate
+        self.gameStartedAt = lastSaveDate
     }
 
     /// Tolerant decode: missing fields use safe defaults so schema additions don't wipe progress.
@@ -408,6 +476,21 @@ struct GameState: Codable, Equatable {
         equippedBoardStainID = try container.decodeIfPresent(String.self, forKey: .equippedBoardStainID)
             ?? EarnableCosmeticCatalog.defaultBoardStainID
         unlockedAchievementIDs = try container.decodeIfPresent([String].self, forKey: .unlockedAchievementIDs) ?? []
+        ownedUpgradeIDs = try container.decodeIfPresent([String].self, forKey: .ownedUpgradeIDs) ?? []
+        activeSeason = try container.decodeIfPresent(String.self, forKey: .activeSeason).flatMap(Season.init(rawValue:))
+        dogLevel = try container.decodeIfPresent(Int.self, forKey: .dogLevel) ?? 0
+        dogTrick = try container.decodeIfPresent(String.self, forKey: .dogTrick).flatMap(DogTrick.init(rawValue:))
+        nightShiftOn = try container.decodeIfPresent(Bool.self, forKey: .nightShiftOn) ?? false
+        powerSwingsOn = try container.decodeIfPresent(Bool.self, forKey: .powerSwingsOn) ?? false
+        powerCharges = try container.decodeIfPresent(Double.self, forKey: .powerCharges) ?? 0
+        runStartedAt = try container.decodeIfPresent(Date.self, forKey: .runStartedAt) ?? lastSaveDate
+        unlockedSkillNodeIDs = try container.decodeIfPresent([String].self, forKey: .unlockedSkillNodeIDs) ?? []
+        keptUpgradeIDs = try container.decodeIfPresent([String].self, forKey: .keptUpgradeIDs) ?? []
+        gameStartedAt = try container.decodeIfPresent(Date.self, forKey: .gameStartedAt) ?? lastSaveDate
+        lifetimeTaps = try container.decodeIfPresent(Int.self, forKey: .lifetimeTaps) ?? 0
+        lifetimeHandNails = try container.decodeIfPresent(Int.self, forKey: .lifetimeHandNails) ?? 0
+        lastFetchDate = try container.decodeIfPresent(Date.self, forKey: .lastFetchDate)
+        saveEpoch = try container.decodeIfPresent(Int.self, forKey: .saveEpoch) ?? 0
     }
 
     /// Older saves record that crates were bought but not which size. Assume the largest, so a
@@ -446,11 +529,29 @@ struct GameState: Codable, Equatable {
         try container.encode(equippedNailFinishID, forKey: .equippedNailFinishID)
         try container.encode(equippedBoardStainID, forKey: .equippedBoardStainID)
         try container.encode(unlockedAchievementIDs, forKey: .unlockedAchievementIDs)
+        try container.encode(ownedUpgradeIDs, forKey: .ownedUpgradeIDs)
+        try container.encodeIfPresent(activeSeason, forKey: .activeSeason)
+        try container.encode(dogLevel, forKey: .dogLevel)
+        try container.encodeIfPresent(dogTrick, forKey: .dogTrick)
+        try container.encode(nightShiftOn, forKey: .nightShiftOn)
+        try container.encode(powerSwingsOn, forKey: .powerSwingsOn)
+        try container.encode(powerCharges, forKey: .powerCharges)
+        try container.encode(runStartedAt, forKey: .runStartedAt)
+        try container.encode(unlockedSkillNodeIDs, forKey: .unlockedSkillNodeIDs)
+        try container.encode(keptUpgradeIDs, forKey: .keptUpgradeIDs)
+        try container.encode(gameStartedAt, forKey: .gameStartedAt)
+        try container.encode(lifetimeTaps, forKey: .lifetimeTaps)
+        try container.encode(lifetimeHandNails, forKey: .lifetimeHandNails)
+        try container.encodeIfPresent(lastFetchDate, forKey: .lastFetchDate)
+        try container.encode(saveEpoch, forKey: .saveEpoch)
     }
 }
 
 final class GameModel {
-    private(set) var state: GameState
+    private(set) var state: GameState {
+        didSet { cachedModifiers = nil }
+    }
+    private var cachedModifiers: GameModifiers?
     private var nailRemainder: Double = 0
     /// Runtime-only Golden Nail / Foreman Rush tracker (not persisted).
     private(set) var activeEvents: ActiveEventEngine
@@ -472,67 +573,57 @@ final class GameModel {
         GameCatalog.blueprintMultiplier(blueprints: state.totalBlueprintsEarned)
     }
 
+    /// Every bonus the save grants, resolved once per change.
+    var modifiers: GameModifiers {
+        if let cachedModifiers { return cachedModifiers }
+        let resolved = GameModifiers.resolve(state)
+        cachedModifiers = resolved
+        return resolved
+    }
+
     var productionMultiplier: Double {
-        let pro = state.hasProHammer ? GameCatalog.proProductionMultiplier : 1.0
-        return pro * blueprintMultiplier * foremanRushMultiplier
+        modifiers.production * foremanRushMultiplier
     }
 
     var foremanRushMultiplier: Double {
         activeEvents.foremanRushMultiplier(at: clock())
     }
 
-    var offlineCapSeconds: TimeInterval {
-        let base = state.hasProHammer ? GameCatalog.proOfflineCapSeconds : GameCatalog.offlineCapSeconds
-        let bonus = Phase3Catalog.offlineCapBonusSeconds(rank: blueprintPerkRank(.offlineCrew))
-        return base + bonus
-    }
+    var offlineCapSeconds: TimeInterval { modifiers.offlineCap }
 
-    var offlineEfficiency: Double {
-        Phase3Catalog.offlineEfficiency(rank: blueprintPerkRank(.offlineCrew))
-    }
+    var offlineEfficiency: Double { modifiers.offlineEfficiency }
 
     var nailsPerHit: Int {
-        let base = GameCatalog.handle(at: state.handleTier).nailsPerHit
-        return max(1, Int((Double(base) * productionMultiplier).rounded()))
+        let base = Double(GameCatalog.handle(at: state.handleTier).nailsPerHit)
+        return max(1, Int((base * productionMultiplier * modifiers.swing).rounded()))
     }
 
-    /// Bonus nails added to each manual tap from Nail Gun Tap Assist synergy.
+    /// Nails the crew adds to each manual tap (Nail Gun Tap Assist and swing upgrades).
     var tapAssistBonusNails: Int {
-        guard hasSynergy(.nailgunTapAssist) else { return 0 }
-        let idle = nailsPerSecondBeforeForemanRush
-        let bonus = idle * Phase3Catalog.nailgunTapIdleFraction
-        return max(0, Int(bonus.rounded()))
+        max(0, Int((nailsPerSecondBeforeForemanRush * modifiers.swingFromCrew).rounded()))
     }
 
-    /// Idle nails/sec with synergies and milestones, before Foreman Rush (rush still multiplies via productionMultiplier).
     private var nailsPerSecondBeforeForemanRush: Double {
-        let base = GameCatalog.helpers.reduce(0.0) { partial, helper in
-            partial + helperNailsPerSecond(id: helper.id)
-        }
-        let pro = state.hasProHammer ? GameCatalog.proProductionMultiplier : 1.0
-        return base * pro * blueprintMultiplier
+        let base = GameCatalog.helpers.reduce(0.0) { $0 + helperNailsPerSecond(id: $1.id) }
+        return base * modifiers.crew * modifiers.production
     }
 
     var nailsPerSecond: Double {
         nailsPerSecondBeforeForemanRush * foremanRushMultiplier
     }
 
-    /// Nails/sec contribution for one helper type (includes crew milestones + synergies, excludes global multipliers).
+    /// Nails/sec for one helper type (milestones, upgrades, and synergies; no global multipliers).
     func helperNailsPerSecond(id: String) -> Double {
         guard let helper = GameCatalog.helper(id: id) else { return 0 }
         let owned = state.helperCounts[id] ?? 0
-        let milestone = GameCatalog.crewMilestoneMultiplier(owned: owned)
-        var rate = Double(owned) * helper.nailsPerSecond * milestone
+        return Double(owned) * helper.nailsPerSecond
+            * GameCatalog.crewMilestoneMultiplier(owned: owned)
+            * (modifiers.perHelper[id] ?? 1)
+    }
 
-        if id == "framing", hasSynergy(.apprenticeFraming) {
-            let apprentices = Double(state.helperCounts["apprentice"] ?? 0)
-            rate *= 1.0 + apprentices * Phase3Catalog.apprenticeFramingBonusPerApprentice
-        }
-        if id == "crane", hasSynergy(.pneumaticCrane) {
-            let rigs = Double(state.helperCounts["pneumatic"] ?? 0)
-            rate *= 1.0 + rigs * Phase3Catalog.pneumaticCraneBonusPerRig
-        }
-        return rate
+    /// Nails/sec for one helper type with every multiplier, as the player sees it.
+    func helperTotalNailsPerSecond(id: String) -> Double {
+        helperNailsPerSecond(id: id) * modifiers.crew * productionMultiplier
     }
 
     /// Live synergy contribution text helpers for the Yard.
@@ -621,22 +712,54 @@ final class GameModel {
     @discardableResult
     func hammer(times: Int = 1, extraNails: Int = 0) -> HammerResult {
         guard times > 0 else {
-            return HammerResult(nailsAdded: 0, jobsCompleted: [], builderBucksEarned: 0)
+            return .none
         }
-        let nails = nailsPerHit * times + max(0, extraNails)
-        return applyNails(nails)
+        var nails = nailsPerHit * times + max(0, extraNails)
+        let powered = isPowerSwingReady && state.powerCharges >= Double(times)
+        if powered {
+            nails *= PowerSwings.multiplier(state: state)
+            state.powerCharges -= Double(times)
+            // Out of charges: switch off, so new charges bank up instead of trickling away.
+            if state.powerCharges < 1 { state.powerSwingsOn = false }
+        }
+        state.lifetimeTaps += times
+        state.lifetimeHandNails += nails
+        var result = applyNails(nails)
+        result.usedPowerSwing = powered
+        return result
+    }
+
+    var isPowerSwingReady: Bool {
+        state.powerSwingsOn && state.powerCharges >= 1 && owns(.powerSwings)
+    }
+
+    func owns(_ node: SkillNodeID) -> Bool {
+        SkillTreeCatalog.isOwned(node, in: state)
+    }
+
+    private func bankPowerCharges(seconds: TimeInterval) {
+        guard seconds > 0, owns(.powerSwings) else { return }
+        let cap = Double(PowerSwings.cap(state: state))
+        guard state.powerCharges < cap else { return }
+        let gained = seconds / PowerSwings.secondsPerCharge * modifiers.powerChargeRate
+        state.powerCharges = min(cap, state.powerCharges + gained)
     }
 
     /// Applies idle production for `delta` seconds.
     @discardableResult
     func tick(delta: TimeInterval) -> HammerResult {
+        bankPowerCharges(seconds: delta)
+        return produce(delta: delta)
+    }
+
+    private func produce(delta: TimeInterval) -> HammerResult {
         guard delta > 0, nailsPerSecond > 0 else {
-            return HammerResult(nailsAdded: 0, jobsCompleted: [], builderBucksEarned: 0)
+            return .none
         }
         nailRemainder += nailsPerSecond * delta
         let whole = Int(nailRemainder)
         guard whole > 0 else {
-            return HammerResult(nailsAdded: 0, jobsCompleted: [], builderBucksEarned: 0)
+            return .none
         }
         nailRemainder -= Double(whole)
         return applyNails(whole)
@@ -645,7 +768,7 @@ final class GameModel {
     @discardableResult
     func applyNails(_ amount: Int) -> HammerResult {
         guard amount > 0 else {
-            return HammerResult(nailsAdded: 0, jobsCompleted: [], builderBucksEarned: 0)
+            return .none
         }
 
         var remaining = amount
@@ -666,13 +789,13 @@ final class GameModel {
             if remaining < needed {
                 state.currentJobProgress += remaining
                 remaining = 0
-                let stagePay = GameCatalog.stagePaymentsEarned(for: job, progress: state.currentJobProgress) - alreadyPaid
+                let stagePay = paidOut(GameCatalog.stagePaymentsEarned(for: job, progress: state.currentJobProgress) - alreadyPaid)
                 bucks += stagePay
                 state.builderBucks += stagePay
             } else {
                 remaining -= needed
                 completed.append(job)
-                let finalPay = job.builderBucksReward - alreadyPaid
+                let finalPay = paidOut(job.builderBucksReward - alreadyPaid)
                 bucks += finalPay
                 state.builderBucks += finalPay
                 recordLifetimeJobCompletion(job)
@@ -683,6 +806,10 @@ final class GameModel {
 
         notify()
         return HammerResult(nailsAdded: amount, jobsCompleted: completed, builderBucksEarned: bucks)
+    }
+
+    private func paidOut(_ amount: Int) -> Int {
+        modifiers.jobPay == 1 ? amount : Int((Double(amount) * modifiers.jobPay).rounded())
     }
 
     private func recordLifetimeJobCompletion(_ job: JobDefinition) {
@@ -757,10 +884,11 @@ final class GameModel {
         guard let next = nextHandle else {
             return PurchaseResult(success: false, message: "You already own the Titanium Core.")
         }
-        guard state.builderBucks >= next.cost else {
-            return PurchaseResult(success: false, message: "Need \(next.cost) Builder Bucks for \(next.name).")
+        let price = upgradePrice(next.cost)
+        guard state.builderBucks >= price else {
+            return PurchaseResult(success: false, message: "Need \(price) Builder Bucks for \(next.name).")
         }
-        spendBuilderBucks(next.cost)
+        spendBuilderBucks(price)
         state.handleTier += 1
         notify()
         return PurchaseResult(success: true, message: "Equipped \(next.name)! \(next.nailsPerHit) nails per hit.")
@@ -801,29 +929,57 @@ final class GameModel {
 
     func helperBulkQuote(id: String, buyQuantity: HelperBuyQuantity) -> HelperBulkQuote {
         let owned = state.helperCounts[id] ?? 0
-        switch buyQuantity {
-        case .one:
-            let cost = discountedHelperCost(id: id, owned: owned)
-            return HelperBulkQuote(quantity: 1, totalCost: cost, affordable: cost != Int.max && state.builderBucks >= cost)
-        case .ten:
-            let cost = discountedHelperBulkCost(id: id, owned: owned, quantity: 10)
-            return HelperBulkQuote(quantity: 10, totalCost: cost, affordable: cost != Int.max && state.builderBucks >= cost)
-        case .max:
-            let qty = maxAffordableDiscountedHelpers(id: id, owned: owned, budget: state.builderBucks)
-            if qty > 0 {
-                let cost = discountedHelperBulkCost(id: id, owned: owned, quantity: qty)
-                return HelperBulkQuote(quantity: qty, totalCost: cost, affordable: true)
+        if buyQuantity == .max {
+            let quantity = maxAffordableDiscountedHelpers(id: id, owned: owned, budget: state.builderBucks)
+            guard quantity > 0 else {
+                return HelperBulkQuote(quantity: 0, totalCost: discountedHelperCost(id: id, owned: owned), affordable: false)
             }
-            let next = discountedHelperCost(id: id, owned: owned)
-            return HelperBulkQuote(quantity: 0, totalCost: next, affordable: false)
+            let cost = discountedHelperBulkCost(id: id, owned: owned, quantity: quantity)
+            return HelperBulkQuote(quantity: quantity, totalCost: cost, affordable: true)
         }
+        let quantity = buyQuantity.rawValue
+        let cost = discountedHelperBulkCost(id: id, owned: owned, quantity: quantity)
+        return HelperBulkQuote(
+            quantity: quantity,
+            totalCost: cost,
+            affordable: cost != Int.max && state.builderBucks >= cost
+        )
+    }
+
+    // MARK: Selling
+
+    /// Selling returns this share of what the helpers cost today.
+    static let sellRefundShare = 0.25
+
+    /// How many would go, and what they return. `affordable` is false when there are none to sell.
+    func helperSellQuote(id: String, quantity: HelperBuyQuantity) -> HelperBulkQuote {
+        let owned = state.helperCounts[id] ?? 0
+        let count = quantity == .max ? owned : min(owned, quantity.rawValue)
+        guard count > 0 else { return HelperBulkQuote(quantity: 0, totalCost: 0, affordable: false) }
+        let paid = discountedHelperBulkCost(id: id, owned: owned - count, quantity: count)
+        let refund = paid == Int.max ? 0 : Int(Double(paid) * Self.sellRefundShare)
+        return HelperBulkQuote(quantity: count, totalCost: refund, affordable: true)
+    }
+
+    @discardableResult
+    func sellHelper(id: String, quantity: HelperBuyQuantity) -> PurchaseResult {
+        let quote = helperSellQuote(id: id, quantity: quantity)
+        guard quote.affordable, let helper = GameCatalog.helper(id: id) else {
+            return PurchaseResult(success: false, message: "Nobody to let go.")
+        }
+        state.helperCounts[id] = (state.helperCounts[id] ?? 0) - quote.quantity
+        state.builderBucks += quote.totalCost
+        notify()
+        return PurchaseResult(
+            success: true,
+            message: "Sold \(quote.quantity)× \(helper.name) for \(quote.totalCost) Builder Bucks."
+        )
     }
 
     private func discountedHelperCost(id: String, owned: Int) -> Int {
         let base = GameCatalog.helperCost(id: id, owned: owned)
         guard base != Int.max else { return Int.max }
-        let discount = Phase3Catalog.crewDiscountMultiplier(rank: blueprintPerkRank(.crewDiscount))
-        return max(1, Int((Double(base) * discount).rounded()))
+        return max(1, Int((Double(base) * modifiers.helperCost).rounded()))
     }
 
     private func discountedHelperBulkCost(id: String, owned: Int, quantity: Int) -> Int {
@@ -905,13 +1061,14 @@ final class GameModel {
                 )
             }
         }
-        guard state.builderBucks >= synergy.cost else {
+        let price = upgradePrice(synergy.cost)
+        guard state.builderBucks >= price else {
             return PurchaseResult(
                 success: false,
-                message: "Need \(synergy.cost) Builder Bucks for \(synergy.displayName)."
+                message: "Need \(price) Builder Bucks for \(synergy.displayName)."
             )
         }
-        spendBuilderBucks(synergy.cost)
+        spendBuilderBucks(price)
         state.unlockedSynergies.append(id.rawValue)
         state.unlockedSynergies = Array(Set(state.unlockedSynergies)).sorted()
         notify()
@@ -926,14 +1083,16 @@ final class GameModel {
         intervalRoll: Double = Double.random(in: 0...1),
         rewardRoll: Double = Double.random(in: 0...1)
     ) -> GoldenNailSpawn? {
-        guard ProgressionReveal.goldenNailUnlocked(state: state) else { return nil }
+        guard ProgressionReveal.goldenNailUnlocked(state: state), !modifiers.goldenNailsPaused else { return nil }
         let jobReward = currentJob?.builderBucksReward ?? GameCatalog.jobs.first?.builderBucksReward ?? 25
         return activeEvents.considerSpawn(
             now: now,
             luckyRank: blueprintPerkRank(.luckyJobsite),
             jobReward: jobReward,
             intervalRoll: intervalRoll,
-            rewardRoll: rewardRoll
+            rewardRoll: rewardRoll,
+            intervalFactor: modifiers.goldenInterval,
+            windowFactor: modifiers.goldenWindow
         )
     }
 
@@ -943,7 +1102,11 @@ final class GameModel {
 
     @discardableResult
     func claimGoldenNail(now: Date = Date()) -> GoldenNailClaimResult? {
-        guard let result = activeEvents.claim(now: now, luckyRank: blueprintPerkRank(.luckyJobsite)) else {
+        guard let result = activeEvents.claim(
+            now: now,
+            luckyRank: blueprintPerkRank(.luckyJobsite),
+            durationFactor: modifiers.rushDuration
+        ) else {
             notify()
             return nil
         }
@@ -1026,69 +1189,18 @@ final class GameModel {
         }
 
         let earned = preview.blueprintsToEarn
-        let keptHandleTier = state.handleTier
-        let keptPro = state.hasProHammer
-        let keptTX = state.creditedTransactionIDs
-        let keptBlueprints = state.blueprints + earned
-        let keptTotalBlueprints = state.totalBlueprintsEarned + earned
-        let keptRenovations = state.renovationCount + 1
-        let keptLifetimeNails = state.totalNailsHammered
-        let keptSaveDate = state.lastSaveDate
-        let keptPurchasedBucks = state.purchasedBuilderBucks
-        let keptPerks = state.blueprintPerkRanks
-        let keptSynergies = state.unlockedSynergies
-        let keptDailyKey = state.dailyCheckInDayKey
-        let keptDailyStreak = state.dailyCheckInStreak
-        let keptDailyClaim = state.dailyCheckInLastClaimDate
-        // Phase 4 identity — trophies, cosmetics, achievements, Golden Nail count survive renovation.
-        let keptLifetimeJobs = state.lifetimeCompletedJobIDs
-        let keptWorkOrders = state.lifetimeWorkOrdersCompleted
-        let keptGolden = state.lifetimeGoldenNailsCaught
-        let keptCosmetics = state.unlockedCosmeticIDs
-        let keptNailFinish = state.equippedNailFinishID
-        let keptBoardStain = state.equippedBoardStainID
-        let keptAchievements = state.unlockedAchievementIDs
-
-        let starterRank = keptPerks[BlueprintPerkID.starterToolbox.rawValue] ?? 0
-        let starterBucks = Phase3Catalog.starterToolboxBuilderBucks(rank: starterRank)
-        let startingBucks = keptPurchasedBucks + starterBucks
-
-        state = GameState(
-            schemaVersion: GameState.currentSchemaVersion,
-            totalNailsHammered: keptLifetimeNails,
-            runNailsHammered: 0,
-            builderBucks: startingBucks,
-            purchasedBuilderBucks: keptPurchasedBucks,
-            currentJobIndex: 0,
-            currentJobProgress: 0,
-            handleTier: keptHandleTier,
-            helperCounts: Dictionary(uniqueKeysWithValues: GameCatalog.helpers.map { ($0.id, 0) }),
-            lastSaveDate: keptSaveDate,
-            hasProHammer: keptPro,
-            creditedTransactionIDs: keptTX,
-            blueprints: keptBlueprints,
-            totalBlueprintsEarned: keptTotalBlueprints,
-            renovationCount: keptRenovations,
-            blueprintPerkRanks: keptPerks,
-            unlockedSynergies: keptSynergies,
-            dailyCheckInDayKey: keptDailyKey,
-            dailyCheckInStreak: keptDailyStreak,
-            dailyCheckInLastClaimDate: keptDailyClaim,
-            lifetimeCompletedJobIDs: keptLifetimeJobs,
-            lifetimeWorkOrdersCompleted: keptWorkOrders,
-            lifetimeGoldenNailsCaught: keptGolden,
-            unlockedCosmeticIDs: keptCosmetics,
-            equippedNailFinishID: keptNailFinish,
-            equippedBoardStainID: keptBoardStain,
-            unlockedAchievementIDs: keptAchievements
-        )
+        state.beginNewRun(now: clock())
+        state.blueprints += earned
+        state.totalBlueprintsEarned += earned
+        state.renovationCount += 1
+        let starterBucks = Phase3Catalog.starterToolboxBuilderBucks(rank: blueprintPerkRank(.starterToolbox))
+        state.builderBucks += starterBucks
+        grantStarterHelpers()
         nailRemainder = 0
-        // Synergies require helpers — clear purchases that need crew counts? Keep unlocked
-        // synergies as permanent unlocks; their effects simply idle at 0 owned helpers.
         notify()
 
         let pct = Int((GameCatalog.blueprintBonusPerBlueprint * 100).rounded())
-        var message = "Blueprint Renovation complete! +\(earned) Blueprints (\(keptBlueprints) unspent, \(keptTotalBlueprints) lifetime, +\(pct)% each)."
+        var message = "Blueprint Renovation complete! +\(earned) Blueprints (\(state.blueprints) unspent, \(state.totalBlueprintsEarned) lifetime, +\(pct)% each)."
         if starterBucks > 0 {
             message += " Starter Toolbox: +\(starterBucks) Builder Bucks."
         }
@@ -1097,6 +1209,264 @@ final class GameModel {
             message: message,
             blueprintsEarned: earned
         )
+    }
+
+    /// Helpers from Starter Crew and Full Van.
+    private func grantStarterHelpers() {
+        if owns(.starterCrew) { addStarterHelpers(for: .starterCrew) }
+        if owns(.fullVan) { addStarterHelpers(for: .fullVan) }
+    }
+
+    private func addStarterHelpers(for node: SkillNodeID) {
+        for (id, count) in Self.starterHelpers[node] ?? [:] {
+            state.helperCounts[id, default: 0] += count
+        }
+    }
+
+    static let starterHelpers: [SkillNodeID: [String: Int]] = [
+        .starterCrew: ["apprentice": 5],
+        .fullVan: ["nailgun": 3, "framing": 1],
+    ]
+
+    // MARK: - Blueprint tree
+
+    @discardableResult
+    func buySkillNode(_ id: SkillNodeID) -> PurchaseResult {
+        let node = SkillTreeCatalog.node(id)
+        switch SkillTreeCatalog.status(id, in: state) {
+        case .purchased:
+            return PurchaseResult(success: false, message: "You already own \(node.title).")
+        case .locked:
+            let missing = node.parentIDs.first { !owns($0) }.map { SkillTreeCatalog.node($0).title }
+            return PurchaseResult(
+                success: false,
+                message: id == .legacy || missing == SkillTreeCatalog.node(.legacy).title
+                    ? "Finish your first Blueprint Renovation to open the tree."
+                    : "Unlock \(missing ?? "the node before it") first."
+            )
+        case .tooExpensive:
+            let cost = SkillTreeCatalog.nextCost(id, in: state) ?? 0
+            return PurchaseResult(success: false, message: "Need \(cost) Blueprint\(cost == 1 ? "" : "s") for \(node.title).")
+        case .available:
+            break
+        }
+        if let perk = node.perk { return buyBlueprintPerkRank(perk) }
+
+        state.blueprints -= node.cost
+        state.unlockedSkillNodeIDs = (state.unlockedSkillNodeIDs + [id.rawValue]).sorted()
+        // Head starts bought early in a run help right away, like Starter Toolbox.
+        if state.renovationCount > 0, state.currentJobIndex < Phase3Catalog.starterToolboxGraceJobs {
+            addStarterHelpers(for: id)
+        }
+        notify()
+        return PurchaseResult(success: true, message: "Unlocked \(node.title)!")
+    }
+
+    // MARK: - Upgrades list
+
+    func upgradePrice(_ base: Int) -> Int {
+        modifiers.upgradeCost == 1 ? base : max(1, Int((Double(base) * modifiers.upgradeCost).rounded()))
+    }
+
+    func price(of item: StoreUpgradeItem) -> Int { upgradePrice(item.baseCost) }
+
+    /// Everything the Upgrades list offers right now, cheapest first.
+    var availableUpgrades: [StoreUpgradeItem] {
+        var items: [StoreUpgradeItem] = []
+        if let nextHandle { items.append(.handle(nextHandle)) }
+        items += Phase3Catalog.crewSynergies
+            .filter { synergy in
+                !hasSynergy(synergy.id) && synergy.prerequisites.allSatisfy {
+                    (state.helperCounts[$0.helperID] ?? 0) >= $0.ownedRequired
+                }
+            }
+            .map { .synergy($0) }
+        let owned = Set(state.ownedUpgradeIDs)
+        items += UpgradeCatalog.all
+            .filter { !owned.contains($0.id) && UpgradeCatalog.isUnlocked($0, state: state) }
+            .map { .upgrade($0) }
+        return items.sorted { ($0.baseCost, $0.id) < ($1.baseCost, $1.id) }
+    }
+
+    @discardableResult
+    func buy(_ item: StoreUpgradeItem) -> PurchaseResult {
+        switch item {
+        case .handle(let handle):
+            guard handle == nextHandle else {
+                return PurchaseResult(success: false, message: "Buy the handle before it first.")
+            }
+            return buyNextHandle()
+        case .synergy(let synergy): return buyCrewSynergy(synergy.id)
+        case .upgrade(let upgrade): return buyUpgrade(id: upgrade.id)
+        }
+    }
+
+    @discardableResult
+    func buyUpgrade(id: String) -> PurchaseResult {
+        guard let upgrade = UpgradeCatalog.upgrade(id: id), !state.ownedUpgradeIDs.contains(id) else {
+            return PurchaseResult(success: false, message: "You already own that.")
+        }
+        guard UpgradeCatalog.isUnlocked(upgrade, state: state) else {
+            return PurchaseResult(success: false, message: "\(upgrade.name) isn’t available yet.")
+        }
+        let price = upgradePrice(upgrade.cost)
+        guard state.builderBucks >= price else {
+            return PurchaseResult(success: false, message: "Need \(price) Builder Bucks for \(upgrade.name).")
+        }
+        spendBuilderBucks(price)
+        state.ownedUpgradeIDs.append(id)
+        notify()
+        return PurchaseResult(success: true, message: "\(upgrade.name): \(upgrade.effectLine).")
+    }
+
+    /// Buys from the cheapest up until the money runs out, then reports one change.
+    @discardableResult
+    func buyAllUpgrades() -> [StoreUpgradeItem] {
+        var bought: [StoreUpgradeItem] = []
+        let listener = onStateChange
+        onStateChange = nil
+        while let next = availableUpgrades.first, price(of: next) <= state.builderBucks, buy(next).success {
+            bought.append(next)
+        }
+        onStateChange = listener
+        if !bought.isEmpty { notify() }
+        return bought
+    }
+
+    // MARK: - Kept Tools
+
+    var keptToolSlots: Int {
+        [SkillNodeID.keptTool, .keptToolII, .keptToolIII].filter { owns($0) }.count
+    }
+
+    /// Adds or removes an owned upgrade from the Kept Tool slots.
+    @discardableResult
+    func toggleKeptUpgrade(id: String) -> PurchaseResult {
+        guard let upgrade = UpgradeCatalog.upgrade(id: id) else {
+            return PurchaseResult(success: false, message: "Unknown upgrade.")
+        }
+        if let index = state.keptUpgradeIDs.firstIndex(of: id) {
+            state.keptUpgradeIDs.remove(at: index)
+            notify()
+            return PurchaseResult(success: true, message: "\(upgrade.name) is no longer kept.")
+        }
+        guard state.ownedUpgradeIDs.contains(id) else {
+            return PurchaseResult(success: false, message: "Buy \(upgrade.name) before keeping it.")
+        }
+        guard state.keptUpgradeIDs.count < keptToolSlots else {
+            return PurchaseResult(success: false, message: "Every Kept Tool slot is full.")
+        }
+        state.keptUpgradeIDs.append(id)
+        notify()
+        return PurchaseResult(success: true, message: "\(upgrade.name) will survive your next renovation.")
+    }
+
+    // MARK: - Switches
+
+    @discardableResult
+    func togglePowerSwings() -> Bool {
+        guard owns(.powerSwings), state.powerSwingsOn || state.powerCharges >= 1 else { return false }
+        state.powerSwingsOn.toggle()
+        notify()
+        return true
+    }
+
+    @discardableResult
+    func toggleNightShift() -> Bool {
+        guard owns(.nightShift) else { return false }
+        state.nightShiftOn.toggle()
+        notify()
+        return true
+    }
+
+    // MARK: - Shop Dog
+
+    @discardableResult
+    func trainDog() -> PurchaseResult {
+        guard owns(.shopDog) else {
+            return PurchaseResult(success: false, message: "Adopt the Shop Dog in the Blueprint tree first.")
+        }
+        guard let next = ShopDog.nextTraining(level: state.dogLevel),
+              let helper = GameCatalog.helper(id: next.helperID) else {
+            return PurchaseResult(success: false, message: "\(ShopDog.name) knows every trick.")
+        }
+        let owned = state.helperCounts[next.helperID] ?? 0
+        guard owned >= next.count else {
+            return PurchaseResult(success: false, message: "Needs \(next.count)× \(helper.name) (have \(owned)).")
+        }
+        state.helperCounts[next.helperID] = owned - next.count
+        state.dogLevel += 1
+        if state.dogTrick == nil { state.dogTrick = next.teaches }
+        notify()
+        return PurchaseResult(success: true, message: "\(ShopDog.name) learned \(next.teaches.title)!")
+    }
+
+    @discardableResult
+    func setDogTrick(_ trick: DogTrick) -> Bool {
+        guard owns(.shopDog), ShopDog.knownTricks(level: state.dogLevel).contains(trick) else { return false }
+        state.dogTrick = trick
+        notify()
+        return true
+    }
+
+    /// Steps to the next trick the dog knows, for the Build screen's quick button.
+    @discardableResult
+    func cycleDogTrick() -> DogTrick? {
+        let known = ShopDog.knownTricks(level: state.dogLevel)
+        guard owns(.shopDog), !known.isEmpty else { return nil }
+        let index = state.dogTrick.flatMap { known.firstIndex(of: $0) } ?? -1
+        let next = known[(index + 1) % known.count]
+        setDogTrick(next)
+        return next
+    }
+
+    func canFetch(now: Date = Date()) -> Bool {
+        guard owns(.shopDog), owns(.fetch), !modifiers.goldenNailsPaused, activeEvents.activeNail == nil else {
+            return false
+        }
+        guard let last = state.lastFetchDate else { return true }
+        return now.timeIntervalSince(last) >= ShopDog.fetchCooldown
+    }
+
+    /// Pets the dog. Returns a Golden Nail when it had one to bring.
+    @discardableResult
+    func petDog(now: Date = Date(), rewardRoll: Double = Double.random(in: 0...1)) -> GoldenNailSpawn? {
+        guard canFetch(now: now) else { return nil }
+        state.lastFetchDate = now
+        let spawn = activeEvents.spawn(
+            now: now,
+            jobReward: currentJob?.builderBucksReward ?? 25,
+            rewardRoll: rewardRoll,
+            windowFactor: modifiers.goldenWindow
+        )
+        notify()
+        return spawn
+    }
+
+    // MARK: - Seasons
+
+    /// Free to end a season or to pick the first one of a run.
+    func seasonSwitchCost(to season: Season?) -> Int {
+        guard season != nil, state.activeSeason != nil, season != state.activeSeason else { return 0 }
+        return Int((Double(currentJob?.builderBucksReward ?? 0) * Season.switchJobShare).rounded())
+    }
+
+    @discardableResult
+    func setSeason(_ season: Season?) -> PurchaseResult {
+        guard owns(.seasonCalendar) else {
+            return PurchaseResult(success: false, message: "Get the Season Calendar in the Blueprint tree first.")
+        }
+        guard season != state.activeSeason else {
+            return PurchaseResult(success: false, message: "That season is already on.")
+        }
+        let cost = seasonSwitchCost(to: season)
+        guard state.builderBucks >= cost else {
+            return PurchaseResult(success: false, message: "Need \(cost) Builder Bucks to change seasons.")
+        }
+        spendBuilderBucks(cost)
+        state.activeSeason = season
+        notify()
+        return PurchaseResult(success: true, message: season.map { "\($0.title) has begun." } ?? "Back to ordinary weather.")
     }
 
     // MARK: - Monetization hooks
@@ -1146,7 +1516,8 @@ final class GameModel {
         let beforeJob = state.currentJobIndex
         // Offline efficiency perk scales effective production time.
         let effectiveDelta = capped * offlineEfficiency
-        let result = tick(delta: effectiveDelta)
+        bankPowerCharges(seconds: capped)
+        let result = produce(delta: effectiveDelta)
         state.lastSaveDate = now
         notify()
 

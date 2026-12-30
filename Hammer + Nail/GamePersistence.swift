@@ -8,9 +8,50 @@
 
 import Foundation
 
+/// Two save slots that never touch each other. Only the live game syncs to iCloud.
+enum SaveChannel: String, CaseIterable, Equatable {
+    case live
+    case test
+
+    var title: String {
+        switch self {
+        case .live: return "Live"
+        case .test: return "Test Workshop"
+        }
+    }
+}
+
 enum GamePersistence {
-    private static let fileName = "hammer_nail_save.json"
-    private static let backupFileName = "hammer_nail_save.bak.json"
+    private static let channelKey = "jobsite.saveChannel"
+
+    /// The slot being played. A device setting, never part of a save.
+    static var channel: SaveChannel {
+        get {
+            locked {
+                if _directoryOverride != nil { return _testChannel }
+                if DemoScreenshotSeed.isEnabled { return .live }
+                return UserDefaults.standard.string(forKey: channelKey).flatMap(SaveChannel.init(rawValue:)) ?? .live
+            }
+        }
+        set {
+            locked {
+                if _directoryOverride != nil {
+                    _testChannel = newValue
+                } else {
+                    UserDefaults.standard.set(newValue.rawValue, forKey: channelKey)
+                }
+            }
+        }
+    }
+
+    private static func fileName(_ channel: SaveChannel) -> String {
+        channel == .live ? "hammer_nail_save.json" : "hammer_nail_test_save.json"
+    }
+
+    private static func backupFileName(_ channel: SaveChannel) -> String {
+        channel == .live ? "hammer_nail_save.bak.json" : "hammer_nail_test_save.bak.json"
+    }
+
     private static let iCloudKey = "hammer_nail_save_v1"
     private static let lastiCloudPushKey = "hammer_nail_icloud_last_push"
 
@@ -31,6 +72,7 @@ enum GamePersistence {
     /// with `-[NSTaggedPointerString count]` inside MockiCloudKeyValueStore).
     private static let lock = NSRecursiveLock()
     private static var _directoryOverride: URL?
+    private static var _testChannel = SaveChannel.live
     private static var _iCloudStoreOverride: iCloudKeyValueStoreing?
 
     private static func locked<T>(_ body: () throws -> T) rethrows -> T {
@@ -48,12 +90,15 @@ enum GamePersistence {
         try locked {
             let previousDir = _directoryOverride
             let previousCloud = _iCloudStoreOverride
+            let previousChannel = _testChannel
+            _testChannel = .live
             _directoryOverride = directory
             if let iCloudStore {
                 _iCloudStoreOverride = iCloudStore
             }
             defer {
                 _directoryOverride = previousDir
+                _testChannel = previousChannel
                 _iCloudStoreOverride = previousCloud
             }
             return try body()
@@ -100,11 +145,11 @@ enum GamePersistence {
     }
 
     static var saveURL: URL {
-        saveDirectory.appendingPathComponent(fileName)
+        saveDirectory.appendingPathComponent(fileName(channel))
     }
 
     static var backupURL: URL {
-        saveDirectory.appendingPathComponent(backupFileName)
+        saveDirectory.appendingPathComponent(backupFileName(channel))
     }
 
     private static var saveDirectoryUnlocked: URL {
@@ -126,22 +171,22 @@ enum GamePersistence {
         return dir
     }
 
-    private static var saveURLUnlocked: URL {
-        saveDirectoryUnlocked.appendingPathComponent(fileName)
+    private static func saveURLUnlocked(_ channel: SaveChannel) -> URL {
+        saveDirectoryUnlocked.appendingPathComponent(fileName(channel))
     }
 
-    private static var backupURLUnlocked: URL {
-        saveDirectoryUnlocked.appendingPathComponent(backupFileName)
+    private static func backupURLUnlocked(_ channel: SaveChannel) -> URL {
+        saveDirectoryUnlocked.appendingPathComponent(backupFileName(channel))
     }
 
     /// Convenience used by the app: returns a playable state or `nil` (caller starts fresh).
-    static func load() -> GameState? {
+    static func load(channel: SaveChannel? = nil) -> GameState? {
         locked {
             if DemoScreenshotSeed.isEnabled {
                 // Always seed the demo board for ASC screenshots; never read production saves.
                 return GameState.migrated(from: DemoScreenshotSeed.makeState())
             }
-            switch loadDetailedUnlocked() {
+            switch loadDetailedUnlocked(channel ?? self.channel) {
             case .loaded(let state), .recoveredFromBackup(let state):
                 return state
             case .missing, .failedCorrupt:
@@ -152,12 +197,12 @@ enum GamePersistence {
 
     /// Loads with backup recovery and corrupt-file quarantine.
     static func loadDetailed() -> LoadOutcome {
-        locked { loadDetailedUnlocked() }
+        locked { loadDetailedUnlocked(channel) }
     }
 
-    private static func loadDetailedUnlocked() -> LoadOutcome {
-        let primary = saveURLUnlocked
-        let backup = backupURLUnlocked
+    private static func loadDetailedUnlocked(_ channel: SaveChannel) -> LoadOutcome {
+        let primary = saveURLUnlocked(channel)
+        let backup = backupURLUnlocked(channel)
         let fm = FileManager.default
 
         if fm.fileExists(atPath: primary.path) {
@@ -192,20 +237,21 @@ enum GamePersistence {
         }
     }
 
-    static func save(_ state: GameState) {
+    static func save(_ state: GameState, channel: SaveChannel? = nil) {
         locked {
+            let channel = channel ?? self.channel
             do {
                 var toSave = state
                 toSave.schemaVersion = GameState.currentSchemaVersion
                 let data = try encodeState(toSave)
 
                 // Atomic write to primary, then refresh last-good backup.
-                try data.write(to: saveURLUnlocked, options: [.atomic])
-                try? data.write(to: backupURLUnlocked, options: [.atomic])
+                try data.write(to: saveURLUnlocked(channel), options: [.atomic])
+                try? data.write(to: backupURLUnlocked(channel), options: [.atomic])
 
                 // Quiet background push — never blocks, never throws to caller.
                 // Skip hermetic disk-only fixtures unless a mock iCloud store is injected.
-                if _directoryOverride == nil || _iCloudStoreOverride != nil {
+                if channel == .live, _directoryOverride == nil || _iCloudStoreOverride != nil {
                     _ = pushToiCloudUnlocked(toSave)
                 }
             } catch {
@@ -216,10 +262,88 @@ enum GamePersistence {
 
     static func deleteSave() {
         locked {
-            try? FileManager.default.removeItem(at: saveURLUnlocked)
-            try? FileManager.default.removeItem(at: backupURLUnlocked)
-            iCloudStoreUnlocked()?.removeObject(forKey: iCloudKey)
+            let channel = self.channel
+            try? FileManager.default.removeItem(at: saveURLUnlocked(channel))
+            try? FileManager.default.removeItem(at: backupURLUnlocked(channel))
+            if channel == .live { iCloudStoreUnlocked()?.removeObject(forKey: iCloudKey) }
         }
+    }
+
+    /// Crates bought while the Test Workshop is open still belong to the live game.
+    @discardableResult
+    static func creditLiveSave(builderBucks amount: Int, transactionID: String?) -> Bool {
+        locked {
+            let model = GameModel(state: load(channel: .live) ?? .fresh())
+            guard model.creditBuilderBucks(amount, transactionID: transactionID) else { return false }
+            save(model.state, channel: .live)
+            return true
+        }
+    }
+
+    // MARK: - Export / import
+
+    enum ImportError: Error, Equatable {
+        case notASave
+        case damaged
+        case tooNew
+
+        var message: String {
+            switch self {
+            case .notASave: return "That isn’t a Hammer! save code. Copy the whole code and try again."
+            case .damaged: return "That save code is damaged or incomplete."
+            case .tooNew: return "That save comes from a newer version of Hammer! Update the app, then import it."
+            }
+        }
+    }
+
+    private struct ExportEnvelope: Codable {
+        static let currentFormat = 1
+        let format: Int
+        let schemaVersion: Int
+        let checksum: String
+        let state: Data
+    }
+
+    private static let exportPrefix = "HAMMER1."
+
+    /// A text code holding the whole save.
+    static func exportCode(for state: GameState) throws -> String {
+        let data = try encodeState(state)
+        let envelope = ExportEnvelope(
+            format: ExportEnvelope.currentFormat,
+            schemaVersion: GameState.currentSchemaVersion,
+            checksum: checksum(data),
+            state: data
+        )
+        return exportPrefix + (try JSONEncoder().encode(envelope)).base64EncodedString()
+    }
+
+    /// Reads a code without touching the current game. Older schemas are migrated.
+    static func importState(from code: String) throws -> GameState {
+        let compact = code.components(separatedBy: .whitespacesAndNewlines).joined()
+        guard compact.hasPrefix(exportPrefix) else { throw ImportError.notASave }
+        guard let raw = Data(base64Encoded: String(compact.dropFirst(exportPrefix.count))),
+              let envelope = try? JSONDecoder().decode(ExportEnvelope.self, from: raw) else {
+            throw ImportError.damaged
+        }
+        guard envelope.format <= ExportEnvelope.currentFormat,
+              envelope.schemaVersion <= GameState.currentSchemaVersion else {
+            throw ImportError.tooNew
+        }
+        guard checksum(envelope.state) == envelope.checksum,
+              let state = try? decodeState(from: envelope.state) else {
+            throw ImportError.damaged
+        }
+        return state
+    }
+
+    /// FNV-1a. Catches a cut-off or mistyped code; it is not a security check.
+    private static func checksum(_ data: Data) -> String {
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in data {
+            hash = (hash ^ UInt64(byte)) &* 0x100_0000_01b3
+        }
+        return String(hash, radix: 16)
     }
 
     // MARK: - iCloud Key-Value Sync
@@ -244,7 +368,10 @@ enum GamePersistence {
     /// Pull remote save (if any), merge with local, write the winner back both places.
     @discardableResult
     static func syncWithiCloud(local: GameState? = nil) -> SyncOutcome {
-        locked { syncWithiCloudUnlocked(local: local) }
+        locked {
+            // The Test Workshop never leaves this device.
+            channel == .live ? syncWithiCloudUnlocked(local: local) : .localOnly
+        }
     }
 
     private static func syncWithiCloudUnlocked(local: GameState?) -> SyncOutcome {
@@ -261,7 +388,7 @@ enum GamePersistence {
         store.synchronize()
 
         let localState = local ?? {
-            switch loadDetailedUnlocked() {
+            switch loadDetailedUnlocked(.live) {
             case .loaded(let state), .recoveredFromBackup(let state):
                 return state
             case .missing, .failedCorrupt:
@@ -330,6 +457,16 @@ enum GamePersistence {
         let localM = GameState.migrated(from: local)
         let remoteM = GameState.migrated(from: remote)
 
+        // A wipe or import starts a new epoch. The older game must not leak back in,
+        // but anything paid for on either device still counts.
+        if localM.saveEpoch != remoteM.saveEpoch {
+            let (newer, older) = localM.saveEpoch > remoteM.saveEpoch ? (localM, remoteM) : (remoteM, localM)
+            var merged = newer
+            merged.keepPurchases(from: older)
+            merged.hasProHammer = localM.hasProHammer || remoteM.hasProHammer
+            return GameState.migrated(from: merged)
+        }
+
         // Prefer the save with higher lifetime nails; tie-break on lastSaveDate.
         let primary: GameState
         let secondary: GameState
@@ -368,6 +505,16 @@ enum GamePersistence {
         merged.creditedTransactionIDs = Array(
             Set(localM.creditedTransactionIDs + remoteM.creditedTransactionIDs)
         ).sorted().suffix(200).map { $0 }
+
+        merged.unlockedSkillNodeIDs = Array(Set(localM.unlockedSkillNodeIDs + remoteM.unlockedSkillNodeIDs))
+        merged.lifetimeTaps = max(localM.lifetimeTaps, remoteM.lifetimeTaps)
+        merged.lifetimeHandNails = max(localM.lifetimeHandNails, remoteM.lifetimeHandNails)
+        merged.gameStartedAt = min(localM.gameStartedAt, remoteM.gameStartedAt)
+        merged.lastFetchDate = [localM.lastFetchDate, remoteM.lastFetchDate].compactMap { $0 }.max()
+        // Upgrades follow the leading save, plus the other device's when both are on the same run.
+        if localM.renovationCount == remoteM.renovationCount {
+            merged.ownedUpgradeIDs = Array(Set(localM.ownedUpgradeIDs + remoteM.ownedUpgradeIDs))
+        }
 
         var ranks = merged.blueprintPerkRanks
         for perk in Phase3Catalog.blueprintPerks {
@@ -414,8 +561,8 @@ enum GamePersistence {
             var toSave = state
             toSave.schemaVersion = GameState.currentSchemaVersion
             let data = try encodeState(toSave)
-            try data.write(to: saveURLUnlocked, options: [.atomic])
-            try? data.write(to: backupURLUnlocked, options: [.atomic])
+            try data.write(to: saveURLUnlocked(.live), options: [.atomic])
+            try? data.write(to: backupURLUnlocked(.live), options: [.atomic])
         } catch {
             print("GamePersistence local save failed: \(error)")
         }

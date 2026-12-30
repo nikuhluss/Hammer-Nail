@@ -368,7 +368,7 @@ struct Phase3ProgressionTests {
         }
         #expect(name == "Worn Grip")
         #expect(cost == 15)
-        #expect(cue.detail.contains("Open Yard"))
+        #expect(cue.detail.contains("In the Store"))
     }
 
     @Test func nextGoalReportsProgressTowardUnaffordablePurchase() {

@@ -185,14 +185,3 @@ struct RenovationSummary: Equatable {
         return lines.joined(separator: "\n")
     }
 }
-
-extension YardRowCopy {
-    /// Short Yard-row blurb — pitch. Full lists live on RenovationConfirmViewController.
-    static func renovationYardDetail(_ summary: RenovationSummary) -> String {
-        BlueprintCopy.oneLiner
-    }
-
-    static func renovationConfirmButtonTitle() -> String {
-        RenovationSummary.confirmTitle
-    }
-}
