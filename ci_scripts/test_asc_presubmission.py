@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import struct
 import sys
+import tempfile
 import unittest
 from unittest import mock
 from pathlib import Path
@@ -167,6 +169,45 @@ class ScreenshotDisplayTypeTests(unittest.TestCase):
         # Apple has no APP_IPHONE_69 / APP_IPAD_13 — use the supported set keys.
         self.assertEqual(pre.SCREENSHOT_SETS["iphone69"], "APP_IPHONE_67")
         self.assertEqual(pre.SCREENSHOT_SETS["ipad13"], "APP_IPAD_PRO_3GEN_129")
+
+
+def png_header(width: int, height: int) -> bytes:
+    return b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sII", 13, b"IHDR", width, height)
+
+
+class ScreenshotSizeTests(unittest.TestCase):
+    def test_screenshots_in_the_repo_are_a_size_apple_takes(self):
+        for folder in pre.SCREENSHOT_SETS:
+            files = pre._list_local_screenshots(pre.DEFAULT_SCREENSHOTS_DIR / folder)
+            self.assertTrue(files, folder)
+            self.assertEqual(pre.screenshot_size_problems(folder, files), [], folder)
+
+    def test_files_that_are_not_png_are_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "01.png"
+            path.write_bytes(b"nope")
+            self.assertEqual(
+                pre.screenshot_size_problems("ipad13", [path]), ["01.png is not a PNG"]
+            )
+
+    def test_wrong_size_leaves_the_listing_alone(self):
+        calls = []
+
+        def handler(method, path, query, body):
+            calls.append((method, path))
+            return 200, {"data": []}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            for folder, size in {"iphone69": (1206, 2622), "ipad13": (1206, 2622)}.items():
+                (Path(tmp) / folder).mkdir()
+                (Path(tmp) / folder / "01.png").write_bytes(png_header(*size))
+            with mock.patch.object(
+                pre, "find_editable_app_store_version", return_value={"id": "v-1"}
+            ), mock.patch.object(pre, "find_version_localization", return_value={"id": "vl-1"}):
+                results = pre.sync_screenshots(fake_client(handler), "app-1", Path(tmp))
+        self.assertEqual([r.status for r in results], ["error", "error"])
+        self.assertIn("01.png is 1206x2622", results[0].detail)
+        self.assertEqual(calls, [])
 
 
 class VerifyNameSubtitleTests(unittest.TestCase):

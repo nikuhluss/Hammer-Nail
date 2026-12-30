@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import struct
 from pathlib import Path
 from typing import Any, Optional
 
@@ -103,6 +104,12 @@ AGE_RATING_ATTRIBUTES: dict[str, Any] = {
 SCREENSHOT_SETS = {
     "iphone69": "APP_IPHONE_67",
     "ipad13": "APP_IPAD_PRO_3GEN_129",
+}
+
+# Portrait sizes Apple takes for each set. Anything else fails processing.
+SCREENSHOT_SIZES = {
+    "iphone69": {(1320, 2868), (1290, 2796), (1260, 2736)},
+    "ipad13": {(2064, 2752), (2048, 2732)},
 }
 
 DEFAULT_SCREENSHOTS_DIR = sync.ROOT / "ci_scripts" / "asc_screenshots"
@@ -836,6 +843,21 @@ def _list_local_screenshots(directory: Path) -> list[Path]:
     return files
 
 
+def screenshot_size_problems(folder: str, files: list[Path]) -> list[str]:
+    """Files Apple would reject for this set, each with its real size."""
+    allowed = SCREENSHOT_SIZES[folder]
+    problems = []
+    for path in files:
+        head = path.read_bytes()[:24]
+        if head[:8] != b"\x89PNG\r\n\x1a\n" or head[12:16] != b"IHDR" or len(head) < 24:
+            problems.append(f"{path.name} is not a PNG")
+            continue
+        size = struct.unpack(">II", head[16:24])
+        if size not in allowed:
+            problems.append(f"{path.name} is {size[0]}x{size[1]}")
+    return problems
+
+
 def _finish_screenshot_upload(
     client: sync.ASCClient,
     reserved: Any,
@@ -917,6 +939,19 @@ def sync_screenshots(
                         key,
                         "skipped",
                         f"No PNGs in {screenshots_dir / folder} — run capture_asc_screenshots.sh",
+                    )
+                )
+                continue
+
+            # Check before the delete below, so a bad file never empties the listing.
+            problems = screenshot_size_problems(folder, local_files[:10])
+            if problems:
+                wanted = " or ".join(f"{w}x{h}" for w, h in sorted(SCREENSHOT_SIZES[folder]))
+                results.append(
+                    sync.ItemResult(
+                        key,
+                        "error",
+                        f"Kept the current screenshots: {'; '.join(problems)} (need {wanted})",
                     )
                 )
                 continue
