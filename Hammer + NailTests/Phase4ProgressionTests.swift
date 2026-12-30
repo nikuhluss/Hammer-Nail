@@ -11,9 +11,10 @@ struct Phase4ProgressionTests {
         for id in AchievementID.allCases {
             #expect(id.gameCenterID.hasPrefix("com.app.Hammer_Nail.achievement."))
             #expect(!id.title.isEmpty)
-            #expect(id.points > 0)
+            // Only the twelve registered in App Store Connect carry points and get reported.
+            #expect((id.points > 0) == id.isOnGameCenter)
         }
-        #expect(AchievementID.allCases.count == 12)
+        #expect(AchievementID.gameCenterIDs.count == 12)
     }
 
     @Test func achievementThresholdsTrackMilestones() {
@@ -119,7 +120,7 @@ struct Phase4ProgressionTests {
 
     @Test func cosmeticsAndGoldenCountSurviveRenovation() {
         var state = GameState.fresh()
-        state.currentJobIndex = GameCatalog.jobs.count
+        state.runNailsHammered = GameCatalog.runNails(forBlueprints: 1)
         state.lifetimeGoldenNailsCaught = 7
         state.unlockedCosmeticIDs = [
             EarnableCosmeticCatalog.defaultNailFinishID,

@@ -12,7 +12,6 @@ enum YardPurchaseKind: Equatable {
     case handle
     case helper(id: String)
     case perk
-    case synergy
 }
 
 enum CelebrationArtKind: Equatable {
@@ -46,7 +45,6 @@ enum CelebrationArtKind: Equatable {
             case .helper(let id):
                 return GameCatalog.helpers.contains { $0.id == id } ? "yard-\(id)" : "yard-apprentice"
             case .perk: return "yard-perk"
-            case .synergy: return "yard-synergy"
             }
         case .yardHoldUp: return "yard-holdup"
         case .foremanRush: return "foreman-rush"

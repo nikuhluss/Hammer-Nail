@@ -2,8 +2,8 @@
 //  GameCatalog.swift
 //  Hammer + Nail
 //
-//  Static balance data for jobs, handle upgrades, helpers, work orders,
-//  crew milestones, wood species, and Blueprint Renovation.
+//  Static balance data for jobs, handles, helpers, work orders,
+//  wood species, and Blueprint Renovation.
 //
 
 import Foundation
@@ -12,6 +12,7 @@ struct JobDefinition: Equatable, Identifiable {
     let id: String
     let name: String
     let nailsRequired: Int
+    /// Tip for finishing. Every nail already pays 1 Builder Buck on its own.
     let builderBucksReward: Int
     let blurb: String
 }
@@ -32,16 +33,18 @@ struct HelperDefinition: Equatable, Identifiable {
     let blurb: String
 }
 
-/// How many helpers to buy in one tap from the Contractor Yard.
+/// How many helpers to buy in one tap from the Store.
 enum HelperBuyQuantity: Int, CaseIterable, Equatable {
     case one = 1
     case ten = 10
+    case hundred = 100
     case max = 0
 
     var title: String {
         switch self {
         case .one: return "×1"
         case .ten: return "×10"
+        case .hundred: return "×100"
         case .max: return "Max"
         }
     }
@@ -51,12 +54,6 @@ struct HelperBulkQuote: Equatable {
     let quantity: Int
     let totalCost: Int
     let affordable: Bool
-}
-
-struct CrewMilestone: Equatable {
-    let ownedRequired: Int
-    let multiplier: Double
-    let label: String
 }
 
 enum WoodSpecies: String, CaseIterable, Equatable, Codable {
@@ -88,6 +85,7 @@ struct BlueprintRenovationPreview: Equatable {
 enum GameCatalog {
     /// Cookie Clicker-style cost growth per helper owned.
     static let helperCostGrowth: Double = 1.15
+    static let helperCostCeiling: Double = 1e17
 
     static let offlineCapSeconds: TimeInterval = 8 * 60 * 60
     static let proOfflineCapSeconds: TimeInterval = 16 * 60 * 60
@@ -96,103 +94,59 @@ enum GameCatalog {
     /// Permanent production bonus per Blueprint from Renovation.
     static let blueprintBonusPerBlueprint: Double = 0.10
 
-    /// First main-job index that unlocks Blueprint Renovation (must finish the final chapter).
-    static var finalMainJobIndex: Int { jobs.count - 1 }
-
-    /// Crew ownership thresholds that each grant a lasting 2× nails/sec for that helper.
-    static let crewMilestones: [CrewMilestone] = [
-        CrewMilestone(ownedRequired: 10, multiplier: 2.0, label: "10 owned → 2× nails/sec"),
-        CrewMilestone(ownedRequired: 25, multiplier: 2.0, label: "25 owned → 2× nails/sec"),
-        CrewMilestone(ownedRequired: 50, multiplier: 2.0, label: "50 owned → 2× nails/sec"),
-    ]
-
-    /// Tier 0 is the free starter grip; tiers 1...n are purchasable Journeyman handles.
+    /// Tier 0 is the free starter grip. The rest are bought in order and reset with a renovation.
     static let handles: [HandleDefinition] = [
         HandleDefinition(id: "basic", name: "Basic Grip", nailsPerHit: 1, cost: 0, blurb: "A plain wooden handle. Gets the job started."),
-        HandleDefinition(id: "worn", name: "Worn Grip", nailsPerHit: 2, cost: 15, blurb: "Sandpaper-rough and broken in just right."),
-        HandleDefinition(id: "taped", name: "Taped Grip", nailsPerHit: 4, cost: 75, blurb: "Athletic tape for fewer slips on the swing."),
-        HandleDefinition(id: "hickory", name: "Hickory Handle", nailsPerHit: 8, cost: 250, blurb: "Classic hardwood snap and rebound."),
-        HandleDefinition(id: "fiberglass", name: "Fiberglass Shaft", nailsPerHit: 16, cost: 800, blurb: "Light, tough, and ready for all-day framing."),
-        HandleDefinition(id: "shock", name: "Shock-Absorbing", nailsPerHit: 35, cost: 2_500, blurb: "Cushioned core so every hit lands clean."),
-        HandleDefinition(id: "titanium", name: "Titanium Core", nailsPerHit: 100, cost: 10_000, blurb: "Jobsite legend. Drives nails like a nail gun."),
+        HandleDefinition(id: "worn", name: "Worn Grip", nailsPerHit: 2, cost: 60, blurb: "Sandpaper-rough and broken in just right."),
+        HandleDefinition(id: "taped", name: "Taped Grip", nailsPerHit: 4, cost: 400, blurb: "Athletic tape for fewer slips on the swing."),
+        HandleDefinition(id: "hickory", name: "Hickory Handle", nailsPerHit: 8, cost: 3_000, blurb: "Classic hardwood snap and rebound."),
+        HandleDefinition(id: "fiberglass", name: "Fiberglass Shaft", nailsPerHit: 16, cost: 25_000, blurb: "Light, tough, and ready for all-day framing."),
+        HandleDefinition(id: "shock", name: "Shock-Absorbing", nailsPerHit: 35, cost: 200_000, blurb: "Cushioned core so every hit lands clean."),
+        HandleDefinition(id: "titanium", name: "Titanium Core", nailsPerHit: 100, cost: 2_000_000, blurb: "Jobsite legend. Drives nails like a nail gun."),
     ]
 
+    /// Each helper costs roughly ten times the one before it and works several times harder.
     static let helpers: [HelperDefinition] = [
-        HelperDefinition(id: "apprentice", name: "Apprentice", baseCost: 40, nailsPerSecond: 1.0, blurb: "Eager helper with a pouch full of nails."),
-        HelperDefinition(id: "nailgun", name: "Nail Gun", baseCost: 200, nailsPerSecond: 3.5, blurb: "Pneumatic pop that keeps the board busy."),
-        HelperDefinition(id: "framing", name: "Framing Crew", baseCost: 1_000, nailsPerSecond: 15.0, blurb: "Three carpenters, one rhythm."),
-        HelperDefinition(id: "pneumatic", name: "Pneumatic Rig", baseCost: 5_000, nailsPerSecond: 75.0, blurb: "Compressor, hose, and serious throughput."),
-        HelperDefinition(id: "crane", name: "Crane Crew", baseCost: 22_000, nailsPerSecond: 300.0, blurb: "Heavy lift team for the biggest builds."),
+        HelperDefinition(id: "apprentice", name: "Apprentice", baseCost: 15, nailsPerSecond: 0.3, blurb: "Eager helper with a pouch full of nails."),
+        HelperDefinition(id: "nailgun", name: "Nail Gun", baseCost: 100, nailsPerSecond: 1.5, blurb: "Pneumatic pop that keeps the board busy."),
+        HelperDefinition(id: "framing", name: "Framing Crew", baseCost: 1_100, nailsPerSecond: 8.0, blurb: "Three carpenters, one rhythm."),
+        HelperDefinition(id: "pneumatic", name: "Pneumatic Rig", baseCost: 12_000, nailsPerSecond: 45.0, blurb: "Compressor, hose, and serious throughput."),
+        HelperDefinition(id: "crane", name: "Crane Crew", baseCost: 130_000, nailsPerSecond: 250.0, blurb: "Heavy lift team for the biggest builds."),
+        HelperDefinition(id: "sawmill", name: "Sawmill", baseCost: 1_400_000, nailsPerSecond: 1_400.0, blurb: "Logs in, lumber out, sawdust everywhere."),
+        HelperDefinition(id: "prefab", name: "Prefab Factory", baseCost: 18_000_000, nailsPerSecond: 9_000.0, blurb: "Whole walls roll off the line."),
+        HelperDefinition(id: "robots", name: "Robot Line", baseCost: 250_000_000, nailsPerSecond: 65_000.0, blurb: "They never stop. They never blink."),
     ]
 
-    /// Job lengths are fitted with `ci_scripts/pacing_sim.py` so each chapter takes a little
-    /// longer than the one before and the first renovation lands near 40 minutes.
-    /// See docs/pacing-analysis.md.
+    /// Jobs are the scenery: they pace the story and pay a tip, but never gate anything.
+    /// Lengths are fitted with PacingSimulationTests. See docs/pacing-analysis.md.
     static let jobs: [JobDefinition] = [
-        JobDefinition(id: "picture", name: "Hang a Picture Frame", nailsRequired: 35, builderBucksReward: 30, blurb: "Level it twice, nail it once."),
-        JobDefinition(id: "fence", name: "Fix a Fence Board", nailsRequired: 100, builderBucksReward: 60, blurb: "Replace the warped picket."),
-        JobDefinition(id: "birdhouse", name: "Build a Birdhouse", nailsRequired: 300, builderBucksReward: 110, blurb: "Tiny roof, big pride."),
-        JobDefinition(id: "porch", name: "Repair a Porch Step", nailsRequired: 600, builderBucksReward: 250, blurb: "Safe footing for the front stoop."),
-        JobDefinition(id: "closet", name: "Frame a Closet", nailsRequired: 1_600, builderBucksReward: 600, blurb: "Studs, shelves, and square corners."),
-        JobDefinition(id: "picnic", name: "Build a Picnic Table", nailsRequired: 4_500, builderBucksReward: 1_600, blurb: "Family dinners under the sky."),
-        JobDefinition(id: "kitchen", name: "Renovate a Kitchen Wall", nailsRequired: 17_000, builderBucksReward: 4_500, blurb: "Open concept, closed gaps."),
-        JobDefinition(id: "deck", name: "Raise a Deck", nailsRequired: 65_000, builderBucksReward: 15_000, blurb: "Joists, ledger, and weekend BBQs."),
-        JobDefinition(id: "shed", name: "Build a Backyard Shed", nailsRequired: 320_000, builderBucksReward: 60_000, blurb: "The contractor crown jewel."),
-        // Phase 2 late-game chapters
-        JobDefinition(id: "treehouse", name: "Build a Treehouse", nailsRequired: 1_100_000, builderBucksReward: 175_000, blurb: "Platform, railing, and a rope ladder."),
-        JobDefinition(id: "barn", name: "Raise a Timber Barn", nailsRequired: 4_000_000, builderBucksReward: 420_000, blurb: "Mortise, tenon, and a loft for hay."),
-        JobDefinition(id: "tinyhouse", name: "Finish a Tiny House", nailsRequired: 15_000_000, builderBucksReward: 1_000_000, blurb: "Compact living, full contractor pride."),
-        JobDefinition(id: "cabin", name: "Build a Mountain Cabin", nailsRequired: 34_000_000, builderBucksReward: 2_500_000, blurb: "Snow-ready framing at the timberline."),
+        JobDefinition(id: "picture", name: "Hang a Picture Frame", nailsRequired: 40, builderBucksReward: 10, blurb: "Level it twice, nail it once."),
+        JobDefinition(id: "fence", name: "Fix a Fence Board", nailsRequired: 150, builderBucksReward: 25, blurb: "Replace the warped picket."),
+        JobDefinition(id: "birdhouse", name: "Build a Birdhouse", nailsRequired: 500, builderBucksReward: 75, blurb: "Tiny roof, big pride."),
+        JobDefinition(id: "porch", name: "Repair a Porch Step", nailsRequired: 1_500, builderBucksReward: 200, blurb: "Safe footing for the front stoop."),
+        JobDefinition(id: "closet", name: "Frame a Closet", nailsRequired: 5_000, builderBucksReward: 600, blurb: "Studs, shelves, and square corners."),
+        JobDefinition(id: "picnic", name: "Build a Picnic Table", nailsRequired: 15_000, builderBucksReward: 1_500, blurb: "Family dinners under the sky."),
+        JobDefinition(id: "kitchen", name: "Renovate a Kitchen Wall", nailsRequired: 50_000, builderBucksReward: 5_000, blurb: "Open concept, closed gaps."),
+        JobDefinition(id: "deck", name: "Raise a Deck", nailsRequired: 200_000, builderBucksReward: 20_000, blurb: "Joists, ledger, and weekend BBQs."),
+        JobDefinition(id: "shed", name: "Build a Backyard Shed", nailsRequired: 750_000, builderBucksReward: 75_000, blurb: "The contractor crown jewel."),
+        JobDefinition(id: "treehouse", name: "Build a Treehouse", nailsRequired: 2_500_000, builderBucksReward: 250_000, blurb: "Platform, railing, and a rope ladder."),
+        JobDefinition(id: "barn", name: "Raise a Timber Barn", nailsRequired: 8_000_000, builderBucksReward: 800_000, blurb: "Mortise, tenon, and a loft for hay."),
+        JobDefinition(id: "tinyhouse", name: "Finish a Tiny House", nailsRequired: 25_000_000, builderBucksReward: 2_500_000, blurb: "Compact living, full contractor pride."),
+        JobDefinition(id: "cabin", name: "Build a Mountain Cabin", nailsRequired: 75_000_000, builderBucksReward: 7_500_000, blurb: "Snow-ready framing at the timberline."),
     ]
 
     /// Index of the first Phase 2 chapter ("Build a Treehouse").
     static let firstPhase2JobIndex: Int = 9
 
     /// Base nails / reward for Work Order #1; each subsequent order scales by `workOrderGrowth`.
-    static let workOrderBaseNails: Double = 15_000_000
-    static let workOrderBaseReward: Double = 900_000
-    static let workOrderGrowth: Double = 1.2
+    static let workOrderBaseNails: Double = 100_000_000
+    static let workOrderBaseReward: Double = 10_000_000
+    static let workOrderGrowth: Double = 1.5
     /// Keeps very deep Work Orders (possible on older saves) inside `Int`.
     static let workOrderValueCap: Double = 1e15
 
-    // MARK: - Stage payments
-
-    /// Number of payments a job makes before completion, keyed by job ID.
-    /// Longer jobs pay in more stages so there is always something to buy within a minute or two.
-    static let jobStagePayments: [String: Int] = [
-        "closet": 2,
-        "picnic": 3,
-        "kitchen": 4,
-        "deck": 5,
-        "shed": 6,
-        "treehouse": 6,
-        "barn": 7,
-        "tinyhouse": 7,
-        "cabin": 9,
-    ]
-    static let workOrderStagePayments: Int = 4
-    /// Percent of a job's reward paid across its stages. The rest arrives on completion.
-    static let stagePaymentPercent: Int = 70
-
-    static func stagePaymentCount(for job: JobDefinition) -> Int {
-        job.id.hasPrefix("workorder-") ? workOrderStagePayments : (jobStagePayments[job.id] ?? 0)
-    }
-
-    static func stagePaymentAmount(for job: JobDefinition) -> Int {
-        let count = stagePaymentCount(for: job)
-        guard count > 0 else { return 0 }
-        return (job.builderBucksReward * stagePaymentPercent / 100) / count
-    }
-
-    /// Builder Bucks already paid in stages once `progress` nails are in the job.
-    /// Derived from progress alone, so saves need no extra field.
-    static func stagePaymentsEarned(for job: JobDefinition, progress: Int) -> Int {
-        let count = stagePaymentCount(for: job)
-        guard count > 0, progress > 0, job.nailsRequired > 0 else { return 0 }
-        let clamped = min(progress, job.nailsRequired)
-        let done = min(count, clamped * (count + 1) / job.nailsRequired)
-        return done * stagePaymentAmount(for: job)
-    }
+    /// 2 s per listed Builder Buck: about 17 minutes for the small crate, 5½ hours for the mega.
+    static let crateSecondsPerBuck = 2.0
 
     /// Builder Bucks granted by each consumable Supply Crate product ID.
     static let crateBuilderBucks: [String: Int] = [
@@ -219,6 +173,8 @@ enum GameCatalog {
     static func helperCost(id: String, owned: Int) -> Int {
         guard let helper = helper(id: id) else { return Int.max }
         let scaled = Double(helper.baseCost) * pow(helperCostGrowth, Double(max(0, owned)))
+        // Prices past this point are out of reach anyway, and would overflow Int.
+        guard scaled < helperCostCeiling else { return Int.max }
         return max(helper.baseCost, Int(scaled.rounded()))
     }
 
@@ -261,44 +217,18 @@ enum GameCatalog {
         budget: Int,
         buyQuantity: HelperBuyQuantity
     ) -> HelperBulkQuote {
-        switch buyQuantity {
-        case .one:
-            let cost = helperCost(id: id, owned: owned)
-            let affordable = cost != Int.max && budget >= cost
-            return HelperBulkQuote(quantity: 1, totalCost: cost, affordable: affordable)
-        case .ten:
-            let cost = helperBulkCost(id: id, owned: owned, quantity: 10)
-            let affordable = cost != Int.max && budget >= cost
-            return HelperBulkQuote(quantity: 10, totalCost: cost, affordable: affordable)
-        case .max:
-            let qty = maxAffordableHelpers(id: id, owned: owned, budget: budget)
-            if qty > 0 {
-                let cost = helperBulkCost(id: id, owned: owned, quantity: qty)
-                return HelperBulkQuote(quantity: qty, totalCost: cost, affordable: true)
+        if buyQuantity == .max {
+            let quantity = maxAffordableHelpers(id: id, owned: owned, budget: budget)
+            guard quantity > 0 else {
+                // Show the price of the next single hire so Max stays informative when broke.
+                return HelperBulkQuote(quantity: 0, totalCost: helperCost(id: id, owned: owned), affordable: false)
             }
-            // Show the price of the next single hire so Max stays informative when broke.
-            let next = helperCost(id: id, owned: owned)
-            return HelperBulkQuote(quantity: 0, totalCost: next, affordable: false)
+            let cost = helperBulkCost(id: id, owned: owned, quantity: quantity)
+            return HelperBulkQuote(quantity: quantity, totalCost: cost, affordable: true)
         }
-    }
-
-    // MARK: - Crew milestones
-
-    /// Product of every unlocked 2× milestone for the given owned count.
-    static func crewMilestoneMultiplier(owned: Int) -> Double {
-        var multiplier = 1.0
-        for milestone in crewMilestones where owned >= milestone.ownedRequired {
-            multiplier *= milestone.multiplier
-        }
-        return multiplier
-    }
-
-    static func unlockedCrewMilestones(owned: Int) -> [CrewMilestone] {
-        crewMilestones.filter { owned >= $0.ownedRequired }
-    }
-
-    static func nextCrewMilestone(owned: Int) -> CrewMilestone? {
-        crewMilestones.first { owned < $0.ownedRequired }
+        let quantity = buyQuantity.rawValue
+        let cost = helperBulkCost(id: id, owned: owned, quantity: quantity)
+        return HelperBulkQuote(quantity: quantity, totalCost: cost, affordable: cost != Int.max && budget >= cost)
     }
 
     // MARK: - Work Orders
@@ -319,7 +249,7 @@ enum GameCatalog {
             name: "Work Order #\(n)",
             nailsRequired: nails,
             builderBucksReward: reward,
-            blurb: "Repeatable contractor call — keep earning Builder Bucks."
+            blurb: "The phone keeps ringing."
         )
     }
 
@@ -352,35 +282,29 @@ enum GameCatalog {
         1.0 + blueprintBonusPerBlueprint * Double(max(0, blueprints))
     }
 
-    /// Nail bonus is floor(sqrt(run nails / divisor)). Finishing the board gives 5, for 11 in total.
-    static let blueprintNailDivisor: Double = 2_000_000
+    /// The first Blueprint takes this many nails in one run. N Blueprints take N⁴ times as many,
+    /// so every renovation asks for a longer run than the one before.
+    static let blueprintNailDivisor: Double = 100_000
 
-    /// Blueprints earned if the player renovates now. Requires finishing the final main chapter.
-    static func blueprintsEarnedForRenovation(
-        currentJobIndex: Int,
-        runNailsHammered: Int
-    ) -> Int {
-        // Must have finished Mountain Cabin (currentJobIndex past the last main job).
-        guard currentJobIndex >= jobs.count else { return 0 }
+    /// Blueprints for renovating now. Only this run's nails count.
+    static func blueprintsEarned(runNails: Int) -> Int {
+        var count = Int(pow(Double(max(0, runNails)) / blueprintNailDivisor, 0.25))
+        // Roots of exact powers can land a hair low.
+        if self.runNails(forBlueprints: count + 1) <= runNails { count += 1 }
+        return count
+    }
 
-        let mainJobsCompleted = jobs.count
-        let workOrdersCompleted = max(0, currentJobIndex - jobs.count)
-        let nailTier = Int(floor(sqrt(Double(max(0, runNailsHammered)) / blueprintNailDivisor)))
-        let fromJobs = mainJobsCompleted / 2 // 6 from finishing all 13 chapters
-        let fromOrders = workOrdersCompleted
-        return max(1, fromJobs + fromOrders + nailTier)
+    /// Nails this run needs before it is worth `blueprints`.
+    static func runNails(forBlueprints blueprints: Int) -> Int {
+        Int(pow(Double(blueprints), 4) * blueprintNailDivisor)
     }
 
     static func renovationPreview(
-        currentJobIndex: Int,
         runNailsHammered: Int,
         currentBlueprints: Int,
         totalBlueprintsEarned: Int? = nil
     ) -> BlueprintRenovationPreview? {
-        let earned = blueprintsEarnedForRenovation(
-            currentJobIndex: currentJobIndex,
-            runNailsHammered: runNailsHammered
-        )
+        let earned = blueprintsEarned(runNails: runNailsHammered)
         guard earned > 0 else { return nil }
         let unspentAfter = currentBlueprints + earned
         // Prestige multiplier is keyed off lifetime Blueprints earned (spending perks never reduces it).

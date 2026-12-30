@@ -9,9 +9,9 @@
 import Foundation
 import UIKit
 
-/// Compact number display used by HUD, Yard/Shop cards, Progress, banners, and celebrations.
+/// Compact number display used by the HUD, Store, Stats, banners, and celebrations.
 ///
-/// Scheme (documented in `docs/simplified-ux.md`):
+/// Scheme:
 /// - Under 1,000: plain digits (`999`)
 /// - Then `K`, `M`, `B`, `T`
 /// - Beyond one trillion: two-letter suffixes `aa`, `ab`, … `az`, `ba`, … (base-26),

@@ -13,7 +13,8 @@ enum PlayerFeedbackPreferences {
     private static let soundKey = "jobsite.soundEnabled"
     private static let hapticsKey = "jobsite.hapticsEnabled"
     private static let hammerSideKey = "jobsite.hammerSide"
-    private static let blueprintsTipKey = "jobsite.blueprintsTipSeen"
+    private static let wallColorKey = "jobsite.wallColor"
+    private static let storeQuantityKey = "jobsite.storeQuantity"
     /// Separate from the GameState save blob so schema v1–v4 stays untouched.
     private static let hammerSideiCloudKey = "jobsite.hammerSide"
 
@@ -126,10 +127,20 @@ enum PlayerFeedbackPreferences {
         }
     }
 
-    /// First-time Blueprints tip — shown once, never again. Not part of the GameState save.
-    static var hasSeenBlueprintsTip: Bool {
-        get { locked { store.bool(forKey: blueprintsTipKey) } }
-        set { locked { store.set(newValue, forKey: blueprintsTipKey) } }
+    // MARK: - Screen preferences (never part of the save)
+
+    static var wallColor: WallColor {
+        get { locked { store.string(forKey: wallColorKey).flatMap(WallColor.init(rawValue:)) ?? .workshop } }
+        set { locked { store.set(newValue.rawValue, forKey: wallColorKey) } }
+    }
+
+    static var storeQuantity: HelperBuyQuantity {
+        get {
+            locked {
+                (store.object(forKey: storeQuantityKey) as? Int).flatMap(HelperBuyQuantity.init(rawValue:)) ?? .one
+            }
+        }
+        set { locked { store.set(newValue.rawValue, forKey: storeQuantityKey) } }
     }
 
     static func resetToDefaults() {
@@ -140,7 +151,28 @@ enum PlayerFeedbackPreferences {
         store.removeObject(forKey: soundKey)
         store.removeObject(forKey: hapticsKey)
         store.removeObject(forKey: hammerSideKey)
-        store.removeObject(forKey: blueprintsTipKey)
+        store.removeObject(forKey: wallColorKey)
+        store.removeObject(forKey: storeQuantityKey)
         iCloudStore()?.removeObject(forKey: hammerSideiCloudKey)
+    }
+}
+
+// MARK: - Preference values
+
+enum WallColor: String, CaseIterable, Equatable {
+    case workshop
+    case sky
+    case meadow
+    case sunset
+    case midnight
+
+    var title: String {
+        switch self {
+        case .workshop: return "Workshop"
+        case .sky: return "Clear Sky"
+        case .meadow: return "Meadow"
+        case .sunset: return "Sunset"
+        case .midnight: return "Midnight"
+        }
     }
 }

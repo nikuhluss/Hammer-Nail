@@ -1,6 +1,6 @@
 # Hammer! Support
 
-Hammer! is a single-player idle woodshop clicker. Tap to drive nails, hire helpers, customize your hammer, and spend Builder Bucks in the Contractor Yard. Optional Blueprint Renovation lets you prestige for lasting production bonuses.
+Hammer! is a single-player idle woodshop clicker. Tap to drive nails, hire helpers, customize your hammer, and spend Builder Bucks in the Store. Optional Blueprint Renovation lets you prestige for lasting production bonuses.
 
 ## Contact
 

@@ -83,17 +83,16 @@ struct CelebrationsAndRenovationTests {
         var all: [CelebrationContent] = GameCatalog.jobs.compactMap {
             JobCompletionBannerItem.from(jobs: [$0], bucks: $0.builderBucksReward).map(CelebrationContent.jobComplete)
         }
-        let kinds: [YardPurchaseKind] = [.handle, .perk, .synergy] + GameCatalog.helpers.map { .helper(id: $0.id) }
+        let kinds: [YardPurchaseKind] = [.handle, .perk] + GameCatalog.helpers.map { .helper(id: $0.id) }
         all += kinds.map { .yardPurchase(message: "Hired Crane Crew. Crew size: 2.", success: true, kind: $0) }
         all += [
             .yardPurchase(message: "Need 5 Builder Bucks.", success: false),
             .craftsmanshipMark(title: "Timberline Finish"),
             .foremanRush(duration: 30, multiplier: 5),
             .brassBurst(amount: 2_500),
-            .toolboxStamped(streakDay: 3, bucks: 400, jobSharePercent: 20),
             .supplyCrateOpened(bucks: 1_500),
             .renovationComplete(blueprintsEarned: 10, message: "", starterToolboxBucks: 200),
-            .workshopToast(title: "Heads Up", message: "Check the Yard."),
+            .workshopToast(title: "Heads Up", message: "Check the Store."),
             .subtleInfo(title: "iCloud Sync", body: "Saved to iCloud."),
         ]
         return all
@@ -101,7 +100,7 @@ struct CelebrationsAndRenovationTests {
 
     @Test @MainActor func everyCelebrationHasItsOwnArtworkInTheCatalog() throws {
         var kinds = Self.allCelebrations.map(\.artKind)
-        kinds += [.job(jobID: nil), .welcomeBack]
+        kinds += [.job(jobID: nil), .welcomeBack, .toolboxStamp]
         #expect(Set(kinds.map(\.assetName)).count == kinds.count)
         for kind in kinds {
             let image = try #require(UIImage(named: kind.assetName), "Missing \(kind.assetName)")
@@ -157,8 +156,7 @@ struct CelebrationsAndRenovationTests {
 
     @Test func renovationSummaryPitchAndBeforeAfterNumbers() throws {
         var state = GameState.fresh()
-        state.currentJobIndex = GameCatalog.jobs.count
-        state.runNailsHammered = 60_000_000
+        state.runNailsHammered = GameCatalog.runNails(forBlueprints: 11)
         state.blueprints = 2
         state.totalBlueprintsEarned = 2
         // Purchased bucks are clamped to wallet on migrate — keep them consistent.
@@ -187,8 +185,7 @@ struct CelebrationsAndRenovationTests {
 
     @Test func renovationKeepAndResetListsAreAccurate() throws {
         var state = GameState.fresh()
-        state.currentJobIndex = GameCatalog.jobs.count
-        state.runNailsHammered = 100_000
+        state.runNailsHammered = GameCatalog.runNails(forBlueprints: 1)
         state.builderBucks = 200
         state.purchasedBuilderBucks = 200
         let model = GameModel(state: state)
@@ -197,14 +194,14 @@ struct CelebrationsAndRenovationTests {
         let resetTitles = summary.resets.map(\.title).joined(separator: " ")
         #expect(resetTitles.contains("Jobs"))
         #expect(resetTitles.contains("Helpers"))
+        #expect(resetTitles.contains("Upgrades"))
         #expect(resetTitles.contains("Earned bucks"))
 
         let keepTitles = summary.keeps.map(\.title).joined(separator: " ")
         #expect(keepTitles.contains("200") || keepTitles.contains("Bought"))
-        #expect(keepTitles.contains("Handles"))
-        #expect(keepTitles.contains("Perks"))
-        #expect(keepTitles.contains("Pro"))
-        #expect(keepTitles.contains("Trophies"))
+        #expect(keepTitles.contains("Blueprint tree"))
+        #expect(keepTitles.contains("Achievements"))
+        #expect(keepTitles.contains("Purchases"))
         #expect(keepTitles.contains("Looks"))
 
         // No purchased bucks → that keep row is omitted.
@@ -219,6 +216,11 @@ struct CelebrationsAndRenovationTests {
     }
 
     @Test func renovationTimingHintScalesWithBonus() {
+        let tooSoon = RenovationSummary.timingHint(
+            blueprintsToEarn: 1, currentMultiplier: 1.0, resultingMultiplier: 1.1, renovationCount: 0
+        )
+        #expect(tooSoon.kind == .early)
+
         let first = RenovationSummary.timingHint(
             blueprintsToEarn: 6,
             currentMultiplier: 1.0,
@@ -254,25 +256,6 @@ struct CelebrationsAndRenovationTests {
         )
         #expect(early.kind == .early)
         #expect(early.text == "Wait a bit")
-    }
-
-    @Test func yardRowDetailUsesPitchNotDenseParagraph() throws {
-        var state = GameState.fresh()
-        state.currentJobIndex = GameCatalog.jobs.count
-        state.runNailsHammered = 500_000
-        let model = GameModel(state: state)
-        let summary = try #require(RenovationSummary.make(from: model))
-        let yard = YardRowCopy.renovationYardDetail(summary)
-        #expect(yard == BlueprintCopy.oneLiner)
-        #expect(yard.contains("permanent boost"))
-        // Dense YOU GAIN block remains available for tests / VoiceOver fallbacks.
-        let dense = YardRowCopy.renovationPreviewDetail(
-            try #require(model.renovationPreview),
-            purchasedBuilderBucks: 0
-        )
-        #expect(dense.contains("YOU GAIN:"))
-        #expect(dense.contains("RESETS:"))
-        #expect(dense.contains("KEEPS:"))
     }
 
     @Test func celebrationIntensityHoldTimesScale() {

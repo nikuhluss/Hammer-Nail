@@ -11,13 +11,13 @@ import UIKit
 import QuartzCore
 
 enum CelebrationPresenter {
-    private static let toastID = "workshopCelebrationToast"
+    static let toastID = "workshopCelebrationToast"
     private static let bannerID = "workshopCelebrationBanner"
     private static let flourishID = "workshopCelebrationFlourish"
 
     // MARK: - Public entry points
 
-    /// Positioned toast (Yard buys, Golden Nail, daily stamp, subtle notes).
+    /// Positioned toast (Golden Nail, daily stamp, subtle notes).
     static func show(
         _ content: CelebrationContent,
         in view: UIView,
@@ -38,7 +38,8 @@ enum CelebrationPresenter {
     static func presentBanner(
         _ content: CelebrationContent,
         in view: UIView,
-        below sibling: UIView?
+        below sibling: UIView?,
+        under topAnchor: NSLayoutYAxisAnchor? = nil
     ) -> UIView {
         dismissExisting(in: view, id: bannerID)
         let banner = makeBanner(content, in: view, identifier: bannerID)
@@ -48,7 +49,7 @@ enum CelebrationPresenter {
             view.addSubview(banner)
         }
         NSLayoutConstraint.activate(
-            [banner.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8)]
+            [banner.topAnchor.constraint(equalTo: topAnchor ?? view.safeAreaLayoutGuide.topAnchor, constant: 8)]
                 + widthConstraints(for: banner, in: view)
         )
         announce(content)
@@ -88,7 +89,9 @@ enum CelebrationPresenter {
         UIView.animate(withDuration: 0.28) { dim.alpha = 1 }
 
         guard !isPinnedForPreview else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + content.intensity.holdSeconds) {
+        // Screenshot runs hold it longer, because a busy build machine can take seconds to look.
+        let hold = DemoScreenshotSeed.isEnabled ? 15 : content.intensity.holdSeconds
+        DispatchQueue.main.asyncAfter(deadline: .now() + hold) {
             let reduce = UIAccessibility.isReduceMotionEnabled
             UIView.animate(withDuration: 0.28, animations: {
                 dim.alpha = 0

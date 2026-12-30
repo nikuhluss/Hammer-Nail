@@ -2,6 +2,11 @@ name: Capture ASC Screenshots
 
 on:
   workflow_dispatch:
+    inputs:
+      extras:
+        description: Also capture the other screens (not for the App Store)
+        type: boolean
+        default: false
   push:
     branches:
       - main
@@ -40,6 +45,8 @@ jobs:
           set -euo pipefail
           chmod +x ci_scripts/capture_asc_screenshots.sh
           ./ci_scripts/capture_asc_screenshots.sh
+        env:
+          CAPTURE_EXTRAS: ${{ inputs.extras }}
 
       - name: Upload screenshot PNGs
         if: always()
@@ -49,4 +56,5 @@ jobs:
           path: |
             ci_scripts/asc_screenshots/iphone69/*.png
             ci_scripts/asc_screenshots/ipad13/*.png
+            ci_scripts/asc_screenshots/extras/*.png
           if-no-files-found: warn

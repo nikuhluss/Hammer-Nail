@@ -9,7 +9,6 @@ struct Phase2ProgressionTests {
     @Test func phase2JobChaptersExtendPastBackyardShed() {
         #expect(GameCatalog.jobs.count == 13)
         #expect(GameCatalog.jobs[8].id == "shed")
-        #expect(GameCatalog.jobs[8].nailsRequired == 320_000)
 
         let phase2 = Array(GameCatalog.jobs.suffix(from: GameCatalog.firstPhase2JobIndex))
         #expect(phase2.map(\.id) == ["treehouse", "barn", "tinyhouse", "cabin"])
@@ -24,10 +23,6 @@ struct Phase2ProgressionTests {
             #expect(GameCatalog.jobs[index].builderBucksReward > GameCatalog.jobs[index - 1].builderBucksReward)
         }
 
-        #expect(GameCatalog.jobs[9].nailsRequired == 1_100_000)
-        #expect(GameCatalog.jobs[9].builderBucksReward == 175_000)
-        #expect(GameCatalog.jobs[12].nailsRequired == 34_000_000)
-        #expect(GameCatalog.jobs[12].builderBucksReward == 2_500_000)
     }
 
     @Test func finishingShedUnlocksTreehouse() {
@@ -39,7 +34,7 @@ struct Phase2ProgressionTests {
         _ = model.applyNails(GameCatalog.jobs[8].nailsRequired)
         #expect(model.state.currentJobIndex == 9)
         #expect(model.currentJob?.id == "treehouse")
-        #expect(model.currentJob?.builderBucksReward == 175_000)
+        #expect(model.state.builderBucks == GameCatalog.jobs[8].nailsRequired + GameCatalog.jobs[8].builderBucksReward)
     }
 
     // MARK: - Work Orders
@@ -85,8 +80,8 @@ struct Phase2ProgressionTests {
         let order = try #require(model.currentJob)
         let result = model.applyNails(order.nailsRequired)
         #expect(result.jobsCompleted.count == 1)
-        #expect(result.builderBucksEarned == order.builderBucksReward)
-        #expect(model.state.builderBucks == order.builderBucksReward)
+        #expect(result.builderBucksEarned == order.nailsRequired + order.builderBucksReward)
+        #expect(model.state.builderBucks == order.nailsRequired + order.builderBucksReward)
         #expect(model.currentJob?.id == "workorder-2")
     }
 
@@ -145,47 +140,22 @@ struct Phase2ProgressionTests {
 
     @Test func buyOneStillWorksAsDefault() {
         var state = GameState.fresh()
-        state.builderBucks = 40
+        state.builderBucks = 15
         let model = GameModel(state: state)
         #expect(model.buyHelper(id: "apprentice").success)
         #expect(model.state.helperCounts["apprentice"] == 1)
         #expect(model.state.builderBucks == 0)
     }
 
-    // MARK: - Crew milestones
 
-    @Test func crewMilestonesUnlockAtTenTwentyFiveFifty() {
-        #expect(GameCatalog.crewMilestoneMultiplier(owned: 0) == 1)
-        #expect(GameCatalog.crewMilestoneMultiplier(owned: 9) == 1)
-        #expect(GameCatalog.crewMilestoneMultiplier(owned: 10) == 2)
-        #expect(GameCatalog.crewMilestoneMultiplier(owned: 24) == 2)
-        #expect(GameCatalog.crewMilestoneMultiplier(owned: 25) == 4)
-        #expect(GameCatalog.crewMilestoneMultiplier(owned: 49) == 4)
-        #expect(GameCatalog.crewMilestoneMultiplier(owned: 50) == 8)
-        #expect(GameCatalog.unlockedCrewMilestones(owned: 50).count == 3)
-        #expect(GameCatalog.nextCrewMilestone(owned: 10)?.ownedRequired == 25)
-    }
-
-    @Test func crewMilestonesMultiplyHelperNailsPerSecond() {
+    @Test func proAndBlueprintsStack() {
         var state = GameState.fresh()
-        state.helperCounts["apprentice"] = 10 // 1.0 * 10 * 2× = 20 nps before global multipliers
-        let model = GameModel(state: state)
-        #expect(abs(model.helperNailsPerSecond(id: "apprentice") - 20.0) < 0.0001)
-        #expect(abs(model.nailsPerSecond - 20.0) < 0.0001)
-
-        state.helperCounts["apprentice"] = 50
-        model.replaceState(state)
-        // 1.0 * 50 * 8× = 400
-        #expect(abs(model.helperNailsPerSecond(id: "apprentice") - 400.0) < 0.0001)
-    }
-
-    @Test func proAndBlueprintsStackWithCrewMilestones() {
-        var state = GameState.fresh()
-        state.helperCounts["apprentice"] = 10 // base 20 nps with milestone
+        state.helperCounts["framing"] = 10
         state.hasProHammer = true // ×2
         state.blueprints = 1 // ×1.1
         let model = GameModel(state: state)
-        #expect(abs(model.nailsPerSecond - 44.0) < 0.0001)
+        let base = 10 * (GameCatalog.helper(id: "framing")?.nailsPerSecond ?? 0)
+        #expect(abs(model.nailsPerSecond - base * 2.2) < 0.0001)
     }
 
     // MARK: - Wood species
@@ -221,32 +191,29 @@ struct Phase2ProgressionTests {
 
     // MARK: - Blueprint Renovation
 
-    @Test func renovationLockedUntilMountainCabinFinished() {
+    @Test func renovationOpensWithTheFirstBlueprint() {
         var state = GameState.fresh()
-        state.currentJobIndex = GameCatalog.jobs.count - 1
-        state.runNailsHammered = 5_000_000
-        let model = GameModel(state: state)
-        #expect(!model.canRenovate)
-        #expect(model.renovationPreview == nil)
-        #expect(!model.performBlueprintRenovation().success)
+        state.runNailsHammered = GameCatalog.runNails(forBlueprints: 1) - 1
+        #expect(!GameModel(state: state).canRenovate)
+        #expect(!GameModel(state: state).performBlueprintRenovation().success)
+        state.runNailsHammered += 1
+        #expect(GameModel(state: state).renovationPreview?.blueprintsToEarn == 1)
     }
 
-    @Test func renovationPreviewUsesExactBlueprintMath() throws {
-        var state = GameState.fresh()
-        state.currentJobIndex = GameCatalog.jobs.count // just finished cabin
-        state.runNailsHammered = 60_000_000 // sqrt(30) ≈ 5
-        state.blueprints = 2
-        let model = GameModel(state: state)
-        let preview = try #require(model.renovationPreview)
+    @Test func eachBlueprintTakesALongerRun() {
+        for count in 1...300 {
+            let needed = GameCatalog.runNails(forBlueprints: count)
+            #expect(GameCatalog.blueprintsEarned(runNails: needed) == count)
+            #expect(GameCatalog.blueprintsEarned(runNails: needed - 1) == count - 1)
+        }
+    }
 
-        let expected = GameCatalog.blueprintsEarnedForRenovation(
-            currentJobIndex: state.currentJobIndex,
-            runNailsHammered: state.runNailsHammered
-        )
-        // fromJobs = 13/2 = 6, workOrders = 0, nailTier = 5 → 11
-        #expect(expected == 11)
+    @Test func renovationPreviewAddsUp() throws {
+        var state = GameState.fresh()
+        state.runNailsHammered = GameCatalog.runNails(forBlueprints: 11)
+        state.blueprints = 2
+        let preview = try #require(GameModel(state: state).renovationPreview)
         #expect(preview.blueprintsToEarn == 11)
-        #expect(preview.currentBlueprints == 2)
         #expect(preview.resultingBlueprints == 13)
         #expect(abs(preview.currentMultiplier - 1.2) < 0.0001)
         #expect(abs(preview.resultingMultiplier - 2.3) < 0.0001)
@@ -278,7 +245,7 @@ struct Phase2ProgressionTests {
         #expect(model.state.runNailsHammered == 0)
         #expect(model.state.builderBucks == 0)
         #expect(model.state.helperCounts.values.allSatisfy { $0 == 0 })
-        #expect(model.state.handleTier == 5)
+        #expect(model.state.handleTier == 0)
         #expect(model.state.hasProHammer)
         #expect(model.state.creditedTransactionIDs == ["keep-me"])
         #expect(model.state.totalNailsHammered == 9_000_000)
@@ -290,36 +257,32 @@ struct Phase2ProgressionTests {
 
     @Test func renovationKeepsOnlyUnspentPurchasedBuilderBucks() throws {
         var state = GameState.fresh()
-        state.currentJobIndex = GameCatalog.jobs.count
+        state.runNailsHammered = GameCatalog.runNails(forBlueprints: 1)
         state.builderBucks = 90
         let model = GameModel(state: state)
         #expect(model.creditBuilderBucks(500, transactionID: "crate"))
         #expect(!model.creditBuilderBucks(500, transactionID: "crate"))
         #expect(model.state.purchasedBuilderBucks == 500)
 
-        // 40 comes from the 90 earned, so the purchased 500 is untouched.
+        // 15 comes from the 90 earned, so the purchased 500 is untouched.
         #expect(model.buyHelper(id: "apprentice").success)
-        #expect(model.state.builderBucks == 550)
+        #expect(model.state.builderBucks == 575)
         #expect(model.state.purchasedBuilderBucks == 500)
 
-        // 200 uses up the last 50 earned, then 150 purchased.
+        // 100 uses up the last 75 earned, then 25 purchased.
         #expect(model.buyHelper(id: "nailgun").success)
-        #expect(model.state.purchasedBuilderBucks == 350)
+        #expect(model.state.purchasedBuilderBucks == 475)
 
         let preview = try #require(model.renovationPreview)
-        let detail = YardRowCopy.renovationPreviewDetail(preview, purchasedBuilderBucks: 350)
-        #expect(detail.contains("YOU GAIN:"))
-        #expect(detail.contains("RESETS:"))
-        #expect(detail.contains("KEEPS:"))
-        #expect(detail.contains("earned Builder Bucks"))
-        #expect(detail.contains("350 unspent purchased Builder Bucks"))
-        #expect(!YardRowCopy.renovationPreviewDetail(preview, purchasedBuilderBucks: 0).contains("purchased Builder Bucks"))
-        #expect(YardRowCopy.renovationGainEffect(preview).contains("+"))
-        #expect(YardRowCopy.renovationGainEffect(preview).contains("%"))
+        let keeps = RenovationSummary.keepItems(purchasedBuilderBucks: 475, starterToolboxBucks: 0).map(\.title)
+        #expect(keeps.contains("Bought 475"))
+        #expect(!RenovationSummary.keepItems(purchasedBuilderBucks: 0, starterToolboxBucks: 0).contains { $0.title.hasPrefix("Bought") })
+        #expect(StoreCopy.renovationGainEffect(preview).contains("+"))
+        #expect(StoreCopy.renovationGainEffect(preview).contains("%"))
 
         #expect(model.performBlueprintRenovation().success)
-        #expect(model.state.builderBucks == 350)
-        #expect(model.state.purchasedBuilderBucks == 350)
+        #expect(model.state.builderBucks == 475)
+        #expect(model.state.purchasedBuilderBucks == 475)
     }
 
     @Test func purchasedBuilderBucksNeverExceedBalance() {

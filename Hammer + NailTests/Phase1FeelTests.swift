@@ -6,38 +6,27 @@ struct Phase1FeelTests {
 
     // MARK: - Every hit counted
 
-    @Test func rapidManualHitsAllScoreEvenBackToBack() {
+    @Test func everyHitScoresAndPaysTheSame() {
         let model = GameModel(state: .fresh())
-        var timing = PerfectStrikeTiming()
-        let before = model.state.totalNailsHammered
-
-        // Simulate a flurry of taps faster than the swing animation (~0.11s).
-        for i in 0..<12 {
-            let now = Date(timeIntervalSinceReferenceDate: Double(i) * 0.02)
-            _ = GameplayHitScoring.resolveManualHit(model: model, timing: &timing, now: now)
+        for _ in 0..<12 {
+            let hit = model.hammer()
+            #expect(hit.nailsAdded == 1)
+            #expect(hit.builderBucksEarned == 1)
         }
-
-        #expect(model.state.totalNailsHammered - before >= 12)
+        #expect(model.state.totalNailsHammered == 12)
+        #expect(model.state.builderBucks == 12)
+        #expect(model.state.lifetimeTaps == 12)
+        #expect(model.state.lifetimeHandNails == 12)
     }
 
-    @Test func holdTicksAlwaysScoreWithoutNeedingPerfectTiming() {
-        let model = GameModel(state: .fresh())
-        let before = model.state.totalNailsHammered
-        for _ in 0..<8 {
-            let hit = GameplayHitScoring.resolveHoldTick(model: model)
-            #expect(!hit.wasPerfectStrike)
-            #expect(hit.displayNails == 1)
-        }
-        #expect(model.state.totalNailsHammered - before == 8)
-    }
-
-    @Test func hammerExtraNailsAddsPerfectBonusOnTopOfNailsPerHit() {
+    @Test func aBatchOfSwingsMatchesSingleOnes() {
         var state = GameState.fresh()
-        state.handleTier = 2 // Taped Grip = 4
-        let model = GameModel(state: state)
-        let result = model.hammer(extraNails: 2)
-        #expect(result.nailsAdded == 6)
-        #expect(model.state.totalNailsHammered == 6)
+        state.handleTier = 2
+        let batch = GameModel(state: state), singles = GameModel(state: state)
+        batch.hammer(times: 5)
+        for _ in 0..<5 { singles.hammer() }
+        #expect(batch.state.totalNailsHammered == singles.state.totalNailsHammered)
+        #expect(batch.state.lifetimeTaps == 5)
     }
 
     // MARK: - Nail progress depth
@@ -173,41 +162,5 @@ struct Phase1FeelTests {
         #expect(item?.title == "Jobs Complete!")
         #expect(item?.completedJobCount == 2)
         #expect(item?.body.contains("Builder Bucks") == true)
-    }
-
-    // MARK: - Perfect strike timing
-
-    @Test func perfectStrikeOnlyInsideReturnWindowAndAddsModestBonus() {
-        var timing = PerfectStrikeTiming()
-        let t0 = Date(timeIntervalSinceReferenceDate: 1_000)
-        timing.markManualHit(at: t0)
-
-        #expect(!timing.isInSweetSpot(at: t0.addingTimeInterval(0.05)))
-        #expect(timing.isInSweetSpot(at: t0.addingTimeInterval(0.12)))
-        #expect(timing.isInSweetSpot(at: t0.addingTimeInterval(0.20)))
-        #expect(!timing.isInSweetSpot(at: t0.addingTimeInterval(0.40)))
-
-        #expect(PerfectStrikeTiming.bonusNails(for: 1) == 1)
-        #expect(PerfectStrikeTiming.bonusNails(for: 4) == 2)
-        #expect(PerfectStrikeTiming.bonusNails(for: 8) == 4)
-    }
-
-    @Test func resolveManualHitAwardsPerfectBonusOnlyInWindow() {
-        let model = GameModel(state: .fresh())
-        var timing = PerfectStrikeTiming()
-        let t0 = Date(timeIntervalSinceReferenceDate: 5_000)
-
-        let first = GameplayHitScoring.resolveManualHit(model: model, timing: &timing, now: t0)
-        #expect(!first.wasPerfectStrike)
-        #expect(first.displayNails == 1)
-
-        let perfect = GameplayHitScoring.resolveManualHit(
-            model: model,
-            timing: &timing,
-            now: t0.addingTimeInterval(0.13)
-        )
-        #expect(perfect.wasPerfectStrike)
-        #expect(perfect.displayNails == 1 + PerfectStrikeTiming.bonusNails(for: 1))
-        #expect(model.state.totalNailsHammered == first.nailsAdded + perfect.nailsAdded)
     }
 }

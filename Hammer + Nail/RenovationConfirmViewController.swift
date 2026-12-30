@@ -187,6 +187,8 @@ final class RenovationConfirmViewController: UIViewController {
         chipLabel.textColor = .white
         chipLabel.translatesAutoresizingMaskIntoConstraints = false
         chipPad.addSubview(chipLabel)
+        chipLabel.setContentHuggingPriority(.required, for: .horizontal)
+        chipLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         NSLayoutConstraint.activate([
             chipLabel.topAnchor.constraint(equalTo: chipPad.topAnchor, constant: 3),
             chipLabel.bottomAnchor.constraint(equalTo: chipPad.bottomAnchor, constant: -3),
@@ -320,7 +322,6 @@ final class RenovationConfirmViewController: UIViewController {
         case "hammer": return DesignArt.icon(.hammer)
         case "hand.raised.fill": return art(.yardPurchase(.handle))
         case "star.circle.fill": return art(.yardPurchase(.perk))
-        case "person.line.dotted.person.fill": return art(.yardPurchase(.synergy))
         case "paintpalette.fill": return DesignArt.icon(.palette)
         case "trophy.fill": return art(.achievement)
         case "bolt.badge.checkmark.fill": return art(.foremanRush)
@@ -386,9 +387,9 @@ final class RenovationConfirmViewController: UIViewController {
 
     private func performRenovation() {
         let result = gameModel.performBlueprintRenovation()
-        dismiss(animated: true) { [weak self] in
-            guard let self else { return }
-            self.delegate?.renovationConfirmDidComplete(self, result: result)
+        // Holds on to both, so the celebration can't be lost while this screen closes.
+        dismiss(animated: true) { [self, delegate] in
+            delegate?.renovationConfirmDidComplete(self, result: result)
         }
     }
 }

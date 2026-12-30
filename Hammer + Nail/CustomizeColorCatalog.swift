@@ -98,7 +98,7 @@ enum CustomizeColorCatalog {
         switch availability {
         case .equipped: return "Equipped"
         case .owned: return "Owned"
-        case .availableInShop: return "Available in Shop"
+        case .availableInShop: return "Available in the Store"
         }
     }
 

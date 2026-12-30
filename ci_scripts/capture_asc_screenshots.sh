@@ -94,7 +94,8 @@ run_on_device() {
   local name="$1"
   local type="$2"
   local out_dir="$3"
-  local udid xcresult
+  local scenes="${4:-testCaptureAppStoreScreenshots}"
+  local udid xcresult status=0
   udid="$(ensure_device "$name" "$type")"
   if [[ -z "$udid" ]]; then
     echo "Could not resolve simulator for $name ($type)" >&2
@@ -103,7 +104,7 @@ run_on_device() {
   echo "→ Capturing on $name ($udid) → $out_dir"
   xcrun simctl boot "$udid" 2>/dev/null || true
 
-  xcresult="$OUT_ROOT/${name// /_}.xcresult"
+  xcresult="$OUT_ROOT/${name// /_}-${scenes}.xcresult"
   rm -rf "$xcresult"
 
   # UITests need the runner signed for the simulator; do not set CODE_SIGNING_ALLOWED=NO.
@@ -111,12 +112,14 @@ run_on_device() {
     -project "Hammer + Nail.xcodeproj" \
     -scheme "Hammer + Nail" \
     -destination "platform=iOS Simulator,id=${udid}" \
-    -only-testing:"Hammer + NailUITests/ASCScreenshotUITests/testCaptureAppStoreScreenshots" \
+    -only-testing:"Hammer + NailUITests/ASCScreenshotUITests/${scenes}" \
     -resultBundlePath "$xcresult" \
     CODE_SIGN_IDENTITY="-" \
-    CODE_SIGNING_REQUIRED=NO
+    CODE_SIGNING_REQUIRED=NO || status=$?
 
-  export_attachments "$xcresult" "$out_dir"
+  # Keep what was captured before a failure. It shows what went wrong.
+  export_attachments "$xcresult" "$out_dir" || status=1
+  return "$status"
 }
 
 IPHONE_NAME="iPhone 17 Pro Max"
@@ -133,6 +136,12 @@ if ! xcrun simctl list devicetypes | grep -q "iPad-Pro-13-inch-M5"; then
     IPAD_NAME="iPad Pro 13-inch (M4)"
     IPAD_TYPE="com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M4-8GB"
   fi
+fi
+
+# The other screens, for checking a design. They never go to the App Store.
+if [[ "${CAPTURE_EXTRAS:-false}" == "true" ]]; then
+  run_on_device "$IPHONE_NAME" "$IPHONE_TYPE" "$OUT_ROOT/extras" testCaptureDesignSystemExtras \
+    || echo "Some extra screens were not captured" >&2
 fi
 
 run_on_device "$IPHONE_NAME" "$IPHONE_TYPE" "$IPHONE_DIR"

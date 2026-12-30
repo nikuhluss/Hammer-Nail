@@ -2,8 +2,7 @@
 //  Phase3Catalog.swift
 //  Hammer + Nail
 //
-//  Balance data for Golden Nail events, Blueprint Perk Tree, Crew Synergies,
-//  Daily Jobsite Bonus, and Next Goal cues.
+//  Balance data for Golden Nails, Blueprint perks, and Next Goal cues.
 //
 
 import Foundation
@@ -11,6 +10,7 @@ import Foundation
 // MARK: - Blueprint Perk Tree
 
  enum BlueprintPerkID: String, CaseIterable, Codable, Equatable {
+     /// Shown as Strong Arm. The raw value stays so ranks players already bought carry over.
      case perfectStrike
      case offlineCrew
      case starterToolbox
@@ -19,8 +19,8 @@ import Foundation
 
      var displayName: String {
          switch self {
-         case .perfectStrike: return "Stronger Perfect Strikes"
-         case .offlineCrew: return "Better Offline Crew"
+         case .perfectStrike: return "Strong Arm"
+         case .offlineCrew: return "Offline Crew"
          case .starterToolbox: return "Starter Toolbox"
          case .luckyJobsite: return "Lucky Jobsite"
          case .crewDiscount: return "Crew Discount"
@@ -37,37 +37,6 @@ import Foundation
 
      var idString: String { id.rawValue }
  }
-
-// MARK: - Crew Synergies
-
- enum CrewSynergyID: String, CaseIterable, Codable, Equatable {
-     case apprenticeFraming
-     case nailgunTapAssist
-     case pneumaticCrane
-
-     var displayName: String {
-         switch self {
-         case .apprenticeFraming: return "Apprentice Framing Boost"
-         case .nailgunTapAssist: return "Nail Gun Tap Assist"
-         case .pneumaticCrane: return "Pneumatic Crane Boost"
-         }
-     }
- }
-
- struct CrewSynergyPrerequisite: Equatable {
-     let helperID: String
-     let ownedRequired: Int
- }
-
-struct CrewSynergyDefinition: Equatable, Identifiable {
-    let id: CrewSynergyID
-    let cost: Int
-    let prerequisites: [CrewSynergyPrerequisite]
-    let blurb: String
-
-    var idString: String { id.rawValue }
-    var displayName: String { id.displayName }
-}
 
 // MARK: - Golden Nail / Foreman Rush
 
@@ -94,23 +63,14 @@ struct CrewSynergyDefinition: Equatable, Identifiable {
      case builderBucksBurst(amount: Int)
  }
 
-// MARK: - Daily Jobsite Bonus
-
- struct DailyCheckInResult: Equatable {
-     let streakDay: Int
-     let builderBucksAwarded: Int
-     let jobRewardBasis: Int
- }
-
 // MARK: - Next Goal
 
  enum NextGoalKind: Equatable {
      case handle(name: String, cost: Int)
      case helper(name: String, cost: Int)
-     case synergy(name: String, cost: Int)
+     case upgrade(name: String, cost: Int)
      case blueprintPerk(name: String, cost: Int)
      case renovation
-     case milestone(helperName: String, owned: Int, needed: Int)
      case none
  }
 
@@ -118,7 +78,7 @@ struct CrewSynergyDefinition: Equatable, Identifiable {
      let kind: NextGoalKind
      let title: String
      let detail: String
-     /// Progress 0...1 when tracking a milestone; nil for buy/open cues.
+     /// 0...1 while saving up; nil once the player can get it.
      let progress: Double?
  }
 
@@ -132,20 +92,13 @@ struct CrewSynergyDefinition: Equatable, Identifiable {
      static let goldenNailBaseMaxInterval: TimeInterval = 140
      /// How long the Golden Nail stays tappable.
      static let goldenNailCatchWindow: TimeInterval = 12
-     static let foremanRushMultiplier: Double = 5.0
+     static let foremanRushMultiplier: Double = 7.0
      static let foremanRushBaseDuration: TimeInterval = 20
-     /// Burst is this fraction of the active job's Builder Bucks reward.
-     /// Sized for jobs that last several minutes, so bursts stay a bonus.
-     static let goldenNailBurstJobShare: Double = 0.15
+     /// A Builder Bucks burst is worth this much crew work, plus a few swings so it pays before the first hire.
+     static let goldenNailBurstSeconds: TimeInterval = 90
+     static let goldenNailBurstSwings: Int = 20
      /// Chance the reward is Foreman Rush (else BB burst).
      static let foremanRushChance: Double = 0.55
-
-     // MARK: Daily check-in
-
-     /// Reward as a fraction of current job BB reward for streak days 1...7.
-     static let dailyStreakJobShares: [Double] = [0.10, 0.15, 0.20, 0.28, 0.36, 0.45, 0.55]
-     static let dailyMinimumBuilderBucks: Int = 5
-     static let dailyMaxStreakDay: Int = 7
 
      // MARK: Offline welcome
 
@@ -159,7 +112,7 @@ struct CrewSynergyDefinition: Equatable, Identifiable {
              id: .perfectStrike,
              maxRank: 5,
              rankCosts: [1, 2, 3, 4, 5],
-             blurb: "Wider sweet spot and a bigger Perfect Strike nail bonus."
+             blurb: "Every swing drives more nails."
          ),
          BlueprintPerkDefinition(
              id: .offlineCrew,
@@ -183,45 +136,7 @@ struct CrewSynergyDefinition: Equatable, Identifiable {
              id: .crewDiscount,
              maxRank: 5,
              rankCosts: [1, 2, 3, 4, 5],
-             blurb: "Permanent discount when hiring helpers in the Yard."
-         ),
-     ]
-
-     // MARK: Synergies
-
-     /// +4% Framing Crew output per owned Apprentice.
-     static let apprenticeFramingBonusPerApprentice: Double = 0.04
-     /// Each tap gains this fraction of current idle nails/sec as bonus nails.
-     static let nailgunTapIdleFraction: Double = 0.12
-     /// +8% Crane Crew output per owned Pneumatic Rig.
-     static let pneumaticCraneBonusPerRig: Double = 0.08
-
-     static let crewSynergies: [CrewSynergyDefinition] = [
-         CrewSynergyDefinition(
-             id: .apprenticeFraming,
-             cost: 750,
-             prerequisites: [
-                 CrewSynergyPrerequisite(helperID: "apprentice", ownedRequired: 5),
-                 CrewSynergyPrerequisite(helperID: "framing", ownedRequired: 1),
-             ],
-             blurb: "Each Apprentice boosts Framing Crew nails/sec by +4%."
-         ),
-         CrewSynergyDefinition(
-             id: .nailgunTapAssist,
-             cost: 1_500,
-             prerequisites: [
-                 CrewSynergyPrerequisite(helperID: "nailgun", ownedRequired: 3),
-             ],
-             blurb: "Every hammer tap gains +12% of your idle nails/sec as bonus nails."
-         ),
-         CrewSynergyDefinition(
-             id: .pneumaticCrane,
-             cost: 12_000,
-             prerequisites: [
-                 CrewSynergyPrerequisite(helperID: "pneumatic", ownedRequired: 2),
-                 CrewSynergyPrerequisite(helperID: "crane", ownedRequired: 1),
-             ],
-             blurb: "Each Pneumatic Rig boosts Crane Crew nails/sec by +8%."
+             blurb: "Permanent discount when hiring helpers."
          ),
      ]
 
@@ -229,10 +144,6 @@ struct CrewSynergyDefinition: Equatable, Identifiable {
 
      static func blueprintPerk(id: BlueprintPerkID) -> BlueprintPerkDefinition {
          blueprintPerks.first { $0.id == id }!
-     }
-
-     static func crewSynergy(id: CrewSynergyID) -> CrewSynergyDefinition {
-         crewSynergies.first { $0.id == id }!
      }
 
      static func perkRankCost(id: BlueprintPerkID, nextRank: Int) -> Int? {
@@ -243,14 +154,9 @@ struct CrewSynergyDefinition: Equatable, Identifiable {
 
      // MARK: Perk effect math
 
-     /// Perfect Strike bonus fraction of nailsPerHit (base 0.5).
-     static func perfectStrikeBonusFraction(rank: Int) -> Double {
-         0.5 + 0.25 * Double(max(0, min(rank, 5)))
-     }
-
-     /// Extra seconds added to the Perfect Strike sweet-spot window.
-     static func perfectStrikeWindowBonus(rank: Int) -> TimeInterval {
-         0.03 * Double(max(0, min(rank, 5)))
+     /// Swings drive 25% more per rank.
+     static func strongArmMultiplier(rank: Int) -> Double {
+         1 + 0.25 * Double(max(0, min(rank, 5)))
      }
 
      /// Extra offline cap seconds from Better Offline Crew.
@@ -270,10 +176,10 @@ struct CrewSynergyDefinition: Equatable, Identifiable {
      static func starterToolboxBuilderBucks(rank: Int) -> Int {
          switch max(0, min(rank, 5)) {
          case 1: return 500
-         case 2: return 1_500
-         case 3: return 4_000
-         case 4: return 10_000
-         case 5: return 25_000
+         case 2: return 5_000
+         case 3: return 50_000
+         case 4: return 500_000
+         case 5: return 5_000_000
          default: return 0
          }
      }
@@ -292,25 +198,7 @@ struct CrewSynergyDefinition: Equatable, Identifiable {
          foremanRushBaseDuration + TimeInterval(max(0, min(luckyRank, 5))) * 4
      }
 
-     // MARK: Daily reward
-
-     static func dailyJobShare(streakDay: Int) -> Double {
-         let index = max(1, min(streakDay, dailyMaxStreakDay)) - 1
-         return dailyStreakJobShares[index]
-     }
-
-     static func dailyBuilderBucksReward(streakDay: Int, jobReward: Int) -> Int {
-         let share = dailyJobShare(streakDay: streakDay)
-         let raw = Int((Double(max(0, jobReward)) * share).rounded())
-         return max(dailyMinimumBuilderBucks, raw)
-     }
-
      // MARK: Golden Nail math
-
-     static func goldenNailBurstAmount(jobReward: Int) -> Int {
-         let raw = Int((Double(max(0, jobReward)) * goldenNailBurstJobShare).rounded())
-         return max(dailyMinimumBuilderBucks, raw)
-     }
 
      static func goldenNailInterval(
          luckyRank: Int,
@@ -321,46 +209,5 @@ struct CrewSynergyDefinition: Equatable, Identifiable {
          let base = goldenNailBaseMinInterval
              + (goldenNailBaseMaxInterval - goldenNailBaseMinInterval) * t
          return base * factor
-     }
-
-     // MARK: Calendar helpers (Daily check-in)
-
-     /// Stable day key in the player's current calendar (yyyy-MM-dd).
-     static func calendarDayKey(for date: Date, calendar: Calendar = .current) -> String {
-         let comps = gregorian(matching: calendar).dateComponents([.year, .month, .day], from: date)
-         let y = comps.year ?? 0
-         let m = comps.month ?? 0
-         let d = comps.day ?? 0
-         return String(format: "%04d-%02d-%02d", y, m, d)
-     }
-
-     /// Days between two calendar day keys using the given calendar. Negative if `to` is before `from`.
-     static func calendarDaysBetween(
-         fromKey: String,
-         toKey: String,
-         calendar: Calendar = .current
-     ) -> Int? {
-         guard let from = dateFromDayKey(fromKey, calendar: calendar),
-               let to = dateFromDayKey(toKey, calendar: calendar) else {
-             return nil
-         }
-         return gregorian(matching: calendar).dateComponents([.day], from: from, to: to).day
-     }
-
-     static func dateFromDayKey(_ key: String, calendar: Calendar = .current) -> Date? {
-         let parts = key.split(separator: "-").compactMap { Int($0) }
-         guard parts.count == 3 else { return nil }
-         var comps = DateComponents()
-         comps.year = parts[0]
-         comps.month = parts[1]
-         comps.day = parts[2]
-         return gregorian(matching: calendar).date(from: comps)
-     }
-
-     /// Saved day keys must stay comparable if the player switches the device to another calendar system.
-     private static func gregorian(matching calendar: Calendar) -> Calendar {
-         var gregorian = Calendar(identifier: .gregorian)
-         gregorian.timeZone = calendar.timeZone
-         return gregorian
      }
  }

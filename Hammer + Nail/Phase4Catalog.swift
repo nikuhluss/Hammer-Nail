@@ -24,6 +24,28 @@ enum AchievementID: String, CaseIterable, Equatable, Codable {
     case renovation
     case nailsTenThousand
     case nailsOneMillion
+    // Workshop-only marks. These have no Game Center entry in App Store Connect.
+    case crewFifty
+    case crewTwoHundred
+    case fullYard
+    case tapThousand
+    case tapTenThousand
+    case upgradesTen
+    case upgradesThirty
+    case goldenHundred
+    case renovationFive
+    case renovationTwenty
+    case nailsHundredMillion
+    case nailsTenBillion
+    case workOrderTwentyFive
+
+    /// The twelve achievements registered in App Store Connect.
+    static let gameCenterIDs: [AchievementID] = [
+        .firstJob, .birdhouse, .shed, .cabin, .workOrder, .wornGrip, .crewTen,
+        .goldenFive, .goldenTwentyFive, .renovation, .nailsTenThousand, .nailsOneMillion,
+    ]
+
+    var isOnGameCenter: Bool { Self.gameCenterIDs.contains(self) }
 
     /// Reverse-DNS IDs matching the existing leaderboard prefix.
     var gameCenterID: String {
@@ -44,6 +66,19 @@ enum AchievementID: String, CaseIterable, Equatable, Codable {
         case .renovation: return "Blueprint Renovator"
         case .nailsTenThousand: return "Ten Thousand Driven"
         case .nailsOneMillion: return "Million Nail Club"
+        case .crewFifty: return "Full House"
+        case .crewTwoHundred: return "Need a Bigger Van"
+        case .fullYard: return "One of Everything"
+        case .tapThousand: return "Warm Hands"
+        case .tapTenThousand: return "Iron Grip"
+        case .upgradesTen: return "Well Equipped"
+        case .upgradesThirty: return "Nothing Left on the Shelf"
+        case .goldenHundred: return "Midas Mitts"
+        case .renovationFive: return "Serial Renovator"
+        case .renovationTwenty: return "Can't Leave It Alone"
+        case .nailsHundredMillion: return "Hundred Million Club"
+        case .nailsTenBillion: return "Nail Shortage"
+        case .workOrderTwentyFive: return "On Speed Dial"
         }
     }
 
@@ -61,6 +96,19 @@ enum AchievementID: String, CaseIterable, Equatable, Codable {
         case .renovation: return "Complete a Blueprint Renovation."
         case .nailsTenThousand: return "Drive 10,000 lifetime nails."
         case .nailsOneMillion: return "Drive 1,000,000 lifetime nails."
+        case .crewFifty: return "Have 50 helpers at once."
+        case .crewTwoHundred: return "Have 200 helpers at once."
+        case .fullYard: return "Hire at least one of every helper."
+        case .tapThousand: return "Swing the hammer 1,000 times."
+        case .tapTenThousand: return "Swing the hammer 10,000 times."
+        case .upgradesTen: return "Own 10 upgrades in one run."
+        case .upgradesThirty: return "Own 30 upgrades in one run."
+        case .goldenHundred: return "Catch 100 Golden Nails."
+        case .renovationFive: return "Complete 5 Blueprint Renovations."
+        case .renovationTwenty: return "Complete 20 Blueprint Renovations."
+        case .nailsHundredMillion: return "Drive 100,000,000 lifetime nails."
+        case .nailsTenBillion: return "Drive 10,000,000,000 lifetime nails."
+        case .workOrderTwentyFive: return "Finish 25 Work Orders."
         }
     }
 
@@ -72,6 +120,7 @@ enum AchievementID: String, CaseIterable, Equatable, Codable {
         case .shed, .renovation, .nailsTenThousand: return 15
         case .cabin, .goldenTwentyFive: return 20
         case .nailsOneMillion: return 25
+        default: return 0
         }
     }
 }
@@ -134,6 +183,45 @@ enum AchievementEvaluator {
         case .nailsOneMillion:
             current = Double(state.totalNailsHammered)
             target = 1_000_000
+        case .crewFifty:
+            current = Double(state.totalCrewOwned)
+            target = 50
+        case .crewTwoHundred:
+            current = Double(state.totalCrewOwned)
+            target = 200
+        case .fullYard:
+            current = Double(GameCatalog.helpers.filter { (state.helperCounts[$0.id] ?? 0) > 0 }.count)
+            target = Double(GameCatalog.helpers.count)
+        case .tapThousand:
+            current = Double(state.lifetimeTaps)
+            target = 1_000
+        case .tapTenThousand:
+            current = Double(state.lifetimeTaps)
+            target = 10_000
+        case .upgradesTen:
+            current = Double(state.ownedUpgradeIDs.count)
+            target = 10
+        case .upgradesThirty:
+            current = Double(state.ownedUpgradeIDs.count)
+            target = 30
+        case .goldenHundred:
+            current = Double(state.lifetimeGoldenNailsCaught)
+            target = 100
+        case .renovationFive:
+            current = Double(state.renovationCount)
+            target = 5
+        case .renovationTwenty:
+            current = Double(state.renovationCount)
+            target = 20
+        case .nailsHundredMillion:
+            current = Double(state.totalNailsHammered)
+            target = 100_000_000
+        case .nailsTenBillion:
+            current = Double(state.totalNailsHammered)
+            target = 10_000_000_000
+        case .workOrderTwentyFive:
+            current = Double(state.lifetimeWorkOrdersCompleted)
+            target = 25
         }
         let complete = current >= target || state.unlockedAchievementIDs.contains(id.rawValue)
         return AchievementProgress(
