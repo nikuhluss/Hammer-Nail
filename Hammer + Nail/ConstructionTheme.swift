@@ -187,9 +187,9 @@ enum YardRowCopy {
         return "\(bar) · +\(ShortNumberFormatter.string(reward))"
     }
 
-    /// Prestige headline — Blueprints + production, no jargon.
+    /// Prestige headline — boost as +% above base, matching Progress / Renovation.
     static func renovationGainEffect(_ preview: BlueprintRenovationPreview) -> String {
-        "+\(preview.blueprintsToEarn) · \(formatMultiplier(preview.currentMultiplier)) → \(formatMultiplier(preview.resultingMultiplier))"
+        "+\(preview.blueprintsToEarn) · \(BlueprintCopy.boostLabel(multiplier: preview.currentMultiplier)) → \(BlueprintCopy.boostLabel(multiplier: preview.resultingMultiplier))"
     }
 
     static func helperTitle(name: String, owned: Int) -> String {

@@ -3,7 +3,7 @@
 //  Hammer + Nail
 //
 //  Plain-language Blueprint Renovation (prestige) summary —
-//  pitch, before→after numbers, timing hint, KEEP / RESET lists.
+//  pitch, boost before→after, readiness badge, KEEP / RESET lists.
 //  Pure model for unit tests; UI lives in RenovationConfirmViewController.
 //
 
@@ -44,39 +44,19 @@ struct RenovationSummary: Equatable {
     let secondConfirmTitle: String
     let secondConfirmMessage: String
 
-    var currentMultiplierPercent: Int {
-        Int((currentMultiplier * 100).rounded())
-    }
-
-    var resultingMultiplierPercent: Int {
-        Int((resultingMultiplier * 100).rounded())
-    }
-
-    /// Friendly “how much faster” line from the Blueprint boost alone.
-    var productionFasterDescription: String {
-        let before = max(currentMultiplier, 0.01)
-        let ratio = resultingMultiplier / before
-        if ratio >= 1.95 {
-            return "About \(String(format: "%.0f", ratio))× faster forever"
-        }
-        if abs(ratio - 1.0) < 0.01 {
-            return "Same boost — still permanent"
-        }
-        let pctGain = Int(((ratio - 1.0) * 100).rounded())
-        return "About \(pctGain)% faster forever"
-    }
-
+    /// Boost line used everywhere: `Boost  +140% → +250%`.
     var beforeAfterHeadline: String {
-        "\(currentMultiplierPercent)% → \(resultingMultiplierPercent)%"
+        BlueprintCopy.boostRange(from: currentMultiplier, to: resultingMultiplier)
     }
 
+    /// Small gain chip, e.g. `+11`.
     var blueprintsGainLine: String {
-        "+\(blueprintsToEarn) Blueprints (\(currentUnspentBlueprints) → \(resultingUnspentBlueprints))"
+        BlueprintCopy.gainChip(count: blueprintsToEarn)
     }
 
-    static let pitchLine = "Blueprints = permanent boost. Renovate to cash them in."
+    static let pitchLine = BlueprintCopy.oneLiner
 
-    static let confirmTitle = "Renovate & build faster"
+    static let confirmTitle = "Renovate"
     static let secondConfirmAlertTitle = "Confirm Renovation?"
 
     static func make(
@@ -128,7 +108,7 @@ struct RenovationSummary: Equatable {
         )
     }
 
-    // MARK: - Timing
+    // MARK: - Timing / readiness
 
     static func timingHint(
         blueprintsToEarn: Int,
@@ -138,44 +118,44 @@ struct RenovationSummary: Equatable {
     ) -> RenovationTimingHint {
         let ratio = resultingMultiplier / max(currentMultiplier, 0.01)
         if renovationCount == 0 {
-            return RenovationTimingHint(kind: .strong, text: "Great first renovation.")
+            return RenovationTimingHint(kind: .strong, text: "Great time!")
         }
-        // Every finished board pays at least 11, so judge the relative gain.
         if ratio >= 1.45 {
-            return RenovationTimingHint(kind: .strong, text: "Strong boost — renovate now.")
+            return RenovationTimingHint(kind: .strong, text: "Great time!")
         }
         if ratio >= 1.2 {
-            return RenovationTimingHint(kind: .fair, text: "Solid boost — good time.")
+            return RenovationTimingHint(kind: .fair, text: "Good time")
         }
-        return RenovationTimingHint(kind: .early, text: "Smaller boost — or keep building.")
+        return RenovationTimingHint(kind: .early, text: "Wait a bit")
     }
 
     // MARK: - Lists (accurate to GameModel.performBlueprintRenovation)
+    // Titles stay 1–3 words for the compact icon rows.
 
     static func resetItems() -> [RenovationListItem] {
         [
-            RenovationListItem(symbolName: "list.bullet.clipboard", title: "Jobs & Work Orders"),
-            RenovationListItem(symbolName: "person.3", title: "Hired helpers"),
-            RenovationListItem(symbolName: "dollarsign.circle", title: "Earned Builder Bucks"),
-            RenovationListItem(symbolName: "hammer", title: "This-run nails"),
+            RenovationListItem(symbolName: "list.bullet.clipboard", title: "Jobs"),
+            RenovationListItem(symbolName: "person.3", title: "Helpers"),
+            RenovationListItem(symbolName: "dollarsign.circle", title: "Earned bucks"),
+            RenovationListItem(symbolName: "hammer", title: "Run nails"),
         ]
     }
 
     static func keepItems(purchasedBuilderBucks: Int, starterToolboxBucks: Int) -> [RenovationListItem] {
         var items: [RenovationListItem] = [
             RenovationListItem(symbolName: "hand.raised.fill", title: "Handles"),
-            RenovationListItem(symbolName: "star.circle.fill", title: "Perks & Blueprints"),
+            RenovationListItem(symbolName: "star.circle.fill", title: "Perks"),
             RenovationListItem(symbolName: "person.line.dotted.person.fill", title: "Synergies"),
-            RenovationListItem(symbolName: "paintpalette.fill", title: "Colors & finishes"),
-            RenovationListItem(symbolName: "trophy.fill", title: "Trophies & Marks"),
-            RenovationListItem(symbolName: "bolt.badge.checkmark.fill", title: "Pro Hammer"),
-            RenovationListItem(symbolName: "sum", title: "Lifetime nails"),
+            RenovationListItem(symbolName: "paintpalette.fill", title: "Looks"),
+            RenovationListItem(symbolName: "trophy.fill", title: "Trophies"),
+            RenovationListItem(symbolName: "bolt.badge.checkmark.fill", title: "Pro"),
+            RenovationListItem(symbolName: "sum", title: "All nails"),
         ]
         if purchasedBuilderBucks > 0 {
             items.insert(
                 RenovationListItem(
                     symbolName: "shippingbox.fill",
-                    title: "Bought · \(ShortNumberFormatter.string(purchasedBuilderBucks))"
+                    title: "Bought \(ShortNumberFormatter.string(purchasedBuilderBucks))"
                 ),
                 at: 0
             )
@@ -207,9 +187,8 @@ struct RenovationSummary: Equatable {
 }
 
 extension YardRowCopy {
-    /// Short Yard-row blurb — pitch + before/after. Full lists live on RenovationConfirmViewController.
+    /// Short Yard-row blurb — pitch. Full lists live on RenovationConfirmViewController.
     static func renovationYardDetail(_ summary: RenovationSummary) -> String {
-        // Long pitch/timing live on the confirm screen / long-press; card stays numeric.
         BlueprintCopy.oneLiner
     }
 

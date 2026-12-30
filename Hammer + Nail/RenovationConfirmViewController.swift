@@ -2,8 +2,8 @@
 //  RenovationConfirmViewController.swift
 //  Hammer + Nail
 //
-//  Plain-language Blueprint Renovation screen: pitch, before→after,
-//  timing hint, KEEP / RESET lists, themed confirm + second confirmation.
+//  Compact Blueprint Renovation screen: illustration, one-liner,
+//  Boost +% → +%, readiness badge, side-by-side Reset/Keep, Renovate.
 //
 
 import UIKit
@@ -48,71 +48,58 @@ final class RenovationConfirmViewController: UIViewController {
         scrollView.translatesAutoresizingMaskIntoConstraints = false
 
         let comparison = makeComparisonBlock()
-        let timing = makeTimingChip()
-        // Stop vertical UIStackView `.fill` from stretching empty chrome boxes.
+        let timing = makeReadinessBadge()
+        let columns = makeResetKeepColumns()
         comparison.setContentHuggingPriority(.required, for: .vertical)
         timing.setContentHuggingPriority(.required, for: .vertical)
-        comparison.setContentCompressionResistancePriority(.required, for: .vertical)
-        timing.setContentCompressionResistancePriority(.required, for: .vertical)
+        columns.setContentHuggingPriority(.required, for: .vertical)
 
         let content = UIStackView(arrangedSubviews: [
             makeBlueprintHeader(),
             makeCenteredLabel(
                 summary.pitch,
-                font: DesignTypography.scaled(size: 20, weight: .bold),
+                font: DesignTypography.scaled(size: 15, weight: .semibold),
                 color: ConstructionTheme.ink
             ),
             comparison,
             timing,
-            makeListSection(
-                title: "You reset",
-                tint: DesignPalette.orangeInk,
-                wash: DesignPalette.orangeWash,
-                items: summary.resets
-            ),
-            makeListSection(
-                title: "You keep",
-                tint: DesignPalette.sageInk,
-                wash: DesignPalette.sageWash,
-                items: summary.keeps
-            ),
+            columns,
             makeConfirmButton(),
             makeCancelButton()
         ])
         content.axis = .vertical
-        content.spacing = 14
+        content.spacing = 10
         content.alignment = .fill
-        content.distribution = .fill
         content.isLayoutMarginsRelativeArrangement = true
-        content.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 2, leading: 4, bottom: 8, trailing: 4)
+        content.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 2, leading: 2, bottom: 4, trailing: 2)
         content.translatesAutoresizingMaskIntoConstraints = false
         scrollView.addSubview(content)
         card.addSubview(scrollView)
         view.addSubview(card)
 
-        let fillWidth = card.widthAnchor.constraint(equalTo: view.widthAnchor, constant: -36)
+        let fillWidth = card.widthAnchor.constraint(equalTo: view.widthAnchor, constant: -28)
         fillWidth.priority = .defaultHigh
         let hugHeight = scrollView.heightAnchor.constraint(equalTo: content.heightAnchor)
         hugHeight.priority = .defaultHigh
         let maxCardHeight = card.heightAnchor.constraint(
             lessThanOrEqualTo: view.safeAreaLayoutGuide.heightAnchor,
-            constant: -20
+            constant: -12
         )
         NSLayoutConstraint.activate([
             fillWidth,
             maxCardHeight,
-            card.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 18),
+            card.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 14),
             card.widthAnchor.constraint(lessThanOrEqualToConstant: 520),
             card.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             card.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            card.topAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor, constant: 10),
-            card.bottomAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10),
+            card.topAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor, constant: 6),
+            card.bottomAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -6),
 
             hugHeight,
-            scrollView.topAnchor.constraint(equalTo: card.topAnchor, constant: 14),
-            scrollView.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 14),
-            scrollView.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -14),
-            scrollView.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -14),
+            scrollView.topAnchor.constraint(equalTo: card.topAnchor, constant: 10),
+            scrollView.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 12),
+            scrollView.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -12),
+            scrollView.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -10),
 
             content.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor),
             content.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor),
@@ -127,16 +114,15 @@ final class RenovationConfirmViewController: UIViewController {
         let announcement = [
             "Blueprint Renovation.",
             summary.pitch,
-            summary.blueprintsGainLine,
             summary.beforeAfterHeadline,
+            "\(summary.blueprintsToEarn) blueprints.",
             summary.timingHint.text,
-            "Review what you reset and what you keep."
         ].joined(separator: " ")
         UIAccessibility.post(notification: .announcement, argument: announcement)
         guard !UIAccessibility.isReduceMotionEnabled else { return }
-        card.transform = CGAffineTransform(translationX: 0, y: 22).scaledBy(x: 0.96, y: 0.96)
+        card.transform = CGAffineTransform(translationX: 0, y: 18).scaledBy(x: 0.97, y: 0.97)
         card.alpha = 0.9
-        UIView.animate(withDuration: 0.4, delay: 0, usingSpringWithDamping: 0.82, initialSpringVelocity: 0.55) {
+        UIView.animate(withDuration: 0.36, delay: 0, usingSpringWithDamping: 0.84, initialSpringVelocity: 0.5) {
             self.card.transform = .identity
             self.card.alpha = 1
         }
@@ -156,31 +142,18 @@ final class RenovationConfirmViewController: UIViewController {
         grid.translatesAutoresizingMaskIntoConstraints = false
         header.addSubview(grid)
 
-        let ribbon = CelebrationRibbonView(
-            text: "BLUEPRINT RENOVATION",
-            fill: CelebrationTheme.blueprint.ribbonFill,
-            shade: CelebrationTheme.blueprint.ribbonShade,
-            ink: CelebrationTheme.blueprint.ribbonInk,
-            fontSize: 13
-        )
-        ribbon.label.accessibilityTraits = .header
-        let stack = UIStackView(arrangedSubviews: [ribbon, DesignArt.imageView(.renovated, height: 96)])
-        stack.axis = .vertical
-        stack.alignment = .center
-        stack.spacing = 2
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        header.addSubview(stack)
+        let art = DesignArt.imageView(.renovated, height: 72)
+        art.translatesAutoresizingMaskIntoConstraints = false
+        header.addSubview(art)
 
         NSLayoutConstraint.activate([
             grid.topAnchor.constraint(equalTo: header.topAnchor),
             grid.bottomAnchor.constraint(equalTo: header.bottomAnchor),
             grid.leadingAnchor.constraint(equalTo: header.leadingAnchor),
             grid.trailingAnchor.constraint(equalTo: header.trailingAnchor),
-            ribbon.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor),
-            stack.topAnchor.constraint(equalTo: header.topAnchor, constant: 14),
-            stack.bottomAnchor.constraint(equalTo: header.bottomAnchor, constant: -8),
-            stack.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 8),
-            stack.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -8),
+            art.topAnchor.constraint(equalTo: header.topAnchor, constant: 8),
+            art.bottomAnchor.constraint(equalTo: header.bottomAnchor, constant: -8),
+            art.centerXAnchor.constraint(equalTo: header.centerXAnchor),
         ])
         return header
     }
@@ -188,46 +161,58 @@ final class RenovationConfirmViewController: UIViewController {
     private func makeComparisonBlock() -> UIView {
         let wrap = UIView()
         DesignChrome.styleCard(wrap, fill: DesignPalette.blueprintWash, borderColor: DesignPalette.blueprintSoft)
-        DesignChrome.addStitchBorder(to: wrap, color: DesignPalette.blueprint.withAlphaComponent(0.3))
         wrap.accessibilityIdentifier = "renovationComparison"
 
-        let gain = makeCenteredLabel(
-            summary.blueprintsGainLine,
-            font: DesignTypography.scaled(size: 16, weight: .semibold),
-            color: ConstructionTheme.ink
-        )
-        let arrow = makeCenteredLabel(
+        let icon = DesignArt.imageView(.sparkle, size: 28)
+        let boost = makeCenteredLabel(
             summary.beforeAfterHeadline,
-            font: DesignTypography.scaled(size: 28, weight: .heavy),
+            font: DesignTypography.scaled(size: 20, weight: .heavy),
             color: Phase3Chrome.blueprintNavy
         )
-        arrow.accessibilityLabel = "Production \(summary.currentMultiplierPercent) percent to \(summary.resultingMultiplierPercent) percent"
-        let faster = makeCenteredLabel(
-            summary.productionFasterDescription,
-            font: DesignTypography.scaled(size: 14, weight: .regular),
-            color: ConstructionTheme.inkSecondary
-        )
-        let each = makeCenteredLabel(
-            "+\(summary.bonusPerBlueprintPercent)% each",
-            font: DesignTypography.scaled(size: 12, weight: .medium),
-            color: ConstructionTheme.inkSecondary
-        )
-        let stack = UIStackView(arrangedSubviews: [gain, arrow, faster, each])
-        stack.axis = .vertical
-        stack.spacing = 6
-        stack.alignment = .fill
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        wrap.addSubview(stack)
+        boost.textAlignment = .natural
+        boost.accessibilityLabel = summary.beforeAfterHeadline
+        boost.adjustsFontSizeToFitWidth = true
+        boost.minimumScaleFactor = 0.75
+        boost.numberOfLines = 1
+
+        let chipPad = UIView()
+        chipPad.backgroundColor = DesignPalette.blueprint
+        chipPad.layer.cornerRadius = 11
+        chipPad.clipsToBounds = true
+        chipPad.setContentHuggingPriority(.required, for: .horizontal)
+        chipPad.translatesAutoresizingMaskIntoConstraints = false
+        let chipLabel = UILabel()
+        chipLabel.text = summary.blueprintsGainLine
+        chipLabel.font = DesignTypography.rounded(.footnote, weight: .heavy, maximumPointSize: 18).withMonospacedDigits
+        chipLabel.textColor = .white
+        chipLabel.translatesAutoresizingMaskIntoConstraints = false
+        chipPad.addSubview(chipLabel)
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: wrap.topAnchor, constant: 16),
-            stack.leadingAnchor.constraint(equalTo: wrap.leadingAnchor, constant: 16),
-            stack.trailingAnchor.constraint(equalTo: wrap.trailingAnchor, constant: -16),
-            stack.bottomAnchor.constraint(equalTo: wrap.bottomAnchor, constant: -16),
+            chipLabel.topAnchor.constraint(equalTo: chipPad.topAnchor, constant: 3),
+            chipLabel.bottomAnchor.constraint(equalTo: chipPad.bottomAnchor, constant: -3),
+            chipLabel.leadingAnchor.constraint(equalTo: chipPad.leadingAnchor, constant: 8),
+            chipLabel.trailingAnchor.constraint(equalTo: chipPad.trailingAnchor, constant: -8),
+        ])
+        chipPad.accessibilityLabel = "\(summary.blueprintsToEarn) blueprints"
+
+        let row = UIStackView(arrangedSubviews: [icon, boost, chipPad])
+        row.axis = .horizontal
+        row.alignment = .center
+        row.spacing = 8
+        row.isLayoutMarginsRelativeArrangement = true
+        row.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12)
+        row.translatesAutoresizingMaskIntoConstraints = false
+        wrap.addSubview(row)
+        NSLayoutConstraint.activate([
+            row.topAnchor.constraint(equalTo: wrap.topAnchor),
+            row.bottomAnchor.constraint(equalTo: wrap.bottomAnchor),
+            row.leadingAnchor.constraint(equalTo: wrap.leadingAnchor),
+            row.trailingAnchor.constraint(equalTo: wrap.trailingAnchor),
         ])
         return wrap
     }
 
-    private func makeTimingChip() -> UIView {
+    private func makeReadinessBadge() -> UIView {
         let chip = UIView()
         chip.accessibilityIdentifier = "renovationTimingHint"
         let doodle: DesignDoodle
@@ -242,24 +227,20 @@ final class RenovationConfirmViewController: UIViewController {
             DesignChrome.styleCard(chip, radius: DesignRadius.pill, fill: DesignPalette.cream, borderColor: DesignPalette.borderStrong)
             doodle = .clock
         }
-        let icon = DesignArt.imageView(doodle, size: 32)
-
-        let heading = makeCenteredLabel("Is now a good time?", font: DesignTypography.scaled(size: 16, weight: .bold), color: ConstructionTheme.ink)
-        let body = makeCenteredLabel(summary.timingHint.text, font: DesignTypography.scaled(size: 14, weight: .regular), color: ConstructionTheme.inkSecondary)
-        heading.textAlignment = .natural
-        body.textAlignment = .natural
-        let text = UIStackView(arrangedSubviews: [heading, body])
-        text.axis = .vertical
-        text.spacing = 2
-
-        let row = UIStackView(arrangedSubviews: [icon, text])
+        let icon = DesignArt.imageView(doodle, size: 26)
+        let label = makeCenteredLabel(
+            summary.timingHint.text,
+            font: DesignTypography.scaled(size: 15, weight: .bold),
+            color: ConstructionTheme.ink
+        )
+        label.textAlignment = .natural
+        let row = UIStackView(arrangedSubviews: [icon, label])
         row.axis = .horizontal
         row.alignment = .center
-        row.spacing = 12
+        row.spacing = 8
         row.isLayoutMarginsRelativeArrangement = true
-        row.layoutMargins = UIEdgeInsets(top: 10, left: 12, bottom: 10, right: 12)
+        row.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12)
         row.translatesAutoresizingMaskIntoConstraints = false
-
         chip.addSubview(row)
         NSLayoutConstraint.activate([
             row.topAnchor.constraint(equalTo: chip.topAnchor),
@@ -270,47 +251,68 @@ final class RenovationConfirmViewController: UIViewController {
         return chip
     }
 
-    private func makeListSection(title: String, tint: UIColor, wash: UIColor, items: [RenovationListItem]) -> UIView {
-        let header = makeCenteredLabel(title, font: DesignTypography.headline(), color: tint)
+    private func makeResetKeepColumns() -> UIView {
+        let resetCol = makeCompactList(
+            title: "Reset",
+            tint: DesignPalette.orangeInk,
+            wash: DesignPalette.orangeWash,
+            items: summary.resets
+        )
+        let keepCol = makeCompactList(
+            title: "Keep",
+            tint: DesignPalette.sageInk,
+            wash: DesignPalette.sageWash,
+            items: summary.keeps
+        )
+        let row = UIStackView(arrangedSubviews: [resetCol, keepCol])
+        row.axis = .horizontal
+        row.alignment = .top
+        row.spacing = 8
+        row.distribution = .fillEqually
+        return row
+    }
+
+    private func makeCompactList(title: String, tint: UIColor, wash: UIColor, items: [RenovationListItem]) -> UIView {
+        let header = makeCenteredLabel(title, font: DesignTypography.scaled(size: 13, weight: .bold), color: tint)
         header.textAlignment = .natural
         header.accessibilityTraits = .header
 
-        let stack = UIStackView(arrangedSubviews: [header] + items.map(makeListRow))
+        let stack = UIStackView(arrangedSubviews: [header] + items.map(makeCompactRow))
         stack.axis = .vertical
-        stack.spacing = 8
+        stack.spacing = 4
         stack.alignment = .fill
         stack.isLayoutMarginsRelativeArrangement = true
-        stack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 12, leading: 14, bottom: 14, trailing: 14)
+        stack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8)
         DesignChrome.styleCard(stack, fill: wash, borderColor: tint.withAlphaComponent(0.25))
         stack.setContentHuggingPriority(.required, for: .vertical)
         return stack
     }
 
-    private func makeListRow(item: RenovationListItem) -> UIView {
+    private func makeCompactRow(item: RenovationListItem) -> UIView {
         let badge = UIImageView(image: Self.icon(for: item.symbolName))
         badge.contentMode = .scaleAspectFit
         badge.translatesAutoresizingMaskIntoConstraints = false
-        badge.widthAnchor.constraint(equalToConstant: 28).isActive = true
-        badge.heightAnchor.constraint(equalToConstant: 28).isActive = true
+        badge.widthAnchor.constraint(equalToConstant: 20).isActive = true
+        badge.heightAnchor.constraint(equalToConstant: 20).isActive = true
 
         let label = UILabel()
         label.text = item.title
-        label.font = DesignTypography.scaled(size: 15, weight: .medium)
+        label.font = DesignTypography.scaled(size: 12, weight: .medium)
         label.textColor = ConstructionTheme.ink
-        label.numberOfLines = 0
-        label.lineBreakMode = .byWordWrapping
-        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        label.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        label.numberOfLines = 1
+        label.lineBreakMode = .byTruncatingTail
+        label.adjustsFontSizeToFitWidth = true
+        label.minimumScaleFactor = 0.8
 
         let row = UIStackView(arrangedSubviews: [badge, label])
         row.axis = .horizontal
-        row.spacing = 10
+        row.spacing = 6
         row.alignment = .center
         return row
     }
 
     private static func icon(for symbol: String) -> UIImage {
-        func art(_ kind: CelebrationArtKind) -> UIImage { DesignArt.tile(kind, size: 28, wash: nil) }
+        func art(_ kind: CelebrationArtKind) -> UIImage { DesignArt.tile(kind, size: 20, wash: nil) }
         switch symbol {
         case "list.bullet.clipboard": return art(.job(jobID: nil))
         case "person.3": return art(.yardPurchase(.helper(id: "apprentice")))
@@ -354,8 +356,6 @@ final class RenovationConfirmViewController: UIViewController {
         label.textColor = color
         label.textAlignment = .center
         label.numberOfLines = 0
-        // Fonts are scaled once when built. Live adjustment inside these nested
-        // stacks was producing empty chrome boxes during layout.
         label.adjustsFontForContentSizeCategory = false
         label.setContentHuggingPriority(.required, for: .vertical)
         label.setContentCompressionResistancePriority(.required, for: .vertical)

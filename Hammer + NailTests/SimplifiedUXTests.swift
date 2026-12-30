@@ -34,6 +34,14 @@ struct SimplifiedUXTests {
         #expect(order.last == 0)
     }
 
+    @Test func activeHandlesExcludeOwned() {
+        let active = ShopListOrdering.activeHandleIndices(handleTier: 0, wallet: 10_000)
+        let owned = ShopListOrdering.ownedHandleIndices(handleTier: 0)
+        #expect(!active.contains(0))
+        #expect(owned == [0])
+        #expect(active.first == 1)
+    }
+
     @Test func jobOrderingPutsCompletedAtBottom() {
         let order = ShopListOrdering.sortedJobIndices(currentJobIndex: 3, allMainComplete: false)
         #expect(order.first == 3) // current job first
@@ -55,6 +63,8 @@ struct SimplifiedUXTests {
         let order = ShopListOrdering.sortedPerkIndices(model: model)
         let maxedRow = Phase3Catalog.blueprintPerks.firstIndex { $0.id == .crewDiscount }!
         #expect(order.last == maxedRow)
+        #expect(ShopListOrdering.ownedPerkIndices(model: model).contains(maxedRow))
+        #expect(!ShopListOrdering.activePerkIndices(model: model).contains(maxedRow))
     }
 
     @Test func upgradeEffectsPreferIconNumberLanguage() {
@@ -65,11 +75,30 @@ struct SimplifiedUXTests {
         #expect(BlueprintCopy.oneLiner.contains("permanent boost"))
     }
 
-    @Test func blueprintWalletLineOmitsUnspentJargonWhenZero() {
-        let line = BlueprintCopy.walletLine(unspent: 0, lifetime: 11, multiplierPercent: 210)
-        #expect(line.contains("You have 11"))
-        #expect(!line.lowercased().contains("unspent"))
-        #expect(!line.lowercased().contains("lifetime"))
-        #expect(!line.lowercased().contains("production"))
+    @Test func blueprintBoostIsPercentAboveBaseEverywhere() {
+        #expect(BlueprintCopy.boostLabel(multiplier: 1.0) == "+0%")
+        #expect(BlueprintCopy.boostLabel(multiplier: 2.4) == "+140%")
+        #expect(BlueprintCopy.ownedChip(lifetime: 14, multiplier: 2.4) == "14 (+140%)")
+        #expect(BlueprintCopy.boostRange(from: 2.4, to: 3.5) == "Boost  +140% → +250%")
+        #expect(BlueprintCopy.gainChip(count: 11) == "+11")
+        #expect(!BlueprintCopy.oneLiner.lowercased().contains("unspent"))
+        #expect(!BlueprintCopy.oneLiner.lowercased().contains("lifetime"))
+        #expect(!BlueprintCopy.oneLiner.lowercased().contains("production"))
+    }
+
+    @Test func renovationGainEffectUsesBoostLabels() {
+        let preview = BlueprintRenovationPreview(
+            blueprintsToEarn: 11,
+            currentBlueprints: 0,
+            resultingBlueprints: 11,
+            currentMultiplier: 1.0,
+            resultingMultiplier: 2.1
+        )
+        let effect = YardRowCopy.renovationGainEffect(preview)
+        #expect(effect.contains("+11"))
+        #expect(effect.contains("+0%"))
+        #expect(effect.contains("+110%"))
+        #expect(!effect.lowercased().contains("production"))
+        #expect(!effect.lowercased().contains("unspent"))
     }
 }

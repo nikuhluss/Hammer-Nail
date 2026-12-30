@@ -52,6 +52,17 @@ enum ShopListOrdering {
         }
     }
 
+    /// Still-to-do handles only (next + locked). Owned grips collapse into an Owned row.
+    static func activeHandleIndices(handleTier: Int, wallet: Int) -> [Int] {
+        sortedHandleIndices(handleTier: handleTier, wallet: wallet).filter { row in
+            handlePriority(row: row, handleTier: handleTier, wallet: wallet, cost: GameCatalog.handles[row].cost) != .complete
+        }
+    }
+
+    static func ownedHandleIndices(handleTier: Int) -> [Int] {
+        Array(0..<GameCatalog.handles.count).filter { $0 <= handleTier }
+    }
+
     // MARK: - Helpers
 
     static func helperPriority(cost: Int, wallet: Int) -> ShopRowPriority {
@@ -91,6 +102,14 @@ enum ShopListOrdering {
         }
     }
 
+    static func activeSynergyIndices(model: GameModel) -> [Int] {
+        sortedSynergyIndices(model: model).filter { !model.hasSynergy(Phase3Catalog.crewSynergies[$0].id) }
+    }
+
+    static func ownedSynergyIndices(model: GameModel) -> [Int] {
+        Array(0..<Phase3Catalog.crewSynergies.count).filter { model.hasSynergy(Phase3Catalog.crewSynergies[$0].id) }
+    }
+
     // MARK: - Perks
 
     static func perkPriority(rank: Int, maxRank: Int, canAfford: Bool) -> ShopRowPriority {
@@ -111,6 +130,18 @@ enum ShopListOrdering {
         }
     }
 
+    static func activePerkIndices(model: GameModel) -> [Int] {
+        sortedPerkIndices(model: model).filter {
+            model.blueprintPerkRank(Phase3Catalog.blueprintPerks[$0].id) < Phase3Catalog.blueprintPerks[$0].maxRank
+        }
+    }
+
+    static func ownedPerkIndices(model: GameModel) -> [Int] {
+        Array(0..<Phase3Catalog.blueprintPerks.count).filter {
+            model.blueprintPerkRank(Phase3Catalog.blueprintPerks[$0].id) >= Phase3Catalog.blueprintPerks[$0].maxRank
+        }
+    }
+
     // MARK: - Jobs (main chapters only; Work Order / Renovation stay appended)
 
     static func jobPriority(row: Int, currentJobIndex: Int, allMainComplete: Bool) -> ShopRowPriority {
@@ -123,6 +154,18 @@ enum ShopListOrdering {
     static func sortedJobIndices(currentJobIndex: Int, allMainComplete: Bool) -> [Int] {
         sortedIndices(count: GameCatalog.jobs.count) { row in
             jobPriority(row: row, currentJobIndex: currentJobIndex, allMainComplete: allMainComplete)
+        }
+    }
+
+    static func activeJobIndices(currentJobIndex: Int, allMainComplete: Bool) -> [Int] {
+        sortedJobIndices(currentJobIndex: currentJobIndex, allMainComplete: allMainComplete).filter {
+            jobPriority(row: $0, currentJobIndex: currentJobIndex, allMainComplete: allMainComplete) != .complete
+        }
+    }
+
+    static func ownedJobIndices(currentJobIndex: Int, allMainComplete: Bool) -> [Int] {
+        Array(0..<GameCatalog.jobs.count).filter {
+            jobPriority(row: $0, currentJobIndex: currentJobIndex, allMainComplete: allMainComplete) == .complete
         }
     }
 }

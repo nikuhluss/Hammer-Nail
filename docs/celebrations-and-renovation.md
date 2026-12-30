@@ -36,18 +36,18 @@ Screenshots: [`docs/screenshots/banners/`](screenshots/banners/README.md)
 
 | Source | Pattern | Takeaway |
 | --- | --- | --- |
-| Egg, Inc. Prestige / Soul Eggs | Gain number first; what resets vs what keeps | Keep Gain / Reset / Keep; show **120% → 230%** style production |
-| AdVenture Capitalist angels | “Start over stronger” one-liner | Pitch: **Start a fresh job site — build faster forever.** |
+| Egg, Inc. Prestige / Soul Eggs | Gain number first; what resets vs what keeps | Keep Gain / Reset / Keep; show boost as **+20% → +130%** above base |
+| AdVenture Capitalist angels | “Start over stronger” one-liner | Pitch: **Blueprints = permanent boost. Renovate to cash them in.** |
 | Cookie Clicker ascension | Heavenly chips as permanent power | Emphasize permanent Blueprint multiplier; spending perks never reduces it |
 | Idle Miner Tycoon Prestige | Confirm cost/reset; anger when UI lies | Exact numbers; second confirmation; purchased Builder Bucks called out when kept |
 
 ### Renovation screen structure
 
-1. Blueprint header + one-line pitch  
-2. Before → after comparison (Blueprints + production % + “about N% faster…”)  
-3. “Is now a good time?” hint (strong / fair / early from the relative production gain; see `pacing-analysis.md`)  
-4. **You reset** / **You keep** lists with icons (accurate to `GameModel.performBlueprintRenovation`)  
-5. Primary CTA **Renovate & build faster** → second confirm alert → major celebration  
+1. Illustration + one-line pitch  
+2. Big boost comparison (`Boost  +140% → +250%`) with a small `+11` chip  
+3. Readiness badge (`Great time!` / `Good time` / `Wait a bit`)  
+4. Side-by-side **Reset** / **Keep** icon rows (1–3 words each)  
+5. Primary CTA **Renovate** → second confirm alert → major celebration  
 
 ### Accuracy rules (unchanged)
 

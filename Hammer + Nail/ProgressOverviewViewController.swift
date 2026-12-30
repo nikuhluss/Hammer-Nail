@@ -148,24 +148,30 @@ final class ProgressOverviewViewController: UIViewController {
             accessibility: "\(ownedHelpers) helper types, \(crewCount) hired. Handle \(GameCatalog.handle(at: state.handleTier).name)."
         ))
 
-        // Blueprints
-        let pct = Int((gameModel.blueprintMultiplier * 100).rounded())
+        // Blueprints — icon + numbers, boost as +% above base
+        let mult = gameModel.blueprintMultiplier
         var blueprintRows: [(String, String)] = [
-            ("You have", "\(state.totalBlueprintsEarned) (+\(pct - 100)%)")
+            ("Boost", BlueprintCopy.ownedChip(lifetime: state.totalBlueprintsEarned, multiplier: mult))
         ]
         if let preview = gameModel.renovationPreview {
-            let gainPct = Int(((preview.resultingMultiplier - preview.currentMultiplier) * 100).rounded())
-            blueprintRows.append(("Renovate now", "+\(preview.blueprintsToEarn) (+\(gainPct)%)"))
+            blueprintRows.append((
+                "Renovate",
+                "+\(preview.blueprintsToEarn) → \(BlueprintCopy.boostLabel(multiplier: preview.resultingMultiplier))"
+            ))
         }
         if ProgressionReveal.showsPerksTab(state: state), state.blueprints > 0 {
-            blueprintRows.append(("To spend", "\(state.blueprints)"))
+            blueprintRows.append(("Perks", "\(state.blueprints)"))
         }
         stack.addArrangedSubview(sectionCard(
             title: "Blueprints",
             icon: .sparkle,
             rows: blueprintRows,
             tint: DesignPalette.blueprint,
-            accessibility: BlueprintCopy.progressAccessibility(state: state, multiplierPercent: pct, preview: gameModel.renovationPreview)
+            accessibility: BlueprintCopy.progressAccessibility(
+                state: state,
+                multiplier: mult,
+                preview: gameModel.renovationPreview
+            )
         ))
 
         // Achievements
@@ -249,30 +255,47 @@ final class ProgressOverviewViewController: UIViewController {
     }
 }
 
-/// Plain Blueprint copy shared by Progress, Yard wallet, and first-time tip.
+/// Plain Blueprint copy shared by Progress, Yard wallet, HUD, and renovation.
+/// Boost is always shown as a percent above base earnings: +0%, +140%, …
 enum BlueprintCopy {
     static let oneLiner = "Blueprints = permanent boost. Renovate to cash them in."
     static let tipTitle = "Blueprints"
     static let tipBody = "Each Blueprint makes every nail count more. Renovate to earn them."
     static let tipSkip = "Got it"
 
-    static func walletLine(unspent: Int, lifetime: Int, multiplierPercent: Int) -> String {
-        var parts = ["You have \(lifetime) (+\(multiplierPercent - 100)%)"]
-        if unspent > 0 {
-            parts.append("Spend \(unspent)")
-        }
-        return parts.joined(separator: " · ")
+    /// Multiplier 1.0 → `+0%`, 2.4 → `+140%`.
+    static func boostPercent(multiplier: Double) -> Int {
+        Int(((multiplier - 1.0) * 100).rounded())
     }
 
-    static func progressAccessibility(state: GameState, multiplierPercent: Int, preview: BlueprintRenovationPreview?) -> String {
+    static func boostLabel(multiplier: Double) -> String {
+        "+\(boostPercent(multiplier: multiplier))%"
+    }
+
+    /// Lifetime Blueprints chip, e.g. `14 (+140%)`.
+    static func ownedChip(lifetime: Int, multiplier: Double) -> String {
+        "\(lifetime) (\(boostLabel(multiplier: multiplier)))"
+    }
+
+    /// Big renovation comparison: `Boost  +140% → +250%`.
+    static func boostRange(from: Double, to: Double) -> String {
+        "Boost  \(boostLabel(multiplier: from)) → \(boostLabel(multiplier: to))"
+    }
+
+    /// Compact gain chip on renovation, e.g. `+11`.
+    static func gainChip(count: Int) -> String {
+        "+\(count)"
+    }
+
+    static func progressAccessibility(state: GameState, multiplier: Double, preview: BlueprintRenovationPreview?) -> String {
         var parts = [
-            "Blueprints. You have \(state.totalBlueprintsEarned), plus \(multiplierPercent - 100) percent production."
+            "Blueprints. You have \(state.totalBlueprintsEarned), \(boostLabel(multiplier: multiplier)) boost."
         ]
         if let preview {
             parts.append("Renovate now for \(preview.blueprintsToEarn) more.")
         }
         if state.blueprints > 0 {
-            parts.append("\(state.blueprints) ready to spend on perks.")
+            parts.append("\(state.blueprints) ready for perks.")
         }
         return parts.joined(separator: " ")
     }

@@ -11,9 +11,11 @@ IAP IDs, Game Center IDs, bundle ID, and save keys are unchanged.
 | Jobsite Shop + Contractor Yard lived in the burger menu | Removed from the menu |
 | Big centered **Contractor Yard** button on the HUD | Replaced by a side **nail tab** |
 
-The nail tab is a doodle (`DesignDoodle.nail`) peeking from the screen edge
-**opposite** the hammer (`NailTabEdge.opposite(of:)`). It opens one **Shop**
-sheet (`ShopHubViewController`) with segments **Yard** and **Jobsite**.
+The nail tab is an upright nail doodle (`DesignDoodle.nail`) with a small coin
+hint, peeking from the screen edge **opposite** the hammer
+(`NailTabEdge.opposite(of:)`). It sits under the HUD card so it never covers
+3D helper figures. 44pt+ hit target. Opens one **Shop** sheet
+(`ShopHubViewController`) with segments **Yard** and **Jobsite**.
 
 The burger menu keeps Leaderboard, Workshop Trophy Shelf, Customize Workshop,
 **Progress**, Jobsite Settings, and Share Build Card.
@@ -42,8 +44,14 @@ Shop-style cards: **effect (icon + numbers) → title/level → price pill**.
 Blurbs move to a long-press tip. Price pills show a coin (or sparkle for
 Blueprints) plus a short number; VoiceOver keeps full “Builder Bucks” wording.
 
-Within each list, **still-to-do** rows (affordable first, then locked) sit above
-**completed / maxed / owned** rows (`ShopListOrdering`).
+Within each list, **still-to-do** rows sit above an expandable **Owned (N)**
+row (`ShopListOrdering` + collapse). Helpers stay fully listed (always buyable).
+
+### Yard wallet chips
+
+- Always: **coin + short balance** (e.g. `185K`).
+- **Perks tab only:** blueprint chip `14 (+140%)`, plus spendable count when &gt; 0.
+- No “Spend” wording.
 
 ## Progress pane
 
@@ -52,16 +60,25 @@ totals, crew, Blueprints, Craftsmanship Marks. Opened from the menu or by
 tapping the HUD card. The HUD itself shows only Builder Bucks, rate, and job
 progress.
 
+Blueprints use the same boost language as renovation: `14 (+140%)`,
+`Renovate +11 → +250%`, and `Perks N` when spendable.
+
 ## Blueprints
 
 Plain model everywhere:
 
 > Blueprints = permanent boost. Renovate to cash them in.
 
-Wallet / Progress show **You have N (+X%)** and, when relevant, **Renovate now**
-and **Spend** counts — no “lifetime / unspent / production” jargon unless the
-player actually has Blueprints to spend. First appearance shows one skippable
-tip (`PlayerFeedbackPreferences.hasSeenBlueprintsTip`), never again.
+Boost is always a **percent above base** (`+0%`, `+140%`, …) — never absolute
+`240%` / “production” / “lifetime” / “unspent” on player-facing chrome.
+
+Renovation screen (compact for 6.1″): illustration → one-liner →
+`Boost  +140% → +250%` with a `+11` chip → readiness badge
+(`Great time!` / `Good time` / `Wait a bit`) → side-by-side Reset/Keep icon
+rows (1–3 words) → **Renovate**.
+
+First appearance shows one skippable tip
+(`PlayerFeedbackPreferences.hasSeenBlueprintsTip`), never again.
 
 ## Files
 

@@ -713,7 +713,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         setupNailTab()
     }
 
-    /// Cute nail doodle peeking from the screen edge opposite the hammer.
+    /// Nail-head peeking from the edge opposite the hammer — under the HUD, clear of crew.
     func setupNailTab() {
         nailTabContainer = UIView()
         nailTabContainer.translatesAutoresizingMaskIntoConstraints = false
@@ -721,9 +721,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         view.addSubview(nailTabContainer)
 
         nailTabButton = UIButton(type: .custom)
-        nailTabButton.setImage(DesignArt.icon(.nail, size: 52), for: .normal)
         nailTabButton.backgroundColor = DesignPalette.card
-        DesignChrome.applyContinuousCorners(nailTabButton, radius: 18)
+        DesignChrome.applyContinuousCorners(nailTabButton, radius: 22)
         nailTabButton.layer.borderWidth = DesignStroke.soft
         nailTabButton.layer.borderColor = DesignPalette.borderStrong.cgColor
         DesignShadow.softPill(on: nailTabButton.layer)
@@ -734,6 +733,20 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         nailTabButton.accessibilityIdentifier = "nailShopTab"
         nailTabButton.addTarget(self, action: #selector(openYard), for: .touchUpInside)
         nailTabContainer.addSubview(nailTabButton)
+
+        let nailIcon = UIImageView(image: DesignArt.icon(.nail, size: 40))
+        nailIcon.tag = 8801
+        nailIcon.contentMode = .scaleAspectFit
+        nailIcon.isUserInteractionEnabled = false
+        nailIcon.translatesAutoresizingMaskIntoConstraints = false
+        nailTabButton.addSubview(nailIcon)
+
+        let coinHint = UIImageView(image: DesignArt.icon(.coin, size: 16))
+        coinHint.tag = 8802
+        coinHint.contentMode = .scaleAspectFit
+        coinHint.isUserInteractionEnabled = false
+        coinHint.translatesAutoresizingMaskIntoConstraints = false
+        nailTabButton.addSubview(coinHint)
 
         nailTabBadge = UILabel()
         nailTabBadge.font = DesignTypography.roundedFixed(size: 11, weight: .heavy)
@@ -747,18 +760,28 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         nailTabBadge.translatesAutoresizingMaskIntoConstraints = false
         nailTabButton.addSubview(nailTabBadge)
 
-        nailTabLeading = nailTabContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: -8)
-        nailTabTrailing = nailTabContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: 8)
+        // Sit under the HUD card so we never cover mid-scene helper figures.
+        // Overhang a few points so the nail head reads as hammered into the edge.
+        nailTabLeading = nailTabContainer.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: -6)
+        nailTabTrailing = nailTabContainer.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: 6)
         NSLayoutConstraint.activate([
-            nailTabContainer.centerYAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerYAnchor, constant: 40),
+            nailTabContainer.topAnchor.constraint(equalTo: hudCard.bottomAnchor, constant: 14),
             nailTabContainer.widthAnchor.constraint(equalToConstant: 56),
-            nailTabContainer.heightAnchor.constraint(equalToConstant: 64),
+            nailTabContainer.heightAnchor.constraint(equalToConstant: 72),
             nailTabButton.topAnchor.constraint(equalTo: nailTabContainer.topAnchor),
             nailTabButton.bottomAnchor.constraint(equalTo: nailTabContainer.bottomAnchor),
             nailTabButton.leadingAnchor.constraint(equalTo: nailTabContainer.leadingAnchor),
             nailTabButton.trailingAnchor.constraint(equalTo: nailTabContainer.trailingAnchor),
-            nailTabBadge.topAnchor.constraint(equalTo: nailTabButton.topAnchor, constant: 4),
-            nailTabBadge.trailingAnchor.constraint(equalTo: nailTabButton.trailingAnchor, constant: -4),
+            nailIcon.centerXAnchor.constraint(equalTo: nailTabButton.centerXAnchor),
+            nailIcon.centerYAnchor.constraint(equalTo: nailTabButton.centerYAnchor, constant: -6),
+            nailIcon.widthAnchor.constraint(equalToConstant: 44),
+            nailIcon.heightAnchor.constraint(equalToConstant: 44),
+            coinHint.centerXAnchor.constraint(equalTo: nailTabButton.centerXAnchor),
+            coinHint.bottomAnchor.constraint(equalTo: nailTabButton.bottomAnchor, constant: -8),
+            coinHint.widthAnchor.constraint(equalToConstant: 16),
+            coinHint.heightAnchor.constraint(equalToConstant: 16),
+            nailTabBadge.topAnchor.constraint(equalTo: nailTabButton.topAnchor, constant: 2),
+            nailTabBadge.trailingAnchor.constraint(equalTo: nailTabButton.trailingAnchor, constant: 2),
             nailTabBadge.widthAnchor.constraint(greaterThanOrEqualToConstant: 18),
             nailTabBadge.heightAnchor.constraint(equalToConstant: 18)
         ])
@@ -770,13 +793,15 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         let edge = NailTabEdge.opposite(of: hammerSide)
         nailTabLeading.isActive = false
         nailTabTrailing.isActive = false
+        // Upright nail SVG: head up. Rotate so the head peeks outward from the edge.
+        let nailIcon = nailTabButton.viewWithTag(8801)
         switch edge {
         case .leading:
             nailTabLeading.isActive = true
-            nailTabContainer.transform = CGAffineTransform(rotationAngle: -.pi / 10)
+            nailIcon?.transform = CGAffineTransform(rotationAngle: -.pi / 2)
         case .trailing:
             nailTabTrailing.isActive = true
-            nailTabContainer.transform = CGAffineTransform(rotationAngle: .pi / 10)
+            nailIcon?.transform = CGAffineTransform(rotationAngle: .pi / 2)
         }
         nailTabButton.accessibilityValue = edge == .leading ? "Left edge" : "Right edge"
     }
@@ -2008,7 +2033,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         case .milestone:
             title = "Next: \(cue.title) · \(Int((cue.progress ?? 0) * 100))%"
         case .renovation:
-            title = "Ready: Blueprint Renovation"
+            title = "Ready: Renovate"
         case .none:
             title = cue.title
         }

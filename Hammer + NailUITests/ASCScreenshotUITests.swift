@@ -107,6 +107,12 @@ final class ASCScreenshotUITests: XCTestCase {
                 || app.segmentedControls.buttons["Yard"].waitForExistence(timeout: 2),
             "Shop hub missing"
         )
+        // Prefer Perks so the wallet shows coin + blueprint chips (no "Spend" wording).
+        let perks = app.segmentedControls.buttons["Perks"]
+        if perks.waitForExistence(timeout: 2), perks.isHittable {
+            perks.tap()
+            Thread.sleep(forTimeInterval: 0.4)
+        }
         Thread.sleep(forTimeInterval: 1)
         capture(name: "02-shop-yard-cards")
         dismissSheet(app)
@@ -232,7 +238,7 @@ final class ASCScreenshotUITests: XCTestCase {
     private func renovationConfirmButton(_ app: XCUIApplication) -> XCUIElement {
         let byID = app.buttons["renovationConfirmButton"]
         if byID.exists { return byID }
-        return app.buttons["Renovate & build faster"]
+        return app.buttons["Renovate"]
     }
 
     @MainActor
@@ -269,7 +275,7 @@ final class ASCScreenshotUITests: XCTestCase {
         scrollUntilHittable(cta, in: app)
         cta.tap()
 
-        let alertCTA = app.alerts.buttons["Renovate & build faster"]
+        let alertCTA = app.alerts.buttons["Renovate"]
         XCTAssertTrue(alertCTA.waitForExistence(timeout: 5), "Second renovation confirmation missing")
         alertCTA.tap()
     }

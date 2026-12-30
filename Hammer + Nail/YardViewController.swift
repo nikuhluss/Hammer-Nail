@@ -361,14 +361,18 @@ final class YardViewController: UIViewController {
     private let segmentedControl = UISegmentedControl(items: ["Handles", "Helpers", "Perks", "Jobs"])
     private let buyQuantityControl = UISegmentedControl(items: HelperBuyQuantity.allCases.map(\.title))
     private let tableView = UITableView(frame: .zero, style: .insetGrouped)
-    private let bucksLabel = UILabel()
     private let walletStack = UIStackView()
     private var buyQuantity: HelperBuyQuantity = .one
-    private var handleOrder: [Int] = []
+    private var handleActiveOrder: [Int] = []
+    private var handleOwnedOrder: [Int] = []
     private var helperOrder: [Int] = []
-    private var synergyOrder: [Int] = []
-    private var perkOrder: [Int] = []
-    private var jobOrder: [Int] = []
+    private var synergyActiveOrder: [Int] = []
+    private var synergyOwnedOrder: [Int] = []
+    private var perkActiveOrder: [Int] = []
+    private var perkOwnedOrder: [Int] = []
+    private var jobActiveOrder: [Int] = []
+    private var jobOwnedOrder: [Int] = []
+    private var expandedOwned: Set<OwnedGroup> = []
     private lazy var tableBelowQuantity = tableView.topAnchor.constraint(equalTo: buyQuantityControl.bottomAnchor, constant: 10)
     private lazy var tableBelowSegments = tableView.topAnchor.constraint(equalTo: segmentedControl.bottomAnchor, constant: 10)
 
@@ -382,6 +386,18 @@ final class YardViewController: UIViewController {
     private enum HelperSection: Int {
         case crew = 0
         case synergies = 1
+    }
+
+    private enum OwnedGroup: Hashable {
+        case handles
+        case synergies
+        case perks
+        case jobs
+    }
+
+    private enum CollapsibleRow {
+        case item(Int)
+        case ownedHeader(count: Int, expanded: Bool)
     }
 
     init(gameModel: GameModel) {
@@ -408,19 +424,11 @@ final class YardViewController: UIViewController {
             }
         }
 
-        bucksLabel.font = ConstructionTheme.yardHeaderFont()
-        bucksLabel.textColor = ConstructionTheme.ink
-        bucksLabel.textAlignment = .natural
-        bucksLabel.adjustsFontForContentSizeCategory = true
-        bucksLabel.numberOfLines = 0
-        bucksLabel.accessibilityTraits = .header
-
-        walletStack.addArrangedSubview(DesignArt.imageView(.coin, size: 36))
-        walletStack.addArrangedSubview(bucksLabel)
+        walletStack.axis = .horizontal
         walletStack.alignment = .center
         walletStack.spacing = DesignSpacing.sm
         walletStack.isLayoutMarginsRelativeArrangement = true
-        walletStack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 18)
+        walletStack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12)
         walletStack.translatesAutoresizingMaskIntoConstraints = false
         DesignChrome.styleCard(walletStack, radius: DesignRadius.card, fill: DesignPalette.honeyWash, borderColor: DesignPalette.honeyShade, shadowed: true)
 
@@ -513,25 +521,7 @@ final class YardViewController: UIViewController {
     }
 
     private func refreshHeader() {
-        let balance = NSMutableAttributedString(
-            string: ShortNumberFormatter.string(gameModel.state.builderBucks),
-            attributes: [
-                .font: DesignTypography.rounded(.title3, weight: .heavy, maximumPointSize: 32).withMonospacedDigits,
-                .foregroundColor: DesignPalette.walnut
-            ]
-        )
-        if gameModel.state.totalBlueprintsEarned > 0 || gameModel.state.blueprints > 0 {
-            let pct = Int((gameModel.blueprintMultiplier * 100).rounded())
-            balance.append(NSAttributedString(
-                string: "\n\(BlueprintCopy.walletLine(unspent: gameModel.state.blueprints, lifetime: gameModel.state.totalBlueprintsEarned, multiplierPercent: pct))",
-                attributes: [
-                    .font: DesignTypography.rounded(.footnote, weight: .semibold, maximumPointSize: 22).withMonospacedDigits,
-                    .foregroundColor: DesignPalette.blueprint
-                ]
-            ))
-        }
-        bucksLabel.attributedText = balance
-        bucksLabel.accessibilityLabel = "\(ShortNumberFormatter.spoken(gameModel.state.builderBucks)) Builder Bucks"
+        rebuildWalletChips()
         if segmentedControl.numberOfSegments == 3, ProgressionReveal.showsPerksTab(state: gameModel.state) {
             segmentedControl.insertSegment(withTitle: "Perks", at: Segment.perks.rawValue, animated: false)
             DesignChrome.styleSegmentedControl(segmentedControl)
@@ -542,21 +532,105 @@ final class YardViewController: UIViewController {
         maybeShowBlueprintsTip()
     }
 
+    /// Coin chip always; blueprint chips only on Perks (owned boost + spendable count).
+    private func rebuildWalletChips() {
+        walletStack.arrangedSubviews.forEach {
+            walletStack.removeArrangedSubview($0)
+            $0.removeFromSuperview()
+        }
+
+        let bucks = gameModel.state.builderBucks
+        let coinChip = makeWalletChip(
+            icon: .coin,
+            text: ShortNumberFormatter.string(bucks),
+            tint: DesignPalette.walnut,
+            wash: DesignPalette.card
+        )
+        coinChip.accessibilityLabel = "\(ShortNumberFormatter.spoken(bucks)) Builder Bucks"
+        walletStack.addArrangedSubview(coinChip)
+
+        if currentSegment == .perks, ProgressionReveal.showsPerksTab(state: gameModel.state) {
+            let owned = BlueprintCopy.ownedChip(
+                lifetime: gameModel.state.totalBlueprintsEarned,
+                multiplier: gameModel.blueprintMultiplier
+            )
+            let boostChip = makeWalletChip(
+                icon: .sparkle,
+                text: owned,
+                tint: DesignPalette.blueprint,
+                wash: DesignPalette.blueprintWash
+            )
+            boostChip.accessibilityLabel = "Blueprints \(owned)"
+            walletStack.addArrangedSubview(boostChip)
+
+            if gameModel.state.blueprints > 0 {
+                let spendChip = makeWalletChip(
+                    icon: .sparkle,
+                    text: ShortNumberFormatter.string(gameModel.state.blueprints),
+                    tint: DesignPalette.blueprint,
+                    wash: DesignPalette.card
+                )
+                spendChip.accessibilityLabel = "\(gameModel.state.blueprints) Blueprints ready for perks"
+                walletStack.addArrangedSubview(spendChip)
+            }
+        }
+
+        let spacer = UIView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        walletStack.addArrangedSubview(spacer)
+    }
+
+    private func makeWalletChip(icon: DesignDoodle, text: String, tint: UIColor, wash: UIColor) -> UIView {
+        let iconView = DesignArt.imageView(icon, size: 22)
+        let label = UILabel()
+        label.text = text
+        label.font = DesignTypography.rounded(.callout, weight: .heavy, maximumPointSize: 24).withMonospacedDigits
+        label.textColor = tint
+        label.adjustsFontSizeToFitWidth = true
+        label.minimumScaleFactor = 0.7
+        label.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        let row = UIStackView(arrangedSubviews: [iconView, label])
+        row.axis = .horizontal
+        row.alignment = .center
+        row.spacing = 6
+        row.isLayoutMarginsRelativeArrangement = true
+        row.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 10)
+        DesignChrome.styleCard(row, radius: DesignRadius.pill, fill: wash, borderColor: tint.withAlphaComponent(0.25))
+        row.setContentHuggingPriority(.required, for: .horizontal)
+        return row
+    }
+
     private func rebuildOrders() {
         let wallet = gameModel.state.builderBucks
-        handleOrder = ShopListOrdering.sortedHandleIndices(handleTier: gameModel.state.handleTier, wallet: wallet)
+        let tier = gameModel.state.handleTier
+        handleActiveOrder = ShopListOrdering.activeHandleIndices(handleTier: tier, wallet: wallet)
+        handleOwnedOrder = ShopListOrdering.ownedHandleIndices(handleTier: tier)
         helperOrder = ShopListOrdering.sortedHelperIndices(
             visibleCount: ProgressionReveal.visibleHelperCount(state: gameModel.state),
             wallet: wallet,
             buyQuantity: buyQuantity,
             model: gameModel
         )
-        synergyOrder = ShopListOrdering.sortedSynergyIndices(model: gameModel)
-        perkOrder = ShopListOrdering.sortedPerkIndices(model: gameModel)
-        jobOrder = ShopListOrdering.sortedJobIndices(
-            currentJobIndex: gameModel.state.currentJobIndex,
-            allMainComplete: gameModel.isAllMainJobsComplete
-        )
+        synergyActiveOrder = ShopListOrdering.activeSynergyIndices(model: gameModel)
+        synergyOwnedOrder = ShopListOrdering.ownedSynergyIndices(model: gameModel)
+        perkActiveOrder = ShopListOrdering.activePerkIndices(model: gameModel)
+        perkOwnedOrder = ShopListOrdering.ownedPerkIndices(model: gameModel)
+        let jobIndex = gameModel.state.currentJobIndex
+        let allDone = gameModel.isAllMainJobsComplete
+        jobActiveOrder = ShopListOrdering.activeJobIndices(currentJobIndex: jobIndex, allMainComplete: allDone)
+        jobOwnedOrder = ShopListOrdering.ownedJobIndices(currentJobIndex: jobIndex, allMainComplete: allDone)
+    }
+
+    private func collapsibleRows(active: [Int], owned: [Int], group: OwnedGroup) -> [CollapsibleRow] {
+        var rows = active.map { CollapsibleRow.item($0) }
+        guard !owned.isEmpty else { return rows }
+        let expanded = expandedOwned.contains(group)
+        rows.append(.ownedHeader(count: owned.count, expanded: expanded))
+        if expanded {
+            rows.append(contentsOf: owned.map { CollapsibleRow.item($0) })
+        }
+        return rows
     }
 
     /// Public for ShopHub / Next Goal routing.
@@ -601,10 +675,11 @@ final class YardViewController: UIViewController {
 
     /// Brings the active job, or Renovation once it is available, into view.
     private func scrollToActiveJob() {
-        guard currentSegment == .jobs, gameModel.state.currentJobIndex > 0 else { return }
+        guard currentSegment == .jobs else { return }
         tableView.layoutIfNeeded()
-        let row = min(gameModel.state.currentJobIndex, jobsTabRowCount - 1)
-        let target = gameModel.canRenovate ? jobsTabRowCount - 1 : row
+        let count = jobsTabRowCount
+        guard count > 0 else { return }
+        let target = gameModel.canRenovate ? count - 1 : 0
         tableView.scrollToRow(at: IndexPath(row: target, section: 0), at: .middle, animated: false)
     }
 
@@ -616,17 +691,20 @@ final class YardViewController: UIViewController {
         }
     }
 
-    /// Jobs tab rows: ordered main chapters, plus Work Order when unlocked, plus Renovation when available.
-    private var jobsTabRowCount: Int {
-        var count = jobOrder.count
+    /// Jobs tab: active chapters (+ Owned collapse), Work Order, Renovation.
+    private var jobsTabRows: [CollapsibleRow] {
+        var rows = collapsibleRows(active: jobActiveOrder, owned: jobOwnedOrder, group: .jobs)
+        // Work Order / Renovation are live actions — keep them outside Owned.
         if gameModel.isAllMainJobsComplete {
-            count += 1 // active / next Work Order
+            rows.append(.item(-1)) // sentinel for work order
         }
         if gameModel.canRenovate {
-            count += 1 // Blueprint Renovation
+            rows.append(.item(-2)) // sentinel for renovation
         }
-        return count
+        return rows
     }
+
+    private var jobsTabRowCount: Int { jobsTabRows.count }
 }
 
 extension YardViewController: UITableViewDataSource, UITableViewDelegate {
@@ -640,13 +718,14 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch currentSegment {
         case .handles:
-            return handleOrder.count
+            return collapsibleRows(active: handleActiveOrder, owned: handleOwnedOrder, group: .handles).count
         case .helpers:
-            return section == HelperSection.crew.rawValue
-                ? helperOrder.count
-                : synergyOrder.count
+            if section == HelperSection.crew.rawValue {
+                return helperOrder.count
+            }
+            return collapsibleRows(active: synergyActiveOrder, owned: synergyOwnedOrder, group: .synergies).count
         case .perks:
-            return perkOrder.count
+            return collapsibleRows(active: perkActiveOrder, owned: perkOwnedOrder, group: .perks).count
         case .jobs:
             return jobsTabRowCount
         }
@@ -662,15 +741,18 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
 
         switch currentSegment {
         case .handles:
-            configureHandle(cell, at: handleOrder[indexPath.row])
+            let rows = collapsibleRows(active: handleActiveOrder, owned: handleOwnedOrder, group: .handles)
+            configureCollapsible(cell, row: rows[indexPath.row]) { configureHandle(cell, at: $0) }
         case .helpers:
             if indexPath.section == HelperSection.synergies.rawValue {
-                configureSynergy(cell, at: synergyOrder[indexPath.row])
+                let rows = collapsibleRows(active: synergyActiveOrder, owned: synergyOwnedOrder, group: .synergies)
+                configureCollapsible(cell, row: rows[indexPath.row]) { configureSynergy(cell, at: $0) }
             } else {
                 configureHelper(cell, at: helperOrder[indexPath.row])
             }
         case .perks:
-            configurePerk(cell, at: perkOrder[indexPath.row])
+            let rows = collapsibleRows(active: perkActiveOrder, owned: perkOwnedOrder, group: .perks)
+            configureCollapsible(cell, row: rows[indexPath.row]) { configurePerk(cell, at: $0) }
         case .jobs:
             configureJobTab(cell, at: indexPath.row)
         }
@@ -678,11 +760,65 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
         return cell
     }
 
+    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
+        let group: OwnedGroup?
+        let rows: [CollapsibleRow]
+        switch currentSegment {
+        case .handles:
+            group = .handles
+            rows = collapsibleRows(active: handleActiveOrder, owned: handleOwnedOrder, group: .handles)
+        case .helpers where indexPath.section == HelperSection.synergies.rawValue:
+            group = .synergies
+            rows = collapsibleRows(active: synergyActiveOrder, owned: synergyOwnedOrder, group: .synergies)
+        case .perks:
+            group = .perks
+            rows = collapsibleRows(active: perkActiveOrder, owned: perkOwnedOrder, group: .perks)
+        case .jobs:
+            group = .jobs
+            rows = jobsTabRows
+        default:
+            return
+        }
+        guard let group, indexPath.row < rows.count, case .ownedHeader = rows[indexPath.row] else { return }
+        if expandedOwned.contains(group) {
+            expandedOwned.remove(group)
+        } else {
+            expandedOwned.insert(group)
+        }
+        tableView.reloadSections(IndexSet(integer: indexPath.section), with: .automatic)
+    }
+
+    private func configureCollapsible(_ cell: YardItemCell, row: CollapsibleRow, configureItem: (Int) -> Void) {
+        switch row {
+        case .item(let index):
+            configureItem(index)
+        case .ownedHeader(let count, let expanded):
+            configureOwnedHeader(cell, count: count, expanded: expanded)
+        }
+    }
+
+    private func configureOwnedHeader(_ cell: YardItemCell, count: Int, expanded: Bool) {
+        let chevron = expanded ? "▾" : "▸"
+        cell.configure(
+            title: "Owned (\(count)) \(chevron)",
+            detail: expanded ? "Hide finished items" : "Show finished items",
+            titleColor: DesignPalette.sageInk,
+            accessory: .none,
+            leadingImage: DesignArt.icon(.check, size: 36),
+            effect: nil,
+            completed: true
+        )
+        cell.accessibilityTraits = .button
+        cell.accessibilityHint = expanded ? "Collapses owned items" : "Expands owned items"
+        cell.selectionStyle = .default
+    }
+
     func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
         switch currentSegment {
         case .perks:
             let blueprint = Phase3Chrome.blueprintSectionContainer(
-                title: "Perks\n\(BlueprintCopy.oneLiner)"
+                title: "Perks"
             )
             let wrap = UIView()
             blueprint.translatesAutoresizingMaskIntoConstraints = false
@@ -818,27 +954,21 @@ extension YardViewController: UITableViewDataSource, UITableViewDelegate {
     }
 
     private func configureJobTab(_ cell: YardItemCell, at row: Int) {
-        let mainCount = jobOrder.count
-        if row < mainCount {
-            configureJob(cell, at: jobOrder[row])
+        let rows = jobsTabRows
+        guard row < rows.count else {
+            cell.configure(title: "—", detail: "", accessory: .none)
             return
         }
-
-        var cursor = mainCount
-        if gameModel.isAllMainJobsComplete {
-            if row == cursor {
-                configureActiveWorkOrder(cell)
-                return
-            }
-            cursor += 1
-        }
-
-        if gameModel.canRenovate, row == cursor {
+        switch rows[row] {
+        case .ownedHeader(let count, let expanded):
+            configureOwnedHeader(cell, count: count, expanded: expanded)
+        case .item(-1):
+            configureActiveWorkOrder(cell)
+        case .item(-2):
             configureRenovation(cell)
-            return
+        case .item(let jobIndex):
+            configureJob(cell, at: jobIndex)
         }
-
-        cell.configure(title: "—", detail: "", accessory: .none)
     }
 
     private func configureJob(_ cell: YardItemCell, at row: Int) {

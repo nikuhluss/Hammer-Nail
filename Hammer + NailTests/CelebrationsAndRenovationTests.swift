@@ -172,17 +172,17 @@ struct CelebrationsAndRenovationTests {
         #expect(summary.blueprintsToEarn == 11)
         #expect(summary.currentUnspentBlueprints == 2)
         #expect(summary.resultingUnspentBlueprints == 13)
-        #expect(summary.currentMultiplierPercent == 120)
-        #expect(summary.resultingMultiplierPercent == 230)
-        #expect(summary.beforeAfterHeadline == "120% → 230%")
-        #expect(summary.blueprintsGainLine.contains("+11 Blueprints"))
-        #expect(summary.productionFasterDescription.lowercased().contains("faster"))
+        #expect(summary.beforeAfterHeadline == "Boost  +20% → +130%")
+        #expect(summary.blueprintsGainLine == "+11")
         #expect(summary.purchasedBuilderBucksKept == 350)
         #expect(summary.starterToolboxBucks == Phase3Catalog.starterToolboxBuilderBucks(rank: 1))
-        #expect(summary.confirmButtonTitle == "Renovate & build faster")
+        #expect(summary.confirmButtonTitle == "Renovate")
         #expect(summary.secondConfirmTitle.contains("Confirm"))
         #expect(summary.secondConfirmMessage.contains("Builder Bucks"))
         #expect(!summary.secondConfirmMessage.lowercased().contains("job pay"))
+        #expect(!summary.pitch.lowercased().contains("unspent"))
+        #expect(!summary.pitch.lowercased().contains("production"))
+        #expect(!summary.beforeAfterHeadline.lowercased().contains("faster"))
     }
 
     @Test func renovationKeepAndResetListsAreAccurate() throws {
@@ -196,16 +196,16 @@ struct CelebrationsAndRenovationTests {
 
         let resetTitles = summary.resets.map(\.title).joined(separator: " ")
         #expect(resetTitles.contains("Jobs"))
-        #expect(resetTitles.contains("helpers") || resetTitles.contains("Helpers"))
-        #expect(resetTitles.contains("Earned Builder Bucks"))
+        #expect(resetTitles.contains("Helpers"))
+        #expect(resetTitles.contains("Earned bucks"))
 
         let keepTitles = summary.keeps.map(\.title).joined(separator: " ")
         #expect(keepTitles.contains("200") || keepTitles.contains("Bought"))
-        #expect(keepTitles.contains("Handle"))
-        #expect(keepTitles.contains("Perks") || keepTitles.contains("Blueprints"))
-        #expect(keepTitles.contains("Pro Hammer"))
-        #expect(keepTitles.contains("Trophies") || keepTitles.contains("Marks"))
-        #expect(keepTitles.contains("Colors") || keepTitles.contains("finishes"))
+        #expect(keepTitles.contains("Handles"))
+        #expect(keepTitles.contains("Perks"))
+        #expect(keepTitles.contains("Pro"))
+        #expect(keepTitles.contains("Trophies"))
+        #expect(keepTitles.contains("Looks"))
 
         // No purchased bucks → that keep row is omitted.
         let none = RenovationSummary.make(
@@ -226,6 +226,7 @@ struct CelebrationsAndRenovationTests {
             renovationCount: 0
         )
         #expect(first.kind == .strong)
+        #expect(first.text == "Great time!")
 
         let strong = RenovationSummary.timingHint(
             blueprintsToEarn: 10,
@@ -234,6 +235,7 @@ struct CelebrationsAndRenovationTests {
             renovationCount: 2
         )
         #expect(strong.kind == .strong)
+        #expect(strong.text == "Great time!")
 
         let fair = RenovationSummary.timingHint(
             blueprintsToEarn: 5,
@@ -242,6 +244,7 @@ struct CelebrationsAndRenovationTests {
             renovationCount: 1
         )
         #expect(fair.kind == .fair)
+        #expect(fair.text == "Good time")
 
         let early = RenovationSummary.timingHint(
             blueprintsToEarn: 2,
@@ -250,6 +253,7 @@ struct CelebrationsAndRenovationTests {
             renovationCount: 4
         )
         #expect(early.kind == .early)
+        #expect(early.text == "Wait a bit")
     }
 
     @Test func yardRowDetailUsesPitchNotDenseParagraph() throws {
