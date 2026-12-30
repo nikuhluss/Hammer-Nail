@@ -25,41 +25,15 @@ UDID="$(xcrun simctl list devices available | grep -E 'iPhone' | grep -v unavail
 SAMPLER=$!
 trap 'kill "$SAMPLER" 2>/dev/null' EXIT
 
-# play <name> <test> runs one pass and prints how it went.
-play() {
-  local status=0
-  xcodebuild test \
-    -project "Hammer + Nail.xcodeproj" \
-    -scheme "Hammer + Nail" \
-    -destination "platform=iOS Simulator,id=$UDID" \
-    -only-testing:"Hammer + NailUITests/LiveBoardUITests$2" \
-    -resultBundlePath "$OUT/$1.xcresult" \
-    CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO > "$OUT/$1.log" 2>&1 || status=$?
-  echo "=== $1: exit $status"
-  grep -E "Test Case|error:|rashed|\*\* " "$OUT/$1.log" | cut -c1-300 | tail -30
-  return "$status"
-}
-
-# Everyone changes task many times a second, so a rare crash shows up quickly.
-rush() {
-  sed -i '' -E 's/(static let duration: TimeInterval = ).*/\10.05/; s/(static let spread: TimeInterval = ).*/\10.04/' "Hammer + Nail/WorkerTasks.swift"
-  grep -nE "static let (duration|spread)" "Hammer + Nail/WorkerTasks.swift"
-}
-
 STATUS=0
-if [[ -n "${COMPARE_REF:-}" ]]; then
-  STRESS="/testShiftReportClosesAndTheBoardKeepsRunning"
-  rush
-  play rush-now "$STRESS" || STATUS=$?
-  git checkout -q -f HEAD -- .
-  rm -rf "Hammer + Nail" "Hammer + NailTests"
-  git checkout -q "$COMPARE_REF" -- "Hammer + Nail" "Hammer + NailTests"
-  rush
-  play rush-before "$STRESS" # Expected to fail when the old code has the bug.
-  rm -rf "Hammer + Nail" "Hammer + NailTests"
-  git checkout -q -f HEAD -- .
-fi
-play live "" || STATUS=$?
+xcodebuild test \
+  -project "Hammer + Nail.xcodeproj" \
+  -scheme "Hammer + Nail" \
+  -destination "platform=iOS Simulator,id=$UDID" \
+  -only-testing:"Hammer + NailUITests/LiveBoardUITests" \
+  -resultBundlePath "$OUT/LiveBoard.xcresult" \
+  CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO > "$OUT/xcodebuild.log" 2>&1 || STATUS=$?
+grep -E "Test Case|error:|rashed|\*\* " "$OUT/xcodebuild.log" | cut -c1-300 | tail -30
 
 sleep 10 # Crash reports are written a moment after the crash.
 while IFS= read -r report; do

@@ -56,6 +56,18 @@ jobs:
         if: failure()
         run: ci_scripts/print_test_failures.sh TestResults.xcresult
 
+      # Unit tests and screenshots hold the 3D board still. This one catches freezes and crashes.
+      - name: Play the live game
+        run: ci_scripts/live_board_test.sh
+
+      - name: Keep crash reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-board-${{ github.run_id }}
+          path: live-board/
+          if-no-files-found: ignore
+
       - name: Release build (unsigned)
         run: |
           set -euo pipefail

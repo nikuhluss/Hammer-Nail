@@ -136,8 +136,8 @@ enum WorkerTask: String, CaseIterable, Equatable {
 }
 
 /// Decides who changes task, and when. Call it from the idle tick, on the main thread.
-/// Never swap tasks from an `SCNAction`: those run on SceneKit's render thread, in the middle of
-/// stepping the very nodes a swap removes.
+/// Never swap tasks from an `SCNAction`: those run on SceneKit's render thread and catch up on missed
+/// time, so swaps pile up faster than they are cleaned away and the whole app freezes.
 struct WorkerShift {
     private var due: [String: Date] = [:]
 
