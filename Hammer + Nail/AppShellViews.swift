@@ -37,7 +37,7 @@ final class NewsTickerView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        guard bounds.width > 0, !isRunning else { return }
+        guard bounds.width > 0, window != nil, !isRunning else { return }
         isRunning = true
         showNext()
     }
@@ -54,7 +54,8 @@ final class NewsTickerView: UIView {
         let size = label.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: bounds.height))
         let y = (bounds.height - size.height) / 2
 
-        if DesignMotion.reduceMotion {
+        // Without animations a scroll would finish at once and start over forever.
+        if DesignMotion.reduceMotion || !UIView.areAnimationsEnabled {
             label.frame = CGRect(x: 0, y: y, width: bounds.width, height: size.height)
             label.textAlignment = .center
             label.adjustsFontSizeToFitWidth = true

@@ -334,20 +334,23 @@ private final class SkillNodeView: UIControl {
         iconView.image = DesignArt.icon(Self.doodle(for: node), size: iconView.bounds.width)
         disc.addSubview(iconView)
 
-        titleLabel.frame = CGRect(x: 0, y: side + 4, width: bounds.width, height: 32)
         titleLabel.text = node.title
-        titleLabel.numberOfLines = 2
         titleLabel.textAlignment = .center
         titleLabel.font = DesignTypography.roundedFixed(size: 13, weight: .bold)
         titleLabel.adjustsFontSizeToFitWidth = true
         titleLabel.minimumScaleFactor = 0.7
+        // A plate the size of the name, so the lines between nodes pass behind it.
+        let nameWidth = min(bounds.width, titleLabel.intrinsicContentSize.width + 12)
+        titleLabel.frame = CGRect(x: (bounds.width - nameWidth) / 2, y: side + 14, width: nameWidth, height: 22)
+        titleLabel.backgroundColor = DesignPalette.hex(0x1B2F4B)
+        titleLabel.layer.cornerRadius = 8
+        titleLabel.clipsToBounds = true
 
         badge.frame = CGRect(x: (bounds.width - 58) / 2, y: side - 10, width: 58, height: 18)
         badge.textAlignment = .center
         badge.font = DesignTypography.roundedFixed(size: 11, weight: .heavy)
         badge.layer.cornerRadius = 9
         badge.clipsToBounds = true
-        titleLabel.frame.origin.y += 6
 
         for child in [disc, titleLabel, badge] { addSubview(child) }
         isAccessibilityElement = true

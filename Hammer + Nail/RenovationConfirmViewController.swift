@@ -187,6 +187,8 @@ final class RenovationConfirmViewController: UIViewController {
         chipLabel.textColor = .white
         chipLabel.translatesAutoresizingMaskIntoConstraints = false
         chipPad.addSubview(chipLabel)
+        chipLabel.setContentHuggingPriority(.required, for: .horizontal)
+        chipLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         NSLayoutConstraint.activate([
             chipLabel.topAnchor.constraint(equalTo: chipPad.topAnchor, constant: 3),
             chipLabel.bottomAnchor.constraint(equalTo: chipPad.bottomAnchor, constant: -3),
