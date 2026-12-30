@@ -49,7 +49,12 @@ jobs:
             -scheme "Hammer + Nail" \
             -destination "${{ steps.sim.outputs.destination }}" \
             -only-testing:"Hammer + NailTests" \
+            -resultBundlePath TestResults.xcresult \
             CODE_SIGNING_ALLOWED=NO
+
+      - name: Explain failed tests
+        if: failure()
+        run: ci_scripts/print_test_failures.sh TestResults.xcresult
 
       - name: Release build (unsigned)
         run: |

@@ -71,6 +71,10 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             | tee xcodebuild-test.log
 
+      - name: Explain failed tests
+        if: failure()
+        run: ci_scripts/print_test_failures.sh TestResults.xcresult
+
       - name: Release build (unsigned, generic iOS)
         run: |
           set -euo pipefail
