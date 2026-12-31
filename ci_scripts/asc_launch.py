@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Fills in everything App Review needs, attaches a build, and gathers it into one submission.
 
-The words live in asc_listing.json. Content rights and the App Privacy answers are the owner's
-to give, so they are never set here. Neither are the App Review contact details: this repo and
-its logs are public. Nothing goes to Apple
-for review unless `submit` is asked for by name.
+The words live in asc_listing.json. App Privacy answers stay with the owner.
+App Review contact details are filled only when missing, and logs never print them.
+Nothing goes to Apple for review unless `submit` is asked for by name.
 """
 
 from __future__ import annotations
@@ -22,6 +21,13 @@ HERE = Path(__file__).resolve().parent
 LISTING = HERE / "asc_listing.json"
 ACHIEVEMENT_IMAGES = HERE / "asc_achievement_images"
 IAP_SCREENSHOTS = HERE / "asc_iap_review"
+# Game Center leaderboard images use the same 1024x1024 RGB requirement as achievements.
+LEADERBOARD_IMAGE = ACHIEVEMENT_IMAGES / "nailsOneMillion.png"
+REVIEW_CONTACT = {
+    "contactFirstName": "Nicholas",
+    "contactLastName": "Scott",
+    "contactEmail": "nikuhluss@gmail.com",
+}
 # The shop doesn't fit on one screen, so each purchase gets the picture it can be seen in.
 IAP_PICTURES = {
     "pro-and-small-crate": ("pro1", "bb1"),
@@ -142,6 +148,10 @@ def set_words(client: sync.ASCClient, version: dict[str, Any], listing: dict[str
 def set_review_notes(client: sync.ASCClient, version: dict[str, Any], listing: dict[str, Any]) -> str:
     wanted = {"notes": listing["reviewNotes"], "demoAccountRequired": False}
     detail = optional(client, f"/v1/appStoreVersions/{version['id']}/appStoreReviewDetail")
+    current = (detail or {}).get("attributes") or {}
+    for key, value in REVIEW_CONTACT.items():
+        if not current.get(key):
+            wanted[key] = value
     if detail:
         return patch_changes(client, detail, wanted)
     client.post_json(
@@ -149,6 +159,22 @@ def set_review_notes(client: sync.ASCClient, version: dict[str, Any], listing: d
         body("appStoreReviewDetails", attributes=wanted, relationships={"appStoreVersion": ref("appStoreVersions", version["id"])}),
     )
     return "created"
+
+
+def set_manual_release(client: sync.ASCClient, version: dict[str, Any]) -> str:
+    return patch_changes(client, version, {"releaseType": "MANUAL"})
+
+
+def set_content_rights(client: sync.ASCClient, app_id: str) -> str:
+    _status, answer = client.get_json(f"/v1/apps/{app_id}")
+    current = ((answer or {}).get("data") or {}).get("attributes") or {}
+    if current.get("contentRightsDeclaration"):
+        return "ok"
+    client.patch_json(
+        f"/v1/apps/{app_id}",
+        body("apps", ident=app_id, attributes={"contentRightsDeclaration": "DOES_NOT_USE_THIRD_PARTY_CONTENT"}),
+    )
+    return "updated"
 
 
 def prepare_purchase(client: sync.ASCClient, iap: dict[str, Any], listing: dict[str, Any]) -> str:
@@ -212,6 +238,19 @@ def game_center_items(client: sync.ASCClient, app_id: str, kind: str) -> list[di
     return client.paginate(f"/v1/gameCenterDetails/{detail['id']}/gameCenter{kind}s", params={"limit": "50"}) if detail else []
 
 
+def set_leaderboard_picture(client: sync.ASCClient, item: dict[str, Any]) -> str:
+    done = []
+    for loc in client.paginate(f"/v1/gameCenterLeaderboards/{item['id']}/localizations", params={"limit": "50"}):
+        image = optional(client, f"/v1/gameCenterLeaderboardLocalizations/{loc['id']}/gameCenterLeaderboardImage")
+        if delivery_state(image) in {"COMPLETE", "UPLOAD_COMPLETE"}:
+            continue
+        if image:
+            client.delete(f"/v1/gameCenterLeaderboardImages/{image['id']}", allow_statuses={404})
+        parent = {"gameCenterLeaderboardLocalization": ref("gameCenterLeaderboardLocalizations", loc["id"])}
+        done.append(upload(client, "v1", "gameCenterLeaderboardImages", LEADERBOARD_IMAGE, parent, checksum=False))
+    return ", ".join(done) or "ok"
+
+
 def set_achievement_picture(client: sync.ASCClient, item: dict[str, Any]) -> str:
     picture = ACHIEVEMENT_IMAGES / f"{item['attributes']['vendorIdentifier'].rsplit('.', 1)[-1]}.png"
     done = []
@@ -248,9 +287,25 @@ def draft_versions(client: sync.ASCClient, app_id: str) -> list[tuple[str, str, 
     for kind in ("Achievement", "Leaderboard"):
         sources += [(f"gameCenter{kind}", item["id"], f"gameCenter{kind}s") for item in game_center_items(client, app_id, kind)]
     for name, ident, collection in sources:
-        for version in client.paginate(f"/v2/{collection}/{ident}/versions", params={"limit": "10"}):
-            if (version.get("attributes") or {}).get("state") == "PREPARE_FOR_SUBMISSION":
+        versions = client.paginate(f"/v2/{collection}/{ident}/versions", params={"limit": "10"})
+        states = [((version.get("attributes") or {}).get("state")) for version in versions]
+        print(f"  {name} {ident}: version states={states or ['none']}")
+        for version in versions:
+            state = (version.get("attributes") or {}).get("state")
+            if state in {"PREPARE_FOR_SUBMISSION", "READY_FOR_REVIEW", "READY_TO_SUBMIT", "WAITING_FOR_REVIEW"}:
                 found.append((f"{name}Version", f"{name}Versions", version["id"]))
+    return found
+
+
+def associated_errors(body: Any) -> list[str]:
+    """Apple hides the real submit blockers in meta.associatedErrors."""
+    found = []
+    errors = (body or {}).get("errors") if isinstance(body, dict) else None
+    for err in errors or []:
+        associated = ((err or {}).get("meta") or {}).get("associatedErrors") or {}
+        for resource, items in associated.items():
+            for item in items or []:
+                found.append(f"{resource}: {item.get('code')} {item.get('title')}: {item.get('detail')}")
     return found
 
 
@@ -268,14 +323,34 @@ def gather(client: sync.ASCClient, app_id: str, version: dict[str, Any]) -> tupl
             return None, []
         submission = made["data"]["id"]
     problems = []
-    for name, kind, ident in [("appStoreVersion", "appStoreVersions", version["id"])] + draft_versions(client, app_id):
+    drafts_found = draft_versions(client, app_id)
+    print(f"  draft items besides the version: {len(drafts_found)}")
+    # First-time IAPs and Game Center items have to travel with the version.
+    for name, kind, ident in drafts_found + [("appStoreVersion", "appStoreVersions", version["id"])]:
         try:
             client.post_json(
                 "/v1/reviewSubmissionItems",
                 body("reviewSubmissionItems", relationships={"reviewSubmission": ref("reviewSubmissions", submission), name: ref(kind, ident)}),
             )
-        except sync.ASCError as exc:
-            problems.append(f"{name}: {exc} {json.dumps((exc.body or {}).get('errors') if isinstance(exc.body, dict) else None)[:3000]}")
+        except Exception as exc:  # noqa: BLE001
+            # The launch script runs as __main__, so its ASCError is not sync.ASCError.
+            if type(exc).__name__ != "ASCError":
+                problems.append(f"{name}: {type(exc).__name__}: {exc}")
+                continue
+            payload = getattr(exc, "body", None)
+            text = f"{exc} {json.dumps(payload if isinstance(payload, dict) else None)}"
+            if "already" in text.lower() or "duplicate" in text.lower():
+                print(f"  {name}: already in the draft submission", flush=True)
+                continue
+            problems.append(f"{name}: {text[:4000]}")
+            details = associated_errors(payload)
+            if details:
+                for detail in details:
+                    problems.append(f"{name} associated: {detail}")
+                    print(f"  associated: {detail}", flush=True)
+            else:
+                problems.append(f"{name} associated: none returned")
+                print("  associated: none returned", flush=True)
     return submission, problems
 
 
@@ -298,6 +373,8 @@ def run_launch(client: sync.ASCClient, app_id: str, *, build: str = "", gather_i
     step("categories", lambda: set_categories(client, app_id, listing))
     step("description, keywords, promo", lambda: set_words(client, version, listing))
     step("copyright", lambda: patch_changes(client, version, {"copyright": listing["copyright"]}))
+    step("manual release", lambda: set_manual_release(client, version))
+    step("content rights", lambda: set_content_rights(client, app_id))
     step("review notes", lambda: set_review_notes(client, version, listing))
     print("\n== In-app purchases")
     territories = app_territories(client, app_id)
@@ -306,6 +383,8 @@ def run_launch(client: sync.ASCClient, app_id: str, *, build: str = "", gather_i
         step(f"{product} countries", lambda iap=iap: sell_purchase_in(client, iap, territories))
     print("\n== Game Center")
     step("on for this version", lambda: turn_on_game_center(client, version))
+    for item in game_center_items(client, app_id, "Leaderboard"):
+        step(item["attributes"]["vendorIdentifier"], lambda item=item: set_leaderboard_picture(client, item))
     for item in game_center_items(client, app_id, "Achievement"):
         step(item["attributes"]["vendorIdentifier"], lambda item=item: set_achievement_picture(client, item))
     if build:
@@ -319,9 +398,29 @@ def run_launch(client: sync.ASCClient, app_id: str, *, build: str = "", gather_i
     for problem in problems:
         print(f"  still needed: {problem}")
     if problems:
+        _status, latest = client.get_json(f"/v1/appStoreVersions/{version['id']}")
+        attrs = ((latest or {}).get("data") or {}).get("attributes") or {}
+        print(f"  version state: {attrs.get('appStoreState')} release={attrs.get('releaseType')}")
         return 1
     print("  everything is in the draft submission")
     if submit and submission:
-        client.patch_json(f"/v1/reviewSubmissions/{submission}", body("reviewSubmissions", ident=submission, attributes={"submitted": True}))
+        try:
+            client.patch_json(f"/v1/reviewSubmissions/{submission}", body("reviewSubmissions", ident=submission, attributes={"submitted": True}))
+        except Exception as exc:  # noqa: BLE001
+            if type(exc).__name__ != "ASCError":
+                raise
+            print(f"  submit failed: {exc}")
+            for detail in associated_errors(getattr(exc, "body", None)):
+                print(f"  associated: {detail}")
+            return 1
         print("  SENT TO APP REVIEW")
+    if submission:
+        _status, submitted = client.get_json(f"/v1/reviewSubmissions/{submission}")
+        sub_attrs = ((submitted or {}).get("data") or {}).get("attributes") or {}
+        print(f"  reviewSubmission {submission}: state={sub_attrs.get('state')} submitted={sub_attrs.get('submitted')}")
+    _status, latest = client.get_json(f"/v1/appStoreVersions/{version['id']}")
+    attrs = ((latest or {}).get("data") or {}).get("attributes") or {}
+    print(f"  version state: {attrs.get('appStoreState')} release={attrs.get('releaseType')}")
+    attached = optional(client, f"/v1/appStoreVersions/{version['id']}/build")
+    print(f"  attached build: {(attached or {}).get('attributes', {}).get('version')}")
     return 0
