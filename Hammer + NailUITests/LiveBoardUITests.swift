@@ -41,17 +41,31 @@ final class LiveBoardUITests: XCTestCase {
     @MainActor
     func testTheGamePlaysBeforeTheBoardHasDrawn() throws {
         let app = launch(["-SlowFirstFrame"])
+        let launched = Date()
         let cover = app.images["board.cover"]
         app.buttons["Back to the Board"].tap()
         app.buttons["Hammer"].tap()
         app.buttons["tab.store"].tap()
         XCTAssertTrue(app.buttons["store.buy.apprentice"].waitForExistence(timeout: 3), "The Store did not open")
         app.buttons["tab.build"].tap()
+        print("error: NEW STARTUP took \(Date().timeIntervalSince(launched)) seconds")
         XCTAssertTrue(cover.exists, "Nothing answered until the board had drawn")
 
         XCTAssertTrue(cover.waitForNonExistence(timeout: 60), "The board never appeared")
         app.buttons["Hammer"].tap()
         XCTAssertEqual(app.state, .runningForeground, "The game crashed")
+    }
+
+    /// Temporary: the old startup under the same slow frame. Expected to fail.
+    @MainActor
+    func testComparisonOldStartup() throws {
+        let app = launch(["-SlowFirstFrame", "-OldStartup"])
+        let launched = Date()
+        app.buttons["Back to the Board"].tap()
+        app.buttons["Hammer"].tap()
+        app.buttons["tab.store"].tap()
+        _ = app.buttons["store.buy.apprentice"].waitForExistence(timeout: 60)
+        XCTFail("OLD STARTUP took \(Date().timeIntervalSince(launched)) seconds")
     }
 
     @MainActor
