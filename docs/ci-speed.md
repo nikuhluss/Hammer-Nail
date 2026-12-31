@@ -34,7 +34,7 @@ Local measurement with the new test flags: unit-test execution fell from **112 s
 
 | Path | Before | After (expected) |
 |------|--------|------------------|
-| Typical app pull request, runner assigned immediately | ~6–7 min wall, 1 macOS job | Ubuntu tooling (~20–40 s) + shorter macOS job. Local test execution is ~2.7× faster; GitHub after-timings go in the pull request once this branch’s CI finishes. |
+| Typical app pull request, runner assigned immediately | ~6–7 min wall, 1 macOS job | Ubuntu tooling finished in 7 s on the first pull-request run. The macOS unit-test step was still about 5 min on that runner; the Release build then failed because `-enableCodeCoverage` is test-only. The follow-up commit uses `ENABLE_CODE_COVERAGE=NO` for the Release build. |
 | Docs / screenshot-only pull request | Full macOS job, ~6–11 min plus queue | Ubuntu only |
 | Merge to `main` Release, runners free | CI ~6–7 min in parallel with Release validate ~6–7 min, then archive ~3.5 min | Same job count and TestFlight flow; validate uses the faster test flags. Release cannot run from this branch, so that number is estimated from the same flags. |
 | Starved macOS queue | Each extra macOS job is another 15 min cancel lottery | Docs-only changes request zero Macs. Code changes still request one Mac for CI, and `main` still requests the Release jobs. Auto re-run is unchanged. |

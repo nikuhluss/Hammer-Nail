@@ -19,13 +19,13 @@ RESULT_BUNDLE="${RESULT_BUNDLE:-TestResults.xcresult}"
 TEST_LOG="${TEST_LOG:-xcodebuild-test.log}"
 RELEASE_LOG="${RELEASE_LOG:-xcodebuild-release.log}"
 
-# Shared xcodebuild flags. Coverage is unused in CI and slows compile + tests.
+# Shared xcodebuild settings. Coverage is unused in CI and slows compile + tests.
 # Diagnostics default to a simulator sysdiagnose that can stall for ~10 minutes.
-XCODE_SPEED_FLAGS=(
-  -collect-test-diagnostics never
-  -enableCodeCoverage NO
+# -enableCodeCoverage is valid only for test actions; Release builds use the setting.
+XCODE_SPEED_SETTINGS=(
   CODE_SIGNING_ALLOWED=NO
   COMPILER_INDEX_STORE_ENABLE=NO
+  ENABLE_CODE_COVERAGE=NO
   ONLY_ACTIVE_ARCH=YES
 )
 
@@ -91,7 +91,9 @@ run_test() {
     -only-testing:"Hammer + NailTests" \
     -skip-testing:"Hammer + NailUITests" \
     -resultBundlePath "$RESULT_BUNDLE" \
-    "${XCODE_SPEED_FLAGS[@]}" \
+    -collect-test-diagnostics never \
+    -enableCodeCoverage NO \
+    "${XCODE_SPEED_SETTINGS[@]}" \
     | tee "$TEST_LOG"
 }
 
@@ -103,9 +105,7 @@ run_release_build() {
     -scheme "$SCHEME" \
     -configuration Release \
     -destination 'generic/platform=iOS' \
-    -enableCodeCoverage NO \
-    CODE_SIGNING_ALLOWED=NO \
-    COMPILER_INDEX_STORE_ENABLE=NO \
+    "${XCODE_SPEED_SETTINGS[@]}" \
     | tee "$RELEASE_LOG"
 }
 
