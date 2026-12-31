@@ -642,41 +642,17 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         scnView.delegate = watcher
         scnView.rendersContinuously = true
         boardPhase = .warming
-        // TEMPORARY: compares ways to start. Slow runs pause where a frame could sneak in.
-        let way = ProcessInfo.processInfo.environment["BOARD_START"] ?? "O"
-        func pause() { if DemoScreenshotSeed.hasSlowFirstFrame { Thread.sleep(forTimeInterval: 0.5) } }
+        // Attaching the scene leaves a change of its own to save. Saving waits for any frame being drawn,
+        // so the render thread is held at the gate until nothing is left over.
+        scnView.scene = scnScene
+        #if DEBUG
+        // The worst moment for a frame to start. LiveBoardUITests checks that none can.
+        if DemoScreenshotSeed.hasSlowFirstFrame { Thread.sleep(forTimeInterval: 0.5) }
+        #endif
         SCNTransaction.flush()
-        switch way {
-        case "D":
-            scnView.scene = scnScene
+        DispatchQueue.main.async {
             SCNTransaction.flush()
-            pause()
-        case "A":
-            watcher.isGated = true
-            scnView.scene = scnScene
-            pause()
-            SCNTransaction.flush()
-            DispatchQueue.main.async {
-                SCNTransaction.flush()
-                watcher.gate.signal()
-            }
-        case "B":
-            scnView.removeFromSuperview()
-            scnView.scene = scnScene
-            SCNTransaction.flush()
-            DispatchQueue.main.async { [self] in
-                view.insertSubview(scnView, at: 0)
-                NSLayoutConstraint.activate([
-                    scnView.topAnchor.constraint(equalTo: view.topAnchor),
-                    scnView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-                    scnView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-                    scnView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
-                ])
-                pause()
-            }
-        default:
-            scnView.scene = scnScene
-            pause()
+            watcher.gate.signal()
         }
     }
 

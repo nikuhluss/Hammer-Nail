@@ -25,9 +25,9 @@ final class FirstFrameWatcher: NSObject, SCNSceneRendererDelegate {
     static let framesNeeded = 3
     private var frames = 0
     private let onReady: () -> Void
-    /// Holds the render thread back until the main thread has nothing left to save. See `startBoard()`.
+    /// Holds the first frame back until the main thread has nothing left to save. See `startBoard()`.
     let gate = DispatchSemaphore(value: 0)
-    var isGated = false
+    private var isGated = true
 
     init(onReady: @escaping () -> Void) {
         self.onReady = onReady
@@ -36,6 +36,7 @@ final class FirstFrameWatcher: NSObject, SCNSceneRendererDelegate {
     func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
         guard isGated else { return }
         isGated = false
+        // SceneKit hasn't locked the scene yet here, so waiting blocks nobody.
         _ = gate.wait(timeout: .now() + 2)
     }
 

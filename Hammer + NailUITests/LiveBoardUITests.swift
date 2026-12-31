@@ -11,7 +11,6 @@ final class LiveBoardUITests: XCTestCase {
     private func launch(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-LiveBoard"] + extra
-        app.launchEnvironment["BOARD_START"] = ProcessInfo.processInfo.environment["BOARD_START"]
         app.launch()
         return app
     }
@@ -40,7 +39,7 @@ final class LiveBoardUITests: XCTestCase {
 
     /// The first 3D frame can take seconds after an update. The buttons must not wait for it.
     /// The game watches itself, because a UI test taps too slowly to catch the freeze. The frame is held for
-    /// 20 seconds, and a button waiting for it loses nearly all of that.
+    /// 12 seconds, and a button waiting for it loses nearly all of that.
     /// Three launches, because the freeze used to depend on which thread got there first.
     @MainActor
     func testNothingWaitsForTheFirstFrame() throws {
