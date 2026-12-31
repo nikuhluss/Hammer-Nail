@@ -404,6 +404,23 @@ def run_launch(client: sync.ASCClient, app_id: str, *, build: str = "", gather_i
         return 1
     print("  everything is in the draft submission")
     if submit and submission:
-        client.patch_json(f"/v1/reviewSubmissions/{submission}", body("reviewSubmissions", ident=submission, attributes={"submitted": True}))
+        try:
+            client.patch_json(f"/v1/reviewSubmissions/{submission}", body("reviewSubmissions", ident=submission, attributes={"submitted": True}))
+        except Exception as exc:  # noqa: BLE001
+            if type(exc).__name__ != "ASCError":
+                raise
+            print(f"  submit failed: {exc}")
+            for detail in associated_errors(getattr(exc, "body", None)):
+                print(f"  associated: {detail}")
+            return 1
         print("  SENT TO APP REVIEW")
+    if submission:
+        _status, submitted = client.get_json(f"/v1/reviewSubmissions/{submission}")
+        sub_attrs = ((submitted or {}).get("data") or {}).get("attributes") or {}
+        print(f"  reviewSubmission {submission}: state={sub_attrs.get('state')} submitted={sub_attrs.get('submitted')}")
+    _status, latest = client.get_json(f"/v1/appStoreVersions/{version['id']}")
+    attrs = ((latest or {}).get("data") or {}).get("attributes") or {}
+    print(f"  version state: {attrs.get('appStoreState')} release={attrs.get('releaseType')}")
+    attached = optional(client, f"/v1/appStoreVersions/{version['id']}/build")
+    print(f"  attached build: {(attached or {}).get('attributes', {}).get('version')}")
     return 0

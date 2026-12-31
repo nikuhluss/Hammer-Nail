@@ -1,5 +1,4 @@
 {
-  "mode": "gather",
-  "build": "44",
-  "retry": "privacy-recheck"
+  "mode": "submit",
+  "build": "44"
 }
