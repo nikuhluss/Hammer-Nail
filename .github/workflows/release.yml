@@ -29,28 +29,14 @@ jobs:
 
       - name: Config sanity checks
         run: |
-          chmod +x ci_scripts/sanity_check.sh
-          ./ci_scripts/sanity_check.sh
-
-      - name: Resolve iOS Simulator destination
-        id: sim
-        run: |
-          set -euo pipefail
-          LINE="$(xcrun simctl list devices available | grep -E 'iPhone' | grep -v unavailable | head -1 || true)"
-          [[ -n "$LINE" ]] || { xcrun simctl list devices; exit 1; }
-          UDID="$(echo "$LINE" | sed -E 's/.*\(([A-F0-9-]+)\).*/\1/')"
-          echo "destination=platform=iOS Simulator,id=${UDID}" >> "$GITHUB_OUTPUT"
+          chmod +x ci_scripts/fast_check.sh ci_scripts/sanity_check.sh
+          ./ci_scripts/fast_check.sh tooling
+          ./ci_scripts/fast_check.sh sanity
 
       - name: Unit tests
         run: |
           set -euo pipefail
-          xcodebuild test \
-            -project "Hammer + Nail.xcodeproj" \
-            -scheme "Hammer + Nail" \
-            -destination "${{ steps.sim.outputs.destination }}" \
-            -only-testing:"Hammer + NailTests" \
-            -resultBundlePath TestResults.xcresult \
-            CODE_SIGNING_ALLOWED=NO
+          ./ci_scripts/fast_check.sh test
 
       - name: Explain failed tests
         if: failure()
@@ -59,12 +45,7 @@ jobs:
       - name: Release build (unsigned)
         run: |
           set -euo pipefail
-          xcodebuild build \
-            -project "Hammer + Nail.xcodeproj" \
-            -scheme "Hammer + Nail" \
-            -configuration Release \
-            -destination 'generic/platform=iOS' \
-            CODE_SIGNING_ALLOWED=NO
+          ./ci_scripts/fast_check.sh release-build
 
   publish:
     name: Archive & upload to App Store Connect
