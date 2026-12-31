@@ -1,4 +1,4 @@
 {
-  "mode": "audit",
+  "mode": "prepare",
   "build": "44"
 }

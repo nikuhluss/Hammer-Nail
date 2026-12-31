@@ -62,6 +62,37 @@ class SubmissionTests(unittest.TestCase):
         self.assertEqual(launch.patch_changes(client, item, {"keywords": "a"}), "ok")
         self.assertEqual(calls, [])
 
+    def test_manual_release_is_requested_when_needed(self):
+        client, calls = self.apple(refuse=False)
+        version = {"type": "appStoreVersions", "id": "v", "attributes": {"releaseType": "AFTER_APPROVAL"}}
+        self.assertEqual(launch.set_manual_release(client, version), "updated")
+        self.assertEqual(calls[0][2]["data"]["attributes"]["releaseType"], "MANUAL")
+
+    def test_review_contact_is_filled_only_when_missing(self):
+        listing = launch.load_listing()
+        calls = []
+
+        def handler(method, path, query, payload):
+            if method != "GET":
+                calls.append((method, path, payload))
+            if method == "GET" and path.endswith("/appStoreReviewDetail"):
+                return 200, {"data": {"type": "appStoreReviewDetails", "id": "r", "attributes": {
+                    "contactFirstName": "Pat",
+                    "contactLastName": "Lee",
+                    "contactEmail": "pat@example.com",
+                    "contactPhone": "555",
+                    "notes": listing["reviewNotes"],
+                    "demoAccountRequired": False,
+                }}}
+            return 200, {"data": []}
+
+        client = fake_client(handler)
+        self.assertEqual(launch.set_review_notes(client, {"id": "v"}, listing), "ok")
+        self.assertEqual(calls, [])
+
+    def test_leaderboard_picture_file_exists(self):
+        self.assertTrue(launch.LEADERBOARD_IMAGE.is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

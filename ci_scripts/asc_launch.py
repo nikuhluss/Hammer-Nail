@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Fills in everything App Review needs, attaches a build, and gathers it into one submission.
 
-The words live in asc_listing.json. Content rights and the App Privacy answers are the owner's
-to give, so they are never set here. Neither are the App Review contact details: this repo and
-its logs are public. Nothing goes to Apple
-for review unless `submit` is asked for by name.
+The words live in asc_listing.json. App Privacy answers stay with the owner.
+App Review contact details are filled only when missing, and logs never print them.
+Nothing goes to Apple for review unless `submit` is asked for by name.
 """
 
 from __future__ import annotations
@@ -22,6 +21,13 @@ HERE = Path(__file__).resolve().parent
 LISTING = HERE / "asc_listing.json"
 ACHIEVEMENT_IMAGES = HERE / "asc_achievement_images"
 IAP_SCREENSHOTS = HERE / "asc_iap_review"
+# Game Center leaderboard images use the same 1024x1024 RGB requirement as achievements.
+LEADERBOARD_IMAGE = ACHIEVEMENT_IMAGES / "nailsOneMillion.png"
+REVIEW_CONTACT = {
+    "contactFirstName": "Nicholas",
+    "contactLastName": "Scott",
+    "contactEmail": "nikuhluss@gmail.com",
+}
 # The shop doesn't fit on one screen, so each purchase gets the picture it can be seen in.
 IAP_PICTURES = {
     "pro-and-small-crate": ("pro1", "bb1"),
@@ -142,6 +148,10 @@ def set_words(client: sync.ASCClient, version: dict[str, Any], listing: dict[str
 def set_review_notes(client: sync.ASCClient, version: dict[str, Any], listing: dict[str, Any]) -> str:
     wanted = {"notes": listing["reviewNotes"], "demoAccountRequired": False}
     detail = optional(client, f"/v1/appStoreVersions/{version['id']}/appStoreReviewDetail")
+    current = (detail or {}).get("attributes") or {}
+    for key, value in REVIEW_CONTACT.items():
+        if not current.get(key):
+            wanted[key] = value
     if detail:
         return patch_changes(client, detail, wanted)
     client.post_json(
@@ -149,6 +159,22 @@ def set_review_notes(client: sync.ASCClient, version: dict[str, Any], listing: d
         body("appStoreReviewDetails", attributes=wanted, relationships={"appStoreVersion": ref("appStoreVersions", version["id"])}),
     )
     return "created"
+
+
+def set_manual_release(client: sync.ASCClient, version: dict[str, Any]) -> str:
+    return patch_changes(client, version, {"releaseType": "MANUAL"})
+
+
+def set_content_rights(client: sync.ASCClient, app_id: str) -> str:
+    _status, answer = client.get_json(f"/v1/apps/{app_id}")
+    current = ((answer or {}).get("data") or {}).get("attributes") or {}
+    if current.get("contentRightsDeclaration"):
+        return "ok"
+    client.patch_json(
+        f"/v1/apps/{app_id}",
+        body("apps", ident=app_id, attributes={"contentRightsDeclaration": "DOES_NOT_USE_THIRD_PARTY_CONTENT"}),
+    )
+    return "updated"
 
 
 def prepare_purchase(client: sync.ASCClient, iap: dict[str, Any], listing: dict[str, Any]) -> str:
@@ -210,6 +236,19 @@ def turn_on_game_center(client: sync.ASCClient, version: dict[str, Any]) -> str:
 def game_center_items(client: sync.ASCClient, app_id: str, kind: str) -> list[dict[str, Any]]:
     detail = optional(client, f"/v1/apps/{app_id}/gameCenterDetail")
     return client.paginate(f"/v1/gameCenterDetails/{detail['id']}/gameCenter{kind}s", params={"limit": "50"}) if detail else []
+
+
+def set_leaderboard_picture(client: sync.ASCClient, item: dict[str, Any]) -> str:
+    done = []
+    for loc in client.paginate(f"/v1/gameCenterLeaderboards/{item['id']}/localizations", params={"limit": "50"}):
+        image = optional(client, f"/v1/gameCenterLeaderboardLocalizations/{loc['id']}/gameCenterLeaderboardImage")
+        if delivery_state(image) in {"COMPLETE", "UPLOAD_COMPLETE"}:
+            continue
+        if image:
+            client.delete(f"/v1/gameCenterLeaderboardImages/{image['id']}", allow_statuses={404})
+        parent = {"gameCenterLeaderboardLocalization": ref("gameCenterLeaderboardLocalizations", loc["id"])}
+        done.append(upload(client, "v1", "gameCenterLeaderboardImages", LEADERBOARD_IMAGE, parent, checksum=False))
+    return ", ".join(done) or "ok"
 
 
 def set_achievement_picture(client: sync.ASCClient, item: dict[str, Any]) -> str:
@@ -275,7 +314,10 @@ def gather(client: sync.ASCClient, app_id: str, version: dict[str, Any]) -> tupl
                 body("reviewSubmissionItems", relationships={"reviewSubmission": ref("reviewSubmissions", submission), name: ref(kind, ident)}),
             )
         except sync.ASCError as exc:
-            problems.append(f"{name}: {exc} {json.dumps((exc.body or {}).get('errors') if isinstance(exc.body, dict) else None)[:3000]}")
+            text = f"{exc} {json.dumps((exc.body or {}).get('errors') if isinstance(exc.body, dict) else None)}"
+            if "already" in text.lower() or "duplicate" in text.lower():
+                continue
+            problems.append(f"{name}: {text[:3000]}")
     return submission, problems
 
 
@@ -298,6 +340,8 @@ def run_launch(client: sync.ASCClient, app_id: str, *, build: str = "", gather_i
     step("categories", lambda: set_categories(client, app_id, listing))
     step("description, keywords, promo", lambda: set_words(client, version, listing))
     step("copyright", lambda: patch_changes(client, version, {"copyright": listing["copyright"]}))
+    step("manual release", lambda: set_manual_release(client, version))
+    step("content rights", lambda: set_content_rights(client, app_id))
     step("review notes", lambda: set_review_notes(client, version, listing))
     print("\n== In-app purchases")
     territories = app_territories(client, app_id)
@@ -306,6 +350,8 @@ def run_launch(client: sync.ASCClient, app_id: str, *, build: str = "", gather_i
         step(f"{product} countries", lambda iap=iap: sell_purchase_in(client, iap, territories))
     print("\n== Game Center")
     step("on for this version", lambda: turn_on_game_center(client, version))
+    for item in game_center_items(client, app_id, "Leaderboard"):
+        step(item["attributes"]["vendorIdentifier"], lambda item=item: set_leaderboard_picture(client, item))
     for item in game_center_items(client, app_id, "Achievement"):
         step(item["attributes"]["vendorIdentifier"], lambda item=item: set_achievement_picture(client, item))
     if build:
