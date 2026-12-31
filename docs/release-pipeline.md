@@ -6,11 +6,13 @@ Free, Apple-native delivery for **Hammer!** (Xcode project `Hammer + Nail`): Git
 
 Workflow: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
 
-On every pull request and push to `main`, CI runs on a free Apple Silicon macOS runner (`macos-latest`) and:
+On every pull request and push to `main`, CI starts with a cheap Ubuntu **Tooling checks** job (`ci_scripts/fast_check.sh tooling`). Docs, site, and App Store image-only pull requests stop there. App changes continue on one free Apple Silicon macOS runner (`macos-latest`) and:
 
 1. Runs `ci_scripts/sanity_check.sh` (privacy manifest, entitlements, export compliance, product IDs, workflow files).
-2. Runs the full `Hammer + NailTests` suite on an iOS Simulator (`xcodebuild test`).
+2. Runs the full `Hammer + NailTests` suite on an iOS Simulator through `ci_scripts/fast_check.sh test`.
 3. Builds an unsigned **Release** binary for `generic/platform=iOS` (catches Release-only compile/link issues).
+
+Local and CI use the same entry point. Speed notes and timings: [`docs/ci-speed.md`](ci-speed.md).
 
 ### Auto re-run when no macOS runner is assigned
 
@@ -147,24 +149,14 @@ Sources: [`site/`](../site/). Workflow [`.github/workflows/deploy-pages.yml`](..
 ## Local commands
 
 ```bash
-# Static config checks
-./ci_scripts/sanity_check.sh
+# Same checks CI runs: Python tooling, sanity, unit tests, unsigned Release build
+./ci_scripts/fast_check.sh
 
-# Unit tests (pick any available iPhone simulator)
-xcodebuild test \
-  -project "Hammer + Nail.xcodeproj" \
-  -scheme "Hammer + Nail" \
-  -destination 'platform=iOS Simulator,name=iPhone 16' \
-  -only-testing:"Hammer + NailTests" \
-  CODE_SIGNING_ALLOWED=NO
-
-# Unsigned Release build
-xcodebuild build \
-  -project "Hammer + Nail.xcodeproj" \
-  -scheme "Hammer + Nail" \
-  -configuration Release \
-  -destination 'generic/platform=iOS' \
-  CODE_SIGNING_ALLOWED=NO
+# Individual steps
+./ci_scripts/fast_check.sh tooling
+./ci_scripts/fast_check.sh sanity
+./ci_scripts/fast_check.sh test
+./ci_scripts/fast_check.sh release-build
 ```
 
 ## What the validation layer protects

@@ -162,6 +162,9 @@ fi
 
 # Release pipeline artifacts
 [[ -f "ci_scripts/ExportOptions.plist" ]] || fail "Missing ci_scripts/ExportOptions.plist"
+[[ -f "ci_scripts/fast_check.sh" ]] || fail "Missing ci_scripts/fast_check.sh"
+[[ -f "ci_scripts/needs_macos.py" ]] || fail "Missing ci_scripts/needs_macos.py"
+[[ -f "docs/ci-speed.md" ]] || fail "Missing docs/ci-speed.md"
 [[ -f "ci_scripts/cleanup_ci_certs.py" ]] || fail "Missing ci_scripts/cleanup_ci_certs.py"
 [[ -f "ci_scripts/gha_auto_rerun.py" ]] || fail "Missing ci_scripts/gha_auto_rerun.py"
 [[ -f "ci_scripts/asc_presubmission.py" ]] || fail "Missing ci_scripts/asc_presubmission.py"
@@ -189,6 +192,12 @@ grep -q 'gha_auto_rerun.py' ".github/workflows/auto-rerun-release.yml" \
   || fail "auto-rerun-release.yml must call gha_auto_rerun.py"
 grep -q 'gha_auto_rerun.py' ".github/workflows/auto-rerun-ci.yml" \
   || fail "auto-rerun-ci.yml must call gha_auto_rerun.py"
+grep -q 'fast_check.sh' ".github/workflows/ci.yml" \
+  || fail "ci.yml must call ci_scripts/fast_check.sh"
+grep -q 'fast_check.sh' ".github/workflows/release.yml" \
+  || fail "release.yml must call ci_scripts/fast_check.sh"
+grep -q 'collect-test-diagnostics never' "ci_scripts/fast_check.sh" \
+  || fail "fast_check.sh must disable simulator diagnostic collection"
 grep -q 'run_attempt < 8' ".github/workflows/auto-rerun-release.yml" \
   || fail "auto-rerun-release.yml must allow up to 8 attempts"
 grep -q 'run_attempt < 8' ".github/workflows/auto-rerun-ci.yml" \
