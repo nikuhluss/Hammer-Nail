@@ -18,6 +18,17 @@ on:
         required: false
         type: boolean
         default: false
+      launch:
+        description: "prepare fills in the listing, gather also drafts the submission, submit also sends it to App Review"
+        required: false
+        type: choice
+        options: ["none", "prepare", "gather", "submit"]
+        default: "none"
+      build:
+        description: "Build number to attach when launch is on"
+        required: false
+        type: string
+        default: ""
       dry_run:
         description: "Preview creates/updates without writing to App Store Connect"
         required: false
@@ -72,6 +83,7 @@ jobs:
           set -euo pipefail
           python3 ci_scripts/test_sync_app_store_connect.py
           python3 ci_scripts/test_asc_presubmission.py
+          python3 ci_scripts/test_asc_launch.py
 
       - name: Verify ASC IAP promotional images
         if: ${{ inputs.skip_images != true }}
@@ -132,6 +144,8 @@ jobs:
           APP_STORE_CONNECT_API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
           APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          LAUNCH: ${{ inputs.launch }}
+          LAUNCH_BUILD: ${{ inputs.build }}
           SITE_BASE_URL: https://nikuhluss.github.io/Hammer-Nail
         run: |
           set -euo pipefail
@@ -143,6 +157,9 @@ jobs:
             echo "Running in dry-run mode (no POST/PATCH/PUT/DELETE writes)."
           else
             echo "Running live sync against App Store Connect."
+          fi
+          if [[ -n "$LAUNCH" && "$LAUNCH" != "none" ]]; then
+            EXTRA_ARGS+=(--launch "$LAUNCH" --build "$LAUNCH_BUILD")
           fi
           if [[ "${{ inputs.force_images }}" == "true" ]]; then
             EXTRA_ARGS+=(--force-images)

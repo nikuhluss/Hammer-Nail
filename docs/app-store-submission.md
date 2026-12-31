@@ -69,18 +69,29 @@ Notes for the owner:
 
 ---
 
-## Still manual
+## Launch steps
 
-| Step | Why |
-|------|-----|
-| Enable GitHub Pages | **Settings → Pages → Source: GitHub Actions**. Workflow: `deploy-pages.yml`. Until enabled, sync uses the blob URLs above. After the first deploy, re-run Sync App Store Connect to switch to the Pages URLs. |
-| App Privacy nutrition label | No public ASC API — click through using the table above. |
-| Real-device smoke test | Confirm hammering, all four tabs, starting the next house, Customize, IAP restore, iCloud sync, Game Center on a physical iPhone/iPad. |
-| External TestFlight testers | Invite in ASC → TestFlight (automation uploads builds via Release workflow). |
-| App Review contact + notes | Phone/email for App Review, demo account N/A (no login), notes: single-player idle; IAPs are cosmetics/Pro/Builder Bucks crates; Game Center optional. |
-| Submit for Review | ASC → version → **Add for Review** / **Submit**. Sync never submits. |
-| Export compliance | Already `ITSAppUsesNonExemptEncryption = NO` in the project. Confirm in ASC if prompted. |
-| Content rights | Confirm you own or have rights to all art/audio. |
+Everything runs from **Actions → Sync App Store Connect → Run workflow**.
+
+| Input | What it does |
+|-------|--------------|
+| `audit` | Reports what is still missing. Changes nothing. |
+| `launch: prepare` + `build: <number>` | Fills in the description, keywords, promo text, categories, review notes, a review picture and note for each purchase, achievement pictures and Game Center, then attaches the build. |
+| `launch: gather` | Also puts the app, purchases, achievements and leaderboard into one draft submission. Apple lists anything still missing. |
+| `launch: submit` | Also sends that submission to App Review. Version 1.0 goes live by itself once approved. |
+
+The words are in `ci_scripts/asc_listing.json`. Pictures are in `asc_achievement_images/` and `asc_iap_review/`
+(refresh those with **Capture ASC Screenshots → supplies_only**).
+
+### Only the account owner can do these
+
+| Step | Where in App Store Connect |
+|------|----------------------------|
+| Paid Apps Agreement, bank and tax forms | **Business**. Purchases can't be sold until it says Active. |
+| App Privacy answers | **App Privacy**, using the table above, then **Publish**. |
+| Content rights | **App Information**. |
+| Copyright and App Review contact (name, phone, email) | The **1.0** version page. |
+| Try the build on a real iPhone | TestFlight. |
 
 ---
 
@@ -90,6 +101,7 @@ Notes for the owner:
 # Unit tests for sync + pre-submission helpers (no Apple calls)
 python3 ci_scripts/test_sync_app_store_connect.py
 python3 ci_scripts/test_asc_presubmission.py
+python3 ci_scripts/test_asc_launch.py
 
 # Preview ASC sync
 python3 ci_scripts/sync_app_store_connect.py --dry-run

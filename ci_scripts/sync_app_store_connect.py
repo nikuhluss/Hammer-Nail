@@ -1319,6 +1319,13 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
         help="Only report what the App Store listing still needs. Changes nothing.",
     )
     parser.add_argument(
+        "--launch",
+        choices=["prepare", "gather", "submit"],
+        default="",
+        help="Fill in the listing; also gather a draft submission; or also send it to App Review.",
+    )
+    parser.add_argument("--build", default="", help="Build number to attach with --launch.")
+    parser.add_argument(
         "--storekit",
         type=Path,
         default=DEFAULT_STOREKIT,
@@ -1370,6 +1377,8 @@ def run_sync(
     skip_screenshots: bool = False,
     screenshots_dir: Optional[Path] = None,
     audit: bool = False,
+    launch: str = "",
+    build: str = "",
 ) -> int:
     products = load_products(storekit_path)
     if len(products) != 13:
@@ -1412,6 +1421,10 @@ def run_sync(
         import asc_audit
 
         return asc_audit.run_audit(client, app_id)
+    if launch:
+        import asc_launch
+
+        return asc_launch.run_launch(client, app_id, build=build, gather_items=launch == "gather", submit=launch == "submit")
 
     existing = fetch_existing_iaps(client, app_id)
     print(f"Existing IAPs fetched: {len(existing)}")
@@ -1487,6 +1500,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         skip_screenshots=args.skip_screenshots,
         screenshots_dir=args.screenshots_dir,
         audit=args.audit,
+        launch=args.launch,
+        build=args.build,
     )
 
 
