@@ -314,10 +314,12 @@ def gather(client: sync.ASCClient, app_id: str, version: dict[str, Any]) -> tupl
                 body("reviewSubmissionItems", relationships={"reviewSubmission": ref("reviewSubmissions", submission), name: ref(kind, ident)}),
             )
         except sync.ASCError as exc:
-            text = f"{exc} {json.dumps((exc.body or {}).get('errors') if isinstance(exc.body, dict) else None)}"
+            text = f"{exc} {json.dumps(exc.body if isinstance(exc.body, dict) else None)}"
             if "already" in text.lower() or "duplicate" in text.lower():
                 continue
-            problems.append(f"{name}: {text[:3000]}")
+            problems.append(f"{name}: {text[:4000]}")
+        except Exception as exc:  # noqa: BLE001
+            problems.append(f"{name}: {type(exc).__name__}: {exc}")
     return submission, problems
 
 
@@ -365,6 +367,9 @@ def run_launch(client: sync.ASCClient, app_id: str, *, build: str = "", gather_i
     for problem in problems:
         print(f"  still needed: {problem}")
     if problems:
+        _status, latest = client.get_json(f"/v1/appStoreVersions/{version['id']}")
+        attrs = ((latest or {}).get("data") or {}).get("attributes") or {}
+        print(f"  version state: {attrs.get('appStoreState')} release={attrs.get('releaseType')}")
         return 1
     print("  everything is in the draft submission")
     if submit and submission:
