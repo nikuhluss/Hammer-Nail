@@ -50,7 +50,7 @@ jobs:
 
       - name: Play the live board
         if: inputs.live_only
-        run: ci_scripts/live_board_test.sh
+        run: ci_scripts/board_start_compare.sh
 
       - name: Upload crash reports
         if: always() && inputs.live_only

@@ -634,25 +634,70 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         guard boardPhase == .building, boardCover != nil else { return }
         // Drawn once behind the cover, so the first real tap doesn't wait for sawdust.
         addSawdust()
-        #if DEBUG
-        if DemoScreenshotSeed.hasSlowFirstFrame { stallMeter = StallMeter() }
-        #endif
+        // TEMPORARY comparison. A: gate. B: attach before the view is in the window. E: first frame off screen.
+        let way = ProcessInfo.processInfo.environment["BOARD_START"] ?? "O"
+        StallMeter.note("start \(way)")
+        stallMeter = StallMeter()
+        let slow = DemoScreenshotSeed.hasSlowFirstFrame
+        func pause(until text: String) {
+            guard slow else { return }
+            let end = Date().addingTimeInterval(4)
+            while !StallMeter.has(text), Date() < end { Thread.sleep(forTimeInterval: 0.02) }
+            StallMeter.note("main went on, \(text): \(StallMeter.has(text))")
+        }
         let watcher = FirstFrameWatcher { [weak self] in self?.boardDidWarmUp() }
         firstFrameWatcher = watcher
         scnView.delegate = watcher
         scnView.rendersContinuously = true
         boardPhase = .warming
-        // Attaching the scene leaves a change of its own to save. Saving waits for any frame being drawn,
-        // so the render thread is held at the gate until nothing is left over.
-        scnView.scene = scnScene
-        #if DEBUG
-        // The worst moment for a frame to start. LiveBoardUITests checks that none can.
-        if DemoScreenshotSeed.hasSlowFirstFrame { Thread.sleep(forTimeInterval: 0.5) }
-        #endif
         SCNTransaction.flush()
-        DispatchQueue.main.async {
+
+        func attach() {
+            if way.contains("B") {
+                scnView.removeFromSuperview()
+                scnView.scene = scnScene
+                SCNTransaction.flush()
+                view.insertSubview(scnView, at: 0)
+                NSLayoutConstraint.activate([
+                    scnView.topAnchor.constraint(equalTo: view.topAnchor),
+                    scnView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+                    scnView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                    scnView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+                ])
+                StallMeter.note("inserted")
+                pause(until: "frame started")
+            } else if way.contains("A") {
+                watcher.isGated = true
+                scnView.scene = scnScene
+                pause(until: "gate entered")
+                SCNTransaction.flush()
+                StallMeter.note("flushed")
+                DispatchQueue.main.async { SCNTransaction.flush(); watcher.gate.signal() }
+            } else {
+                scnView.scene = scnScene
+                StallMeter.note("attached")
+                if !way.contains("E") { pause(until: "frame started") }
+            }
+        }
+        guard way.contains("E") else { return attach() }
+        let scene: SCNScene = scnScene
+        let size = scnView.bounds.size
+        let device = scnView.device
+        DispatchQueue.global(qos: .userInitiated).async {
+            let renderer = SCNRenderer(device: device, options: nil)
+            let hold = FirstFrameWatcher {}
+            renderer.delegate = hold
+            renderer.scene = scene
+            _ = renderer.snapshot(atTime: 0, with: size, antialiasingMode: .none)
             SCNTransaction.flush()
-            watcher.gate.signal()
+            StallMeter.note("off screen done")
+            withExtendedLifetime(hold) {}
+            DispatchQueue.main.async {
+                watcher.holds = false
+                attach()
+                SCNTransaction.flush()
+                StallMeter.note("attach returned")
+            }
         }
     }
 

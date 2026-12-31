@@ -11,6 +11,7 @@ final class LiveBoardUITests: XCTestCase {
     private func launch(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-LiveBoard"] + extra
+        app.launchEnvironment["BOARD_START"] = ProcessInfo.processInfo.environment["BOARD_START"]
         app.launch()
         return app
     }
@@ -43,11 +44,13 @@ final class LiveBoardUITests: XCTestCase {
     /// Three launches, because the freeze used to depend on which thread got there first.
     @MainActor
     func testNothingWaitsForTheFirstFrame() throws {
-        var app = launch(["-SlowFirstFrame"])
-        for round in 1...3 {
+        continueAfterFailure = true
+        let extra = ProcessInfo.processInfo.environment["BOARD_SLOW"] == "1" ? ["-SlowFirstFrame"] : []
+        var app = launch(extra)
+        for round in 1...2 {
             if round > 1 {
                 app.terminate()
-                app = launch(["-SlowFirstFrame"])
+                app = launch(extra)
             }
             let wait = app.staticTexts["board.sceneWait"]
             XCTAssertTrue(wait.waitForExistence(timeout: 90), "The board never appeared")
