@@ -11,7 +11,6 @@ final class LiveBoardUITests: XCTestCase {
     private func launch(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-LiveBoard"] + extra
-        app.launchEnvironment["BOARD_START"] = ProcessInfo.processInfo.environment["BOARD_START"]
         app.launch()
         return app
     }
@@ -39,21 +38,20 @@ final class LiveBoardUITests: XCTestCase {
     }
 
     /// The first 3D frame can take seconds after an update. The buttons must not wait for it.
-    /// The game watches itself, because a UI test taps too slowly to catch the freeze. The frame is held for
-    /// 12 seconds, and a button waiting for it loses nearly all of that.
+    /// The game watches itself, because a UI test taps too slowly to catch the freeze. The first frame off
+    /// screen and the first one on screen are each held for 12 seconds, and the game carries on in the middle
+    /// of them. A button waiting for either loses nearly all of that.
     /// Three launches, because the freeze used to depend on which thread got there first.
     @MainActor
     func testNothingWaitsForTheFirstFrame() throws {
-        continueAfterFailure = true
-        let extra = ProcessInfo.processInfo.environment["BOARD_SLOW"] == "1" ? ["-SlowFirstFrame"] : []
-        var app = launch(extra)
-        for round in 1...2 {
+        var app = launch(["-SlowFirstFrame"])
+        for round in 1...3 {
             if round > 1 {
                 app.terminate()
-                app = launch(extra)
+                app = launch(["-SlowFirstFrame"])
             }
             let wait = app.staticTexts["board.sceneWait"]
-            XCTAssertTrue(wait.waitForExistence(timeout: 90), "The board never appeared")
+            XCTAssertTrue(wait.waitForExistence(timeout: 120), "The board never appeared")
             print("SCENEWAIT launch \(round): \(wait.label) seconds, \(wait.value as? String ?? "")\nSCENEWAIT END")
             XCTAssertLessThan(try XCTUnwrap(Double(wait.label)), 5, "The game froze waiting for the board to draw")
         }

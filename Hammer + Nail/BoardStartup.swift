@@ -14,9 +14,33 @@ import UIKit
 enum BoardPhase {
     /// Being put together in `viewDidLoad`. Nothing is drawing yet, so changes are free.
     case building
-    /// The first frames are on their way. Hands off.
+    /// The first frames are being drawn. Hands off.
     case warming
     case ready
+}
+
+/// Draws the scene once where nobody sees it. That is when SceneKit prepares its shaders, which can take
+/// seconds on a phone that has never run this build. The view then reuses them and starts in an instant.
+enum BoardRehearsal {
+    /// Calls back on the main thread. Save every change to the scene first, and leave it alone until then.
+    static func draw(_ scene: SCNScene, for view: SCNView, then finish: @escaping () -> Void) {
+        let device = view.device
+        let size = view.bounds.size
+        DispatchQueue.global(qos: .userInitiated).async {
+            let renderer = SCNRenderer(device: device, options: nil)
+            #if DEBUG
+            let hold = FirstFrameWatcher {}
+            renderer.delegate = hold
+            #endif
+            renderer.scene = scene
+            _ = renderer.snapshot(atTime: 0, with: size, antialiasingMode: .none)
+            SCNTransaction.flush()
+            #if DEBUG
+            withExtendedLifetime(hold) {}
+            #endif
+            DispatchQueue.main.async(execute: finish)
+        }
+    }
 }
 
 /// Hears from SceneKit's render thread, and reports on the main thread once a few frames are out.
@@ -25,60 +49,36 @@ final class FirstFrameWatcher: NSObject, SCNSceneRendererDelegate {
     static let framesNeeded = 3
     private var frames = 0
     private let onReady: () -> Void
-    // TEMPORARY
-    let gate = DispatchSemaphore(value: 0)
-    var isGated = false
-    var holds = true
+    #if DEBUG
+    /// Opens when a frame has really started.
+    let frameStarted = DispatchSemaphore(value: 0)
+    #endif
 
     init(onReady: @escaping () -> Void) {
         self.onReady = onReady
     }
 
-    func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
-        guard isGated else { return }
-        isGated = false
-        #if DEBUG
-        StallMeter.note("gate entered")
-        #endif
-        let open = gate.wait(timeout: .now() + 4) == .success
-        #if DEBUG
-        StallMeter.note(open ? "gate opened" : "gate TIMED OUT")
-        #endif
-    }
-
     func renderer(_ renderer: SCNSceneRenderer, willRenderScene scene: SCNScene, atTime time: TimeInterval) {
         #if DEBUG
-        if frames == 0 {
-            StallMeter.note("frame started")
-            if holds, DemoScreenshotSeed.hasSlowFirstFrame { Thread.sleep(forTimeInterval: StallMeter.heldFrame) }
-        }
+        guard frames == 0, DemoScreenshotSeed.hasSlowFirstFrame else { return }
+        frameStarted.signal()
+        Thread.sleep(forTimeInterval: StallMeter.heldFrame)
         #endif
     }
 
     func renderer(_ renderer: SCNSceneRenderer, didRenderScene scene: SCNScene, atTime time: TimeInterval) {
         frames += 1
-        #if DEBUG
-        if frames == 1 { StallMeter.note("frame done") }
-        #endif
         guard frames == Self.framesNeeded else { return }
         DispatchQueue.main.async(execute: onReady)
     }
 }
 
 #if DEBUG
-/// Watches what the main thread is stuck on while the first frame is held back, for `LiveBoardUITests`.
+/// Watches what the main thread is stuck on while the board starts, for `LiveBoardUITests`.
 /// A slow Mac stalls everything, so time alone can't tell a freeze from a busy machine. The call stack can.
 final class StallMeter: @unchecked Sendable {
     static let heldFrame: TimeInterval = 12
     private static let probeEvery: TimeInterval = 0.1
-    private static let noteLock = NSLock()
-    nonisolated(unsafe) private static var notes: [String] = []
-    private static let origin = Date()
-    static func note(_ text: String) {
-        let line = String(format: "%.2f ", Date().timeIntervalSince(origin)) + text
-        noteLock.withLock { notes.append(line) }
-    }
-    static func has(_ text: String) -> Bool { noteLock.withLock { notes.contains { $0.hasSuffix(text) } } }
     private let from = Date()
 
     private let lock = NSLock()
@@ -144,7 +144,7 @@ final class StallMeter: @unchecked Sendable {
         let label = UILabel(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
         label.text = String(format: "%.2f", longestWait)
         label.accessibilityIdentifier = "board.sceneWait"
-        label.accessibilityValue = Self.noteLock.withLock { Self.notes }.joined(separator: " | ") + "\n" + String(format: "longest pause of any kind %.2f\n", longestStall)
+        label.accessibilityValue = String(format: "longest pause of any kind %.2f\n", longestStall)
             + "PAUSE\n\(stallStack)\nSCENEKIT WAIT\n\(waitStack)"
         view.addSubview(label)
     }
