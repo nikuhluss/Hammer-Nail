@@ -332,15 +332,18 @@ def gather(client: sync.ASCClient, app_id: str, version: dict[str, Any]) -> tupl
                 "/v1/reviewSubmissionItems",
                 body("reviewSubmissionItems", relationships={"reviewSubmission": ref("reviewSubmissions", submission), name: ref(kind, ident)}),
             )
-        except sync.ASCError as exc:
-            text = f"{exc} {json.dumps(exc.body if isinstance(exc.body, dict) else None)}"
+        except Exception as exc:  # noqa: BLE001
+            # The launch script runs as __main__, so its ASCError is not sync.ASCError.
+            if type(exc).__name__ != "ASCError":
+                problems.append(f"{name}: {type(exc).__name__}: {exc}")
+                continue
+            payload = getattr(exc, "body", None)
+            text = f"{exc} {json.dumps(payload if isinstance(payload, dict) else None)}"
             if "already" in text.lower() or "duplicate" in text.lower():
+                print(f"  {name}: already in the draft submission", flush=True)
                 continue
             problems.append(f"{name}: {text[:4000]}")
-            dumped = json.dumps(exc.body, default=str)
-            for index in range(0, min(len(dumped), 8000), 180):
-                print(f"  Apple error body {index}: {dumped[index:index + 180]}", flush=True)
-            details = associated_errors(exc.body)
+            details = associated_errors(payload)
             if details:
                 for detail in details:
                     problems.append(f"{name} associated: {detail}")
@@ -348,8 +351,6 @@ def gather(client: sync.ASCClient, app_id: str, version: dict[str, Any]) -> tupl
             else:
                 problems.append(f"{name} associated: none returned")
                 print("  associated: none returned", flush=True)
-        except Exception as exc:  # noqa: BLE001
-            problems.append(f"{name}: {type(exc).__name__}: {exc}")
     return submission, problems
 
 

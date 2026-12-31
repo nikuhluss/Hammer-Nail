@@ -49,6 +49,18 @@ class SubmissionTests(unittest.TestCase):
         _submission, problems = launch.gather(client, "app", {"id": "v"})
         self.assertIn("Contact phone is missing", problems[0])
 
+    def test_already_added_items_are_not_blockers(self):
+        def handler(method, path, query, payload):
+            if method == "POST" and path == "/v1/reviewSubmissions":
+                return 201, {"data": {"type": "reviewSubmissions", "id": "sub"}}
+            if path == "/v1/reviewSubmissionItems":
+                return 409, {"errors": [{"detail": "inAppPurchaseVersion was already added to this reviewSubmission."}]}
+            return 200, {"data": []}
+
+        client = fake_client(handler)
+        _submission, problems = launch.gather(client, "app", {"id": "v"})
+        self.assertEqual(problems, [])
+
     def test_associated_submit_errors_are_unpacked(self):
         body = {"errors": [{"meta": {"associatedErrors": {"/v1/apps/1": [{"code": "X", "title": "Nope", "detail": "Privacy missing"}]}}}]}
         self.assertEqual(launch.associated_errors(body), ["/v1/apps/1: X Nope: Privacy missing"])
