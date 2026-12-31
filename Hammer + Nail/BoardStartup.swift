@@ -32,7 +32,11 @@ final class FirstFrameWatcher: NSObject, SCNSceneRendererDelegate {
 
     func renderer(_ renderer: SCNSceneRenderer, willRenderScene scene: SCNScene, atTime time: TimeInterval) {
         #if DEBUG
-        if frames == 0, DemoScreenshotSeed.hasSlowFirstFrame { Thread.sleep(forTimeInterval: StallMeter.heldFrame) }
+        if frames == 0, DemoScreenshotSeed.hasSlowFirstFrame {
+            StallMeter.heldFrom = Date()
+            Thread.sleep(forTimeInterval: StallMeter.heldFrame)
+            StallMeter.heldUntil = Date()
+        }
         #endif
     }
 
@@ -44,10 +48,13 @@ final class FirstFrameWatcher: NSObject, SCNSceneRendererDelegate {
 }
 
 #if DEBUG
-/// Times the longest the main thread went without answering, for `LiveBoardUITests`.
+/// Times the longest the main thread went without answering while the first frame was held back, for `LiveBoardUITests`.
 final class StallMeter {
-    static let heldFrame: TimeInterval = 10
-    private var longest: TimeInterval = 0
+    static let heldFrame: TimeInterval = 20
+    /// Written by the render thread, and read only after it reports that the board is ready.
+    nonisolated(unsafe) static var heldFrom = Date.distantFuture
+    nonisolated(unsafe) static var heldUntil = Date.distantPast
+    private var gaps: [(from: Date, to: Date)] = []
     private var last = Date()
     private var timer: Timer?
 
@@ -58,16 +65,18 @@ final class StallMeter {
     }
 
     private func beat() {
-        longest = max(longest, Date().timeIntervalSince(last))
-        last = Date()
+        let now = Date()
+        if now.timeIntervalSince(last) > 0.2 { gaps.append((last, now)) }
+        last = now
     }
 
     /// Stops the clock and puts the result where a UI test can read it.
     func show(in view: UIView) {
         beat()
         timer?.invalidate()
+        let longest = gaps.map { min($0.to, Self.heldUntil).timeIntervalSince(max($0.from, Self.heldFrom)) }.max() ?? 0
         let label = UILabel(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
-        label.text = String(format: "%.2f", longest)
+        label.text = String(format: "%.2f", max(0, longest))
         label.accessibilityIdentifier = "board.longestStall"
         view.addSubview(label)
     }

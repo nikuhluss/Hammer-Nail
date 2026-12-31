@@ -489,7 +489,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
                     name: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: nil
                 )
             }
-            warmUpBoard()
+            coverBoard()
         }
 
         if !isStill {
@@ -506,6 +506,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         guard !isRunningUnitTests, stillState == nil else { return }
+        startBoard()
         if DemoScreenshotSeed.celebrationBannerPreviewKind != nil {
             presentCelebrationBannerPreviewIfNeeded()
             return
@@ -609,11 +610,11 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     func setupScene() {
         scnScene = SCNScene()
         scnScene.background.contents = DesignArt.sceneBackdrop(PlayerFeedbackPreferences.wallColor)
-        scnView.scene = scnScene
+        // On screen, the scene is handed over in `startBoard`.
+        if isStill { scnView.scene = scnScene }
     }
 
-    /// Call last in `viewDidLoad`: from here the scene is left alone until it has drawn.
-    private func warmUpBoard() {
+    private func coverBoard() {
         let cover = UIImageView(image: DesignArt.sceneBackdrop(PlayerFeedbackPreferences.wallColor))
         cover.contentMode = .scaleToFill
         cover.translatesAutoresizingMaskIntoConstraints = false
@@ -625,7 +626,12 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             cover.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
         boardCover = cover
+    }
 
+    /// Nothing can draw before this, so building the screen never waits for SceneKit.
+    /// From here the scene is left alone until it has drawn.
+    private func startBoard() {
+        guard boardPhase == .building, boardCover != nil else { return }
         // Drawn once behind the cover, so the first real tap doesn't wait for sawdust.
         addSawdust()
         #if DEBUG
@@ -636,6 +642,9 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         scnView.delegate = watcher
         scnView.rendersContinuously = true
         boardPhase = .warming
+        // Hand over every change made so far. Left for later, they would wait for the first frame.
+        SCNTransaction.flush()
+        scnView.scene = scnScene
     }
 
     /// The board is on screen, so bring it up to date with whatever was played meanwhile.
@@ -1134,7 +1143,6 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     func setupPreviewScene() {
         previewScene = SCNScene()
         previewScene.background.contents = DesignPalette.blueprintWash
-        hammerPreviewView.scene = previewScene
         // Disable free camera control so framing stays consistent (no accidental clip).
         hammerPreviewView.allowsCameraControl = false
         hammerPreviewView.autoenablesDefaultLighting = false
@@ -1388,6 +1396,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         scrollToSelected(collectionView: headColorCollectionView, index: selectedHeadColorIndex)
         scrollToSelected(collectionView: handleColorCollectionView, index: selectedHandleColorIndex)
 
+        hammerPreviewView.scene = previewScene
         hammerPreviewView.isPlaying = true
         customizationContainerView.isHidden = false
         if DemoScreenshotSeed.isEnabled || !UIView.areAnimationsEnabled {
