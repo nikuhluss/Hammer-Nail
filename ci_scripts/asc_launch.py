@@ -319,8 +319,10 @@ def gather(client: sync.ASCClient, app_id: str, version: dict[str, Any]) -> tupl
             return None, []
         submission = made["data"]["id"]
     problems = []
+    drafts_found = draft_versions(client, app_id)
+    print(f"  draft items besides the version: {len(drafts_found)}")
     # First-time IAPs and Game Center items have to travel with the version.
-    for name, kind, ident in draft_versions(client, app_id) + [("appStoreVersion", "appStoreVersions", version["id"])]:
+    for name, kind, ident in drafts_found + [("appStoreVersion", "appStoreVersions", version["id"])]:
         try:
             client.post_json(
                 "/v1/reviewSubmissionItems",
@@ -331,8 +333,11 @@ def gather(client: sync.ASCClient, app_id: str, version: dict[str, Any]) -> tupl
             if "already" in text.lower() or "duplicate" in text.lower():
                 continue
             problems.append(f"{name}: {text[:4000]}")
+            print(f"  Apple error body for {name}: {json.dumps(exc.body, default=str)[:8000]}")
             for detail in associated_errors(exc.body):
                 problems.append(f"{name} associated: {detail}")
+            if not associated_errors(exc.body):
+                problems.append(f"{name} associated: none returned")
         except Exception as exc:  # noqa: BLE001
             problems.append(f"{name}: {type(exc).__name__}: {exc}")
     return submission, problems
