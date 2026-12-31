@@ -287,8 +287,12 @@ def draft_versions(client: sync.ASCClient, app_id: str) -> list[tuple[str, str, 
     for kind in ("Achievement", "Leaderboard"):
         sources += [(f"gameCenter{kind}", item["id"], f"gameCenter{kind}s") for item in game_center_items(client, app_id, kind)]
     for name, ident, collection in sources:
-        for version in client.paginate(f"/v2/{collection}/{ident}/versions", params={"limit": "10"}):
-            if (version.get("attributes") or {}).get("state") == "PREPARE_FOR_SUBMISSION":
+        versions = client.paginate(f"/v2/{collection}/{ident}/versions", params={"limit": "10"})
+        states = [((version.get("attributes") or {}).get("state")) for version in versions]
+        print(f"  {name} {ident}: version states={states or ['none']}")
+        for version in versions:
+            state = (version.get("attributes") or {}).get("state")
+            if state in {"PREPARE_FOR_SUBMISSION", "READY_TO_SUBMIT", "WAITING_FOR_REVIEW"}:
                 found.append((f"{name}Version", f"{name}Versions", version["id"]))
     return found
 
@@ -333,11 +337,15 @@ def gather(client: sync.ASCClient, app_id: str, version: dict[str, Any]) -> tupl
             if "already" in text.lower() or "duplicate" in text.lower():
                 continue
             problems.append(f"{name}: {text[:4000]}")
-            print(f"  Apple error body for {name}: {json.dumps(exc.body, default=str)[:8000]}")
-            for detail in associated_errors(exc.body):
-                problems.append(f"{name} associated: {detail}")
-            if not associated_errors(exc.body):
+            print(f"  Apple error body for {name}: {json.dumps(exc.body, default=str)[:8000]}", flush=True)
+            details = associated_errors(exc.body)
+            if details:
+                for detail in details:
+                    problems.append(f"{name} associated: {detail}")
+                    print(f"  associated: {detail}", flush=True)
+            else:
                 problems.append(f"{name} associated: none returned")
+                print("  associated: none returned", flush=True)
         except Exception as exc:  # noqa: BLE001
             problems.append(f"{name}: {type(exc).__name__}: {exc}")
     return submission, problems
