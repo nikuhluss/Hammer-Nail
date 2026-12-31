@@ -32,7 +32,7 @@ final class FirstFrameWatcher: NSObject, SCNSceneRendererDelegate {
 
     func renderer(_ renderer: SCNSceneRenderer, willRenderScene scene: SCNScene, atTime time: TimeInterval) {
         #if DEBUG
-        if frames == 0, DemoScreenshotSeed.hasSlowFirstFrame { Thread.sleep(forTimeInterval: 25) }
+        if frames == 0, DemoScreenshotSeed.hasSlowFirstFrame { Thread.sleep(forTimeInterval: StallMeter.heldFrame) }
         #endif
     }
 
@@ -42,6 +42,37 @@ final class FirstFrameWatcher: NSObject, SCNSceneRendererDelegate {
         DispatchQueue.main.async(execute: onReady)
     }
 }
+
+#if DEBUG
+/// Times the longest the main thread went without answering, for `LiveBoardUITests`.
+final class StallMeter {
+    static let heldFrame: TimeInterval = 10
+    private var longest: TimeInterval = 0
+    private var last = Date()
+    private var timer: Timer?
+
+    init() {
+        let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in self?.beat() }
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    private func beat() {
+        longest = max(longest, Date().timeIntervalSince(last))
+        last = Date()
+    }
+
+    /// Stops the clock and puts the result where a UI test can read it.
+    func show(in view: UIView) {
+        beat()
+        timer?.invalidate()
+        let label = UILabel(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+        label.text = String(format: "%.2f", longest)
+        label.accessibilityIdentifier = "board.longestStall"
+        view.addSubview(label)
+    }
+}
+#endif
 
 /// Where the nail is on screen. Worked out by hand, because asking SceneKit waits for the frame being drawn.
 enum BoardCamera {

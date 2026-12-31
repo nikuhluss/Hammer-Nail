@@ -37,35 +37,33 @@ final class LiveBoardUITests: XCTestCase {
         }
     }
 
-    /// The first 3D frame can take seconds after an update. Every button has to work before it arrives.
+    /// The first 3D frame can take seconds after an update. The buttons must not wait for it.
+    /// The game times itself, because a UI test taps too slowly to catch the freeze.
     @MainActor
-    func testTheGamePlaysBeforeTheBoardHasDrawn() throws {
+    func testNothingFreezesWhileTheBoardDrawsItsFirstFrame() throws {
         let app = launch(["-SlowFirstFrame"])
-        let launched = Date()
-        let cover = app.images["board.cover"]
+        let stall = app.staticTexts["board.longestStall"]
+        XCTAssertTrue(stall.waitForExistence(timeout: 90), "The board never appeared")
+        let seconds = try XCTUnwrap(Double(stall.label))
+        print("error: NEW STARTUP longest freeze \(seconds)")
+        XCTAssertLessThan(seconds, 5, "The game froze while the board was drawing")
+
         app.buttons["Back to the Board"].tap()
         app.buttons["Hammer"].tap()
-        app.buttons["tab.store"].tap()
-        XCTAssertTrue(app.buttons["store.buy.apprentice"].waitForExistence(timeout: 3), "The Store did not open")
-        app.buttons["tab.build"].tap()
-        print("error: NEW STARTUP took \(Date().timeIntervalSince(launched)) seconds")
-        XCTAssertTrue(cover.exists, "Nothing answered until the board had drawn")
-
-        XCTAssertTrue(cover.waitForNonExistence(timeout: 60), "The board never appeared")
-        app.buttons["Hammer"].tap()
-        XCTAssertEqual(app.state, .runningForeground, "The game crashed")
+        Thread.sleep(forTimeInterval: 1)
+        let picture = XCTAttachment(screenshot: app.screenshot())
+        picture.name = "board"
+        picture.lifetime = .keepAlways
+        add(picture)
     }
 
     /// Temporary: the old startup under the same slow frame. Expected to fail.
     @MainActor
     func testComparisonOldStartup() throws {
         let app = launch(["-SlowFirstFrame", "-OldStartup"])
-        let launched = Date()
-        app.buttons["Back to the Board"].tap()
-        app.buttons["Hammer"].tap()
-        app.buttons["tab.store"].tap()
-        _ = app.buttons["store.buy.apprentice"].waitForExistence(timeout: 60)
-        XCTFail("OLD STARTUP took \(Date().timeIntervalSince(launched)) seconds")
+        let stall = app.staticTexts["board.longestStall"]
+        XCTAssertTrue(stall.waitForExistence(timeout: 90), "The board never appeared")
+        XCTFail("OLD STARTUP longest freeze \(stall.label)")
     }
 
     @MainActor

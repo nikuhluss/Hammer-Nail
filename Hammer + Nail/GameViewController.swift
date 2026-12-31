@@ -279,6 +279,9 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     /// Check this before touching the scene from the main thread.
     private(set) var boardPhase = BoardPhase.building
     private var firstFrameWatcher: FirstFrameWatcher?
+    #if DEBUG
+    private var stallMeter: StallMeter?
+    #endif
     /// The bare wall, on show until the board has drawn. Without it the screen starts black.
     private var boardCover: UIImageView?
     var hammerNode: SCNNode!
@@ -551,7 +554,19 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
     // Original Setup Methods (Keep these as they are)
     func setupView() {
-        scnView = self.view as? SCNView
+        // A view of its own behind the controls. SceneKit makes any layout of an SCNView wait for the frame
+        // being drawn, so with the controls inside it, changing one label could freeze every button.
+        view.backgroundColor = ConstructionTheme.sawdust
+        scnView = SCNView(frame: view.bounds)
+        scnView.accessibilityElementsHidden = true
+        scnView.translatesAutoresizingMaskIntoConstraints = false
+        view.insertSubview(scnView, at: 0)
+        NSLayoutConstraint.activate([
+            scnView.topAnchor.constraint(equalTo: view.topAnchor),
+            scnView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            scnView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            scnView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+        ])
         scnView.showsStatistics = false
         scnView.backgroundColor = ConstructionTheme.sawdust
         scnView.allowsCameraControl = false
@@ -601,10 +616,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     private func warmUpBoard() {
         let cover = UIImageView(image: DesignArt.sceneBackdrop(PlayerFeedbackPreferences.wallColor))
         cover.contentMode = .scaleToFill
-        cover.accessibilityIdentifier = "board.cover"
-        cover.isAccessibilityElement = DemoScreenshotSeed.isLiveBoard
         cover.translatesAutoresizingMaskIntoConstraints = false
-        view.insertSubview(cover, at: 0)
+        view.insertSubview(cover, aboveSubview: scnView)
         NSLayoutConstraint.activate([
             cover.topAnchor.constraint(equalTo: view.topAnchor),
             cover.bottomAnchor.constraint(equalTo: view.bottomAnchor),
@@ -615,6 +628,9 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
         // Drawn once behind the cover, so the first real tap doesn't wait for sawdust.
         addSawdust()
+        #if DEBUG
+        if DemoScreenshotSeed.hasSlowFirstFrame { stallMeter = StallMeter() }
+        #endif
         let watcher = FirstFrameWatcher { [weak self] in self?.boardDidWarmUp() }
         firstFrameWatcher = watcher
         scnView.delegate = watcher
@@ -624,8 +640,11 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
     /// The board is on screen, so bring it up to date with whatever was played meanwhile.
     private func boardDidWarmUp() {
-        guard boardPhase == .warming else { return }
+        guard boardCover != nil else { return }
         boardPhase = .ready
+        #if DEBUG
+        stallMeter?.show(in: view)
+        #endif
         scnView.delegate = nil
         firstFrameWatcher = nil
         scnView.rendersContinuously = false
