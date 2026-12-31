@@ -1314,6 +1314,11 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
         help="Preview creates/updates without POST/PATCH/PUT/DELETE calls.",
     )
     parser.add_argument(
+        "--audit",
+        action="store_true",
+        help="Only report what the App Store listing still needs. Changes nothing.",
+    )
+    parser.add_argument(
         "--storekit",
         type=Path,
         default=DEFAULT_STOREKIT,
