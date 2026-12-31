@@ -21,6 +21,14 @@ HERE = Path(__file__).resolve().parent
 LISTING = HERE / "asc_listing.json"
 ACHIEVEMENT_IMAGES = HERE / "asc_achievement_images"
 IAP_SCREENSHOTS = HERE / "asc_iap_review"
+# The shop doesn't fit on one screen, so each purchase gets the picture it can be seen in.
+IAP_PICTURES = {
+    "pro-and-small-crate": ("pro1", "bb1"),
+    "crates": ("bb2", "bb3", "bb4"),
+    "colors-1": ("hbs1", "hdb1", "ho1"),
+    "colors-2": ("hp1", "hsg1"),
+    "colors-3": ("ht1", "hw1", "hy1"),
+}
 OPEN_SUBMISSION = "READY_FOR_REVIEW"
 KEYWORDS_MAX, DESCRIPTION_MAX, PROMO_MAX, NOTES_MAX = 100, 4000, 170, 4000
 
@@ -34,10 +42,15 @@ def load_listing(path: Path = LISTING) -> dict[str, Any]:
 
 
 def iap_kind(product_id: str) -> str:
-    """Which note and picture a purchase uses."""
+    """Which review note a purchase uses."""
     if product_id == "pro1":
         return "pro1"
     return "crate" if product_id.startswith("bb") else "color"
+
+
+def iap_picture(product_id: str) -> Path:
+    name = next(name for name, products in IAP_PICTURES.items() if product_id in products)
+    return IAP_SCREENSHOTS / f"{name}.png"
 
 
 def ref(kind: str, ident: str) -> dict[str, Any]:
@@ -151,7 +164,7 @@ def prepare_purchase(client: sync.ASCClient, iap: dict[str, Any], listing: dict[
     if delivery_state(shot) not in {"COMPLETE", "UPLOAD_COMPLETE"}:
         if shot:
             client.delete(f"/v1/inAppPurchaseAppStoreReviewScreenshots/{shot['id']}", allow_statuses={404})
-        picture = IAP_SCREENSHOTS / f"{kind}.png"
+        picture = iap_picture(product)
         parent = {"inAppPurchaseV2": ref("inAppPurchases", iap["id"])}
         done.append("screenshot " + upload(client, "v1", "inAppPurchaseAppStoreReviewScreenshots", picture, parent, checksum=True))
     return ", ".join(done) or "ok"

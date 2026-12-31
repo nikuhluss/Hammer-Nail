@@ -19,7 +19,7 @@ class ListingTests(unittest.TestCase):
         listing = launch.load_listing()
         self.assertEqual(set(listing["iapReviewNotes"]), {"pro1", "crate", "color"})
         for product in sync.load_products(sync.DEFAULT_STOREKIT):
-            self.assertTrue((launch.IAP_SCREENSHOTS / f"{launch.iap_kind(product.product_id)}.png").is_file())
+            self.assertTrue(launch.iap_picture(product.product_id).is_file())
         for spec in sync.ACHIEVEMENTS:
             self.assertTrue((launch.ACHIEVEMENT_IMAGES / f"{spec['vendor'].rsplit('.', 1)[-1]}.png").is_file())
 
