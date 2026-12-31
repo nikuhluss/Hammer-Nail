@@ -119,6 +119,9 @@ run_on_device() {
     CODE_SIGN_IDENTITY="-" \
     CODE_SIGNING_REQUIRED=NO || status=$?
 
+  # The runner is too small for two simulators. With both up, opening the game on the second took 200 seconds.
+  xcrun simctl shutdown "$udid" 2>/dev/null || true
+
   # Keep what was captured before a failure. It shows what went wrong.
   export_attachments "$xcresult" "$out_dir" || status=1
   return "$status"
