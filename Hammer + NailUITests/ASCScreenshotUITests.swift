@@ -21,6 +21,8 @@ final class ASCScreenshotUITests: XCTestCase {
     @MainActor
     func testCaptureAppStoreScreenshots() throws {
         let app = launch()
+        XCTAssertTrue(app.staticTexts["board.ready"].waitForExistence(timeout: 90), "The board never appeared")
+        Thread.sleep(forTimeInterval: 1)
         capture(name: scenes[0])
 
         openTab(app, "store")

@@ -628,7 +628,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     /// From here the scene is left alone until it is on screen.
     private func startBoard() {
         guard boardPhase == .building, boardCover != nil else { return }
-        // Drawn once behind the cover, so the first real tap doesn't wait for sawdust.
+        // Drawn once off screen, so the first real tap doesn't wait for sawdust.
         addSawdust()
         #if DEBUG
         if DemoScreenshotSeed.hasSlowFirstFrame { stallMeter = StallMeter() }
@@ -643,6 +643,9 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     private func showBoard() {
         let watcher = FirstFrameWatcher { [weak self] in self?.boardDidWarmUp() }
         firstFrameWatcher = watcher
+        // It has done its job off screen.
+        sawdustParticleNode?.removeFromParentNode()
+        sawdustParticleNode = nil
         scnView.removeFromSuperview()
         scnView.delegate = watcher
         scnView.rendersContinuously = true
@@ -675,8 +678,6 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         scnView.delegate = nil
         firstFrameWatcher = nil
         scnView.rendersContinuously = false
-        sawdustParticleNode?.removeFromParentNode()
-        sawdustParticleNode = nil
 
         scnScene.isPaused = activeTab != .build
         scnScene.background.contents = DesignArt.sceneBackdrop(PlayerFeedbackPreferences.wallColor)
@@ -689,8 +690,16 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         boardCover = nil
         UIView.animate(withDuration: 0.25, delay: 0, options: [.allowUserInteraction]) {
             cover?.alpha = 0
-        } completion: { _ in
+        } completion: { [weak self] _ in
             cover?.removeFromSuperview()
+            #if DEBUG
+            guard let self, DemoScreenshotSeed.isEnabled else { return }
+            let sign = UILabel(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+            sign.accessibilityIdentifier = "board.ready"
+            sign.text = "ready"
+            sign.textColor = .clear
+            self.view.addSubview(sign)
+            #endif
         }
     }
 
