@@ -470,7 +470,14 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             updateNailDepth(animated: false, presentFreshNail: false)
             queueShiftReport(offline)
             persistGame()
-            if !DemoScreenshotSeed.isLiveBoard { performiCloudSync(showToast: false) }
+            if !DemoScreenshotSeed.isLiveBoard {
+                performiCloudSync(showToast: false)
+                // On a new device the save arrives a moment after the first launch.
+                NotificationCenter.default.addObserver(
+                    self, selector: #selector(iCloudDidChange),
+                    name: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: nil
+                )
+            }
         }
 
         if !isStill {
@@ -2104,6 +2111,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         startAutosaveTimer()
         queueShiftReport(offline)
         presentReturnSurfacesIfNeeded()
+        adoptiCloudGameIfAhead()
         Task {
             await storeManager.updatePurchasedStatus()
             syncProEntitlement()
@@ -2156,6 +2164,20 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         updateNailDepth(animated: false, presentFreshNail: true)
         gameDidChange()
         CelebrationPresenter.presentFlourish(.houseFinished(built: gameModel.state.housesBuilt), in: view)
+    }
+
+    /// Arrives on a background thread.
+    @objc func iCloudDidChange() {
+        DispatchQueue.main.async { [weak self] in self?.adoptiCloudGameIfAhead() }
+    }
+
+    /// Another device got further, so take its progress without interrupting play for anything less.
+    private func adoptiCloudGameIfAhead() {
+        guard !isStill, !DemoScreenshotSeed.isLiveBoard,
+              GamePersistence.iCloudIsAhead(of: gameModel.state) else { return }
+        performiCloudSync(showToast: false)
+        syncProEntitlement()
+        refreshPage()
     }
 
     func performiCloudSync(showToast: Bool) {

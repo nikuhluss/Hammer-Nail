@@ -440,6 +440,8 @@ enum GamePersistence {
         if FileManager.default.ubiquityIdentityToken == nil, _iCloudStoreOverride == nil {
             return false
         }
+        // A new or reinstalled device starts empty. It must read the player's game, never replace it.
+        guard !iCloudIsAheadUnlocked(of: state) else { return false }
         do {
             var toSave = state
             toSave.schemaVersion = GameState.currentSchemaVersion
@@ -453,6 +455,18 @@ enum GamePersistence {
             print("GamePersistence iCloud push failed: \(error)")
             return false
         }
+    }
+
+    /// True when iCloud holds a game further along than `state`, so the two need merging first.
+    static func iCloudIsAhead(of state: GameState) -> Bool {
+        locked { channel == .live && iCloudIsAheadUnlocked(of: state) }
+    }
+
+    private static func iCloudIsAheadUnlocked(of state: GameState) -> Bool {
+        guard let data = iCloudStoreUnlocked()?.data(forKey: iCloudKey),
+              let remote = try? decodeState(from: data) else { return false }
+        return (remote.saveEpoch, remote.housesBuilt, remote.totalNailsHammered)
+            > (state.saveEpoch, state.housesBuilt, state.totalNailsHammered)
     }
 
     /// Deterministic conflict resolution — never lose lifetime mastery or purchased Builder Bucks.
