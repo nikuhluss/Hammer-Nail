@@ -1,4 +1,4 @@
 {
-  "mode": "prepare",
+  "mode": "gather",
   "build": "44"
 }
