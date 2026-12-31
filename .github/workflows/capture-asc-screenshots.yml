@@ -7,6 +7,10 @@ on:
         description: Also capture the other screens (not for the App Store)
         type: boolean
         default: false
+      supplies_only:
+        description: Only photograph the real-money shelf, for App Review
+        type: boolean
+        default: false
       live_only:
         description: Play the live board instead of taking screenshots, and keep any crash reports
         type: boolean
@@ -64,6 +68,7 @@ jobs:
           ./ci_scripts/capture_asc_screenshots.sh
         env:
           CAPTURE_EXTRAS: ${{ inputs.extras }}
+          CAPTURE_SUPPLIES: ${{ inputs.supplies_only }}
 
       - name: Upload screenshot PNGs
         if: always() && !inputs.live_only
@@ -74,4 +79,5 @@ jobs:
             ci_scripts/asc_screenshots/iphone69/*.png
             ci_scripts/asc_screenshots/ipad13/*.png
             ci_scripts/asc_screenshots/extras/*.png
+            ci_scripts/asc_screenshots/supplies/*.png
           if-no-files-found: warn

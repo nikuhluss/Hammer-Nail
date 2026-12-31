@@ -15,8 +15,8 @@ enum SaveChannel: String, CaseIterable, Equatable {
 
     var title: String {
         switch self {
-        case .live: return "Live"
-        case .test: return "Test Workshop"
+        case .live: return "My Game"
+        case .test: return "Practice"
         }
     }
 }
@@ -272,7 +272,7 @@ enum GamePersistence {
         }
     }
 
-    /// Crates bought while the Test Workshop is open still belong to the live game.
+    /// Crates bought while the Practice Workshop is open still belong to the live game.
     @discardableResult
     static func creditLiveSave(builderBucks amount: Int, transactionID: String?) -> Bool {
         locked {
@@ -372,7 +372,7 @@ enum GamePersistence {
     @discardableResult
     static func syncWithiCloud(local: GameState? = nil) -> SyncOutcome {
         locked {
-            // The Test Workshop never leaves this device.
+            // The Practice Workshop never leaves this device.
             channel == .live ? syncWithiCloudUnlocked(local: local) : .localOnly
         }
     }

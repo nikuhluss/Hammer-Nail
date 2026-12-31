@@ -64,7 +64,7 @@ Verified against code (Dec 2026):
 Notes for the owner:
 
 - Game Center and iCloud are **Apple-provided** services; selecting **Data Not Collected** is appropriate when the developer does not collect data beyond what Apple processes for those optional features.  
-- The embedded `PrivacyInfo.xcprivacy` still lists gameplay content / purchase history API types used with Apple frameworks for Required Reason API compliance — that is separate from the App Privacy nutrition label.  
+- The embedded `PrivacyInfo.xcprivacy` matches: no collected data, no tracking, and only the UserDefaults Required Reason API.
 - In-app + public privacy policy text live in `PrivacyPolicyViewController` / `site/privacy.html` and must stay aligned.
 
 ---

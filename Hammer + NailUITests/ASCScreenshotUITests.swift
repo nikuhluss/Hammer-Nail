@@ -100,6 +100,22 @@ final class ASCScreenshotUITests: XCTestCase {
         capture(name: "12-welcome-back")
     }
 
+    /// The real-money shelf. App Review needs a picture of every in-app purchase.
+    /// Prices come from Shop.storekit, which the scheme loads.
+    @MainActor
+    func testCaptureSupplies() throws {
+        let app = launch()
+        openTab(app, "store")
+        app.segmentedControls.buttons["Supplies"].tap()
+        XCTAssertTrue(app.staticTexts["Pro Hammer"].waitForExistence(timeout: 30), "No products loaded")
+        Thread.sleep(forTimeInterval: 1)
+        for page in 1...6 {
+            capture(name: "supplies-\(page)")
+            app.tables.firstMatch.swipeUp(velocity: .slow)
+            Thread.sleep(forTimeInterval: 1.2)
+        }
+    }
+
     @MainActor
     private func launch() -> XCUIApplication {
         let app = XCUIApplication()

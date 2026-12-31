@@ -9,7 +9,8 @@ struct ShopCatalogLoadTests {
         let title = ShopCatalogMessaging.statusTitle(for: state)
         let message = ShopCatalogMessaging.statusMessage(for: state) ?? ""
         #expect(title == "Shop items aren’t available yet")
-        #expect(message.contains("App Store Connect"))
+        // Players and App Review both see this, so no developer talk.
+        #expect(!message.contains("App Store Connect") && !message.contains("build"))
         #expect(!message.lowercased().contains("check your internet"))
         #expect(message.lowercased().contains("retry") || message.contains("Retry"))
     }

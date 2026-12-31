@@ -21,8 +21,8 @@ struct OfflineProgressSummary: Equatable {
         OfflineProgressSummary(
             secondsAway: secondsAway + later.secondsAway,
             cappedSeconds: cappedSeconds + later.cappedSeconds,
-            nailsEarned: nailsEarned + later.nailsEarned,
-            builderBucksEarned: builderBucksEarned + later.builderBucksEarned,
+            nailsEarned: GameNumber.add(nailsEarned, later.nailsEarned),
+            builderBucksEarned: GameNumber.add(builderBucksEarned, later.builderBucksEarned),
             jobsCompleted: jobsCompleted + later.jobsCompleted,
             completedJobNames: Array((completedJobNames + later.completedJobNames).prefix(8))
         )
@@ -141,11 +141,11 @@ struct GameState: Codable, Equatable {
         var state = raw
         let previousSchema = state.schemaVersion
 
-        state.totalNailsHammered = max(0, state.totalNailsHammered)
-        state.builderBucks = max(0, state.builderBucks)
+        state.totalNailsHammered = min(max(0, state.totalNailsHammered), GameNumber.ceiling)
+        state.builderBucks = min(max(0, state.builderBucks), GameNumber.ceiling)
         state.purchasedBuilderBucks = min(max(0, state.purchasedBuilderBucks), state.builderBucks)
-        state.currentJobIndex = max(0, state.currentJobIndex)
-        state.currentJobProgress = max(0, state.currentJobProgress)
+        state.currentJobIndex = min(max(0, state.currentJobIndex), 1_000_000_000)
+        state.currentJobProgress = min(max(0, state.currentJobProgress), GameNumber.ceiling)
         state.handleTier = max(0, min(state.handleTier, GameCatalog.handles.count - 1))
         state.housesBuilt = min(max(0, state.housesBuilt), HouseCatalog.maximumHouses)
 
@@ -155,7 +155,7 @@ struct GameState: Codable, Equatable {
                 state.runNailsHammered = state.totalNailsHammered
             }
         }
-        state.runNailsHammered = max(0, state.runNailsHammered)
+        state.runNailsHammered = min(max(0, state.runNailsHammered), GameNumber.ceiling)
 
         // v3 → v4: infer lifetime trophy progress from current board / renovation history.
         if previousSchema < 4 {
@@ -184,7 +184,7 @@ struct GameState: Codable, Equatable {
         // Ensure every catalog helper key exists; drop unknown helper keys gently.
         var helpers: [String: Int] = [:]
         for helper in GameCatalog.helpers {
-            helpers[helper.id] = max(0, state.helperCounts[helper.id] ?? 0)
+            helpers[helper.id] = min(max(0, state.helperCounts[helper.id] ?? 0), 1_000_000)
         }
         state.helperCounts = helpers
 
@@ -232,8 +232,9 @@ struct GameState: Codable, Equatable {
 
         // Upgrades: known IDs only, no duplicates.
         state.ownedUpgradeIDs = Set(state.ownedUpgradeIDs).filter { UpgradeCatalog.upgrade(id: $0) != nil }.sorted()
-        state.lifetimeTaps = max(0, state.lifetimeTaps)
-        state.lifetimeHandNails = max(0, state.lifetimeHandNails)
+        state.lifetimeTaps = min(max(0, state.lifetimeTaps), GameNumber.ceiling)
+        state.saveEpoch = min(state.saveEpoch, GameNumber.ceiling)
+        state.lifetimeHandNails = min(max(0, state.lifetimeHandNails), GameNumber.ceiling)
         state.gameStartedAt = min(state.gameStartedAt, state.runStartedAt)
 
         // Bound credited TX list.
@@ -473,7 +474,7 @@ final class GameModel {
 
     var nailsPerHit: Int {
         let base = Double(GameCatalog.handle(at: state.handleTier).nailsPerHit)
-        return max(1, Int((base * productionMultiplier + nailsPerSecond * modifiers.swingFromCrew).rounded()))
+        return max(1, GameNumber.int((base * productionMultiplier + nailsPerSecond * modifiers.swingFromCrew).rounded()))
     }
 
     /// The crew's usual speed, so Store previews don't jump during a Foreman Rush.
@@ -535,9 +536,9 @@ final class GameModel {
     @discardableResult
     func hammer(times: Int = 1) -> HammerResult {
         guard times > 0 else { return .none }
-        let nails = nailsPerHit * times
+        let nails = GameNumber.multiply(nailsPerHit, times)
         state.lifetimeTaps += times
-        state.lifetimeHandNails += nails
+        state.lifetimeHandNails = GameNumber.add(state.lifetimeHandNails, nails)
         return applyNails(nails)
     }
 
@@ -547,8 +548,8 @@ final class GameModel {
         guard delta > 0, nailsPerSecond > 0 else {
             return .none
         }
-        nailRemainder += nailsPerSecond * delta
-        let whole = Int(nailRemainder)
+        nailRemainder = min(nailRemainder + nailsPerSecond * delta, Double(GameNumber.ceiling))
+        let whole = GameNumber.int(nailRemainder)
         guard whole > 0 else {
             return .none
         }
@@ -566,9 +567,9 @@ final class GameModel {
         var completed: [JobDefinition] = []
         var bucks = amount
 
-        state.totalNailsHammered += amount
-        state.runNailsHammered += amount
-        state.builderBucks += amount
+        state.totalNailsHammered = GameNumber.add(state.totalNailsHammered, amount)
+        state.runNailsHammered = GameNumber.add(state.runNailsHammered, amount)
+        state.builderBucks = GameNumber.add(state.builderBucks, amount)
 
         while remaining > 0 {
             guard let job = currentJob else {
@@ -583,8 +584,8 @@ final class GameModel {
             } else {
                 remaining -= needed
                 completed.append(job)
-                bucks += job.builderBucksReward
-                state.builderBucks += job.builderBucksReward
+                bucks = GameNumber.add(bucks, job.builderBucksReward)
+                state.builderBucks = GameNumber.add(state.builderBucks, job.builderBucksReward)
                 recordLifetimeJobCompletion(job)
                 state.currentJobIndex += 1
                 state.currentJobProgress = 0
@@ -739,8 +740,10 @@ final class GameModel {
 
     /// What a Builder Bucks Golden Nail pays right now.
     var goldenNailBurst: Int {
-        Int((nailsPerSecondBeforeForemanRush * Phase3Catalog.goldenNailBurstSeconds).rounded())
-            + nailsPerHit * Phase3Catalog.goldenNailBurstSwings
+        GameNumber.add(
+            GameNumber.int((nailsPerSecondBeforeForemanRush * Phase3Catalog.goldenNailBurstSeconds).rounded()),
+            GameNumber.multiply(nailsPerHit, Phase3Catalog.goldenNailBurstSwings)
+        )
     }
 
     func pruneActiveEvents(now: Date = Date()) {
@@ -758,7 +761,7 @@ final class GameModel {
         }
         state.lifetimeGoldenNailsCaught += 1
         if case .builderBucksBurst(let amount) = result {
-            state.builderBucks += amount
+            state.builderBucks = GameNumber.add(state.builderBucks, amount)
         }
         notify()
         return result
@@ -877,7 +880,7 @@ final class GameModel {
             }
         }
         // The listed amount is kept for the next house. Any extra is for this one.
-        state.builderBucks += crateValue(amount)
+        state.builderBucks = GameNumber.add(state.builderBucks, crateValue(amount))
         state.purchasedBuilderBucks += amount
         notify()
         return true
@@ -886,7 +889,7 @@ final class GameModel {
     /// A crate pays its listed amount, or a matching stretch of crew work when that is worth more,
     /// so a paid crate never turns into pocket change late in the game.
     func crateValue(_ listed: Int) -> Int {
-        max(listed, Int((nailsPerSecondBeforeForemanRush * Double(listed) * GameCatalog.crateSecondsPerBuck).rounded()))
+        max(listed, GameNumber.int((nailsPerSecondBeforeForemanRush * Double(listed) * GameCatalog.crateSecondsPerBuck).rounded()))
     }
 
     func hasCredited(transactionID: String) -> Bool {

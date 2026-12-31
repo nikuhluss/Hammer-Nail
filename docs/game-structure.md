@@ -26,7 +26,7 @@ shows between them.
 | Build | The nail, Golden Nails, the sawdust pile | `GameViewController` |
 | Store | Crew, Upgrades, Supplies | `StoreViewController`, `ShopViewController` |
 | Houses | The house being built, what finishing it gives, what starts over | `HousesViewController` |
-| More | Stats, looks, settings, save codes, start over, Test Workshop | `MoreViewController` |
+| More | Stats, looks, settings, save codes, start over, Practice Workshop | `MoreViewController` |
 
 Stats open as a sheet (`StatsViewController`).
 
@@ -61,5 +61,5 @@ Run `PacingSimulationTests` after any change to a price or an output.
 | Paid Builder Bucks and purchases | Kept | Kept |
 | Settings and wall colour | Kept | Kept |
 
-The Test Workshop is a separate save. It sends nothing to Game Center, and Builder Bucks bought
+The Practice Workshop is a separate save. It sends nothing to Game Center, and Builder Bucks bought
 there go to the live save.

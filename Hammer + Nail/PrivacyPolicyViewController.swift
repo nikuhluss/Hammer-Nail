@@ -493,13 +493,8 @@ final class SettingsViewController: UIViewController {
     private func restorePurchases() {
         guard let storeManager else { return }
         restoreRow.setBusy(true)
-        var failure: String?
-        let observer = NotificationCenter.default.addObserver(forName: .purchasesUpdated, object: nil, queue: nil) { note in
-            if let error = note.userInfo?["restoreError"] as? String { failure = error }
-        }
         Task { @MainActor in
-            await storeManager.restorePurchases()
-            NotificationCenter.default.removeObserver(observer)
+            let failure = await storeManager.restorePurchases()
             self.restoreRow.setBusy(false)
             if let failure {
                 self.showAlert(title: "Couldn't Restore Purchases", message: failure)

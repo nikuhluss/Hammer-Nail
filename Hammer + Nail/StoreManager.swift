@@ -46,7 +46,7 @@ enum ShopCatalogMessaging {
         case .loaded:
             return nil
         case .emptyCatalog:
-            return "The App Store hasn’t returned any in-app purchases for this build yet. That usually means products are still being created or propagating in App Store Connect — not a problem with your internet connection. You can Retry or Restore Purchases anytime."
+            return "The App Store didn’t send any items just now. Tap Retry in a moment. Anything you already bought is safe."
         case .failed(let message, let offline):
             if offline {
                 return "Connect to the internet, then tap Retry. Restore Purchases is available once you’re back online."
@@ -157,7 +157,7 @@ class StoreManager: ObservableObject {
     private let purchasedIDsKey = "purchasedProductIDs"
 
     /// Optional sink so GameViewController can credit Builder Bucks without racing notifications.
-    var onConsumablePurchase: ((String, Int, String) -> Void)?
+    var onConsumablePurchase: (@MainActor (String, Int, String) -> Void)?
 
     init() {
         updates = observeTransactionUpdates()
@@ -241,25 +241,24 @@ class StoreManager: ObservableObject {
             return nil
         case .pending:
             print("Purchase pending for \(product.id)...")
-            return nil
+            throw StoreError.pendingApproval
         @unknown default:
             return nil
         }
     }
 
+    /// Returns what went wrong, or nil once everything is back.
     @MainActor
-    func restorePurchases() async {
+    @discardableResult
+    func restorePurchases() async -> String? {
         do {
             try await AppStore.sync()
             await updatePurchasedStatus()
             NotificationCenter.default.post(name: .purchasesUpdated, object: nil)
+            return nil
         } catch {
             print("Restore purchases failed: \(error.localizedDescription)")
-            NotificationCenter.default.post(
-                name: .purchasesUpdated,
-                object: nil,
-                userInfo: ["restoreError": error.localizedDescription]
-            )
+            return error.localizedDescription
         }
     }
 
@@ -307,6 +306,8 @@ class StoreManager: ObservableObject {
         let productID = transaction.productID
 
         if ProductIDs.consumableIDs.contains(productID) {
+            // A refunded crate must never pay out.
+            guard transaction.revocationDate == nil else { return }
             // Same grant map that drives Shop row copy (`ShopProductCopy.builderBucksGrant`).
             let bucks = ShopProductCopy.builderBucksGrant(forProductID: productID) ?? 0
             let txID = String(transaction.id)
@@ -366,11 +367,15 @@ class StoreManager: ObservableObject {
 
 enum StoreError: LocalizedError {
     case failedVerification
+    /// Ask to Buy, or a payment the bank still has to confirm.
+    case pendingApproval
 
     var errorDescription: String? {
         switch self {
         case .failedVerification:
             return "Purchase could not be verified."
+        case .pendingApproval:
+            return "Waiting for approval. Your item arrives as soon as it goes through."
         }
     }
 }

@@ -568,9 +568,6 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
     }
 
     @objc private func handlePurchasesUpdated(_ notification: Notification) {
-        if let error = notification.userInfo?["restoreError"] as? String {
-            showErrorAlert(title: "Restore Failed", message: error)
-        }
         purchaseInProgressID = nil
         applyCatalogState(storeManager.catalogLoadState)
     }
@@ -591,12 +588,12 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
     @objc private func restoreTapped() {
         activityIndicator.startAnimating()
         Task {
-            await storeManager.restorePurchases()
+            let failure = await storeManager.restorePurchases()
             await MainActor.run {
                 self.activityIndicator.stopAnimating()
                 self.showErrorAlert(
-                    title: "Restore Complete",
-                    message: ShopRowCopy.restoreCompleteMessage()
+                    title: failure == nil ? "Restore Complete" : "Couldn't Restore Purchases",
+                    message: failure ?? ShopRowCopy.restoreCompleteMessage()
                 )
                 self.applyCatalogState(self.storeManager.catalogLoadState)
             }
@@ -715,7 +712,7 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
             isConsumable: isConsumable,
             featured: featured
         ) { [weak self] in
-            self?.purchase(product: product, at: indexPath, cell: cell)
+            self?.purchase(product: product, cell: cell)
         }
 
         if product.id == purchaseInProgressID {
@@ -725,7 +722,7 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
         return cell
     }
 
-    private func purchase(product: Product, at indexPath: IndexPath, cell: ProductCell) {
+    private func purchase(product: Product, cell: ProductCell) {
         purchaseInProgressID = product.id
         cell.showProcessing()
 
@@ -735,15 +732,19 @@ final class ShopViewController: UIViewController, UITableViewDataSource, UITable
                 await MainActor.run {
                     if transaction == nil {
                         self.purchaseInProgressID = nil
-                        self.tableView.reloadRows(at: [indexPath], with: .none)
+                        self.tableView.reloadData()
                     }
                     // Success UI updates arrive via notifications.
                 }
             } catch {
                 await MainActor.run {
                     self.purchaseInProgressID = nil
-                    self.tableView.reloadRows(at: [indexPath], with: .none)
-                    self.showErrorAlert(message: "Purchase failed. Please try again.")
+                    self.tableView.reloadData()
+                    if case StoreError.pendingApproval = error {
+                        self.showErrorAlert(title: "Purchase Pending", message: error.localizedDescription)
+                    } else {
+                        self.showErrorAlert(title: "Purchase Didn't Go Through", message: "You weren't charged by the game. Please try again.")
+                    }
                 }
             }
         }

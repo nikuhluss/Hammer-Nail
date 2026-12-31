@@ -126,7 +126,7 @@ enum NextGoalAdvisor {
 
     /// The tips for finished jobs, for the banner.
     static func bannerBucks(_ jobs: [JobDefinition]) -> Int {
-        jobs.reduce(0) { $0 + $1.builderBucksReward }
+        jobs.reduce(0) { GameNumber.add($0, $1.builderBucksReward) }
     }
 
     private static func progressToward(cost: Int, have: Int) -> Double {

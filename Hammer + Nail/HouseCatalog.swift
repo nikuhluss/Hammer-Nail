@@ -22,8 +22,9 @@ enum HouseCatalog {
     static let nailMultiplier = 2
     /// After the houses below, each one takes this many times the nails of the one before.
     static let laterNailGrowth: Double = 4
-    static let nailCap: Double = 1e17
-    /// Keeps numbers inside `Int` on odd saves. Far past anything playable.
+    /// High enough that each later house really does take longer than the one before.
+    static let nailCap = Double(GameNumber.ceiling)
+    /// The last house there is. Months of play away.
     static let maximumHouses = 40
 
     /// Drawn in this order, then around again. Only the first time through brings a new gift.
@@ -92,7 +93,7 @@ struct HouseProgress: Equatable {
     }
 
     var house: HouseDefinition { HouseCatalog.house(at: built) }
-    var isDone: Bool { nails >= nailsRequired }
+    var isDone: Bool { nails >= nailsRequired && built < HouseCatalog.maximumHouses }
     var nailsLeft: Int { max(0, nailsRequired - nails) }
     /// 0...1, how much of the house is drawn in color.
     var fraction: Double { min(1, Double(nails) / Double(max(1, nailsRequired))) }

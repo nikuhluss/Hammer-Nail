@@ -413,10 +413,8 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         NotificationCenter.default.addObserver(self, selector: #selector(handleHammerSideDidChange(_:)), name: .hammerSideDidChange, object: nil)
 
         storeManager.onConsumablePurchase = { [weak self] _, bucks, transactionID in
-            guard let self else { return }
-            DispatchQueue.main.async {
-                self.creditCrate(bucks, transactionID: transactionID)
-            }
+            // Saved before StoreKit is told the purchase is finished, so a paid crate can't be lost.
+            self?.creditCrate(bucks, transactionID: transactionID)
         }
 
         updateAvailableColors()
@@ -1525,7 +1523,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         if bucks > 0 { creditCrate(bucks, transactionID: txID) }
     }
 
-    /// Paid Builder Bucks always go to the live save, even from inside the Test Workshop.
+    /// Paid Builder Bucks always go to the live save, even from inside the Practice Workshop.
     private func creditCrate(_ bucks: Int, transactionID: String?) {
         guard GamePersistence.channel == .live else {
             GamePersistence.creditLiveSave(builderBucks: bucks, transactionID: transactionID)

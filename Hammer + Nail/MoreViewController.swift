@@ -2,7 +2,7 @@
 //  MoreViewController.swift
 //  Hammer + Nail
 //
-//  The More tab: stats, settings, looks, save tools, and the Test Workshop switch.
+//  The More tab: stats, settings, looks, save tools, and the Practice Workshop switch.
 //
 
 import UIKit
@@ -38,7 +38,7 @@ final class MoreViewController: PageViewController {
         save.add(wipe)
         column.addArrangedSubview(save)
 
-        let channel = PageCard(title: "Workshop", detail: "The Test Workshop is a separate save for trying things out. It never touches your live game, iCloud, or Game Center.")
+        let channel = PageCard(title: "Practice Workshop", detail: "A separate save for trying things out. It never touches your own game.")
         DesignChrome.styleSegmentedControl(channelControl)
         channelControl.accessibilityIdentifier = "more.channel"
         channelControl.heightAnchor.constraint(greaterThanOrEqualToConstant: JobsiteLayout.minimumTarget).isActive = true

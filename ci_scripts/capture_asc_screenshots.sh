@@ -138,6 +138,12 @@ if ! xcrun simctl list devicetypes | grep -q "iPad-Pro-13-inch-M5"; then
   fi
 fi
 
+# The real-money shelf, for the App Review picture on each in-app purchase.
+if [[ "${CAPTURE_SUPPLIES:-false}" == "true" ]]; then
+  run_on_device "$IPHONE_NAME" "$IPHONE_TYPE" "$OUT_ROOT/supplies" testCaptureSupplies
+  exit
+fi
+
 # The other screens, for checking a design. They never go to the App Store.
 if [[ "${CAPTURE_EXTRAS:-false}" == "true" ]]; then
   run_on_device "$IPHONE_NAME" "$IPHONE_TYPE" "$OUT_ROOT/extras" testCaptureDesignSystemExtras \

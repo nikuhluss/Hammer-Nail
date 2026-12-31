@@ -17,7 +17,7 @@ enum NailProgressDepth {
     /// Nails per visible nail once every job is done. Scales with output so that each hit or
     /// helper tick is a small step; a fixed length would wrap and make the nail appear to rise.
     static func cycleNails(nailsPerHit: Int, nailsPerSecond: Double) -> Int {
-        max(minimumCycleNails, nailsPerHit * 12, Int((nailsPerSecond * 3).rounded(.up)))
+        max(minimumCycleNails, GameNumber.multiply(nailsPerHit, 12), GameNumber.int((nailsPerSecond * 3).rounded(.up)))
     }
 
     /// 0…1 progress for the visible nail, including a looping cycle when every job is done.
