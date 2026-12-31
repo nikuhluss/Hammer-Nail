@@ -196,7 +196,7 @@ final class HousesViewController: PageViewController {
         scene.show(progress)
         set(titleLabel, progress.house.name)
         bar.progress = Float(progress.fraction)
-        set(countLabel, progress.isDone ? "Finished!" : "\(short(progress.nailsLeft)) nails to go")
+        set(countLabel, progress.isDone ? "Finished!" : "\(ShortNumberFormatter.words(progress.nailsLeft)) nails to go")
         bar.isHidden = progress.isDone
         startButton.isHidden = !progress.isDone
         // Nothing to weigh up until there is a choice to make.
@@ -212,13 +212,13 @@ final class HousesViewController: PageViewController {
             }
             nailsTile.show(
                 "×\(short(progress.nailsCountNow)) → ×\(short(progress.nailsCountNext))", "Every nail",
-                spoken: "Every nail counts as \(progress.nailsCountNext) instead of \(progress.nailsCountNow)"
+                spoken: "Every nail counts as \(ShortNumberFormatter.spoken(progress.nailsCountNext)) instead of \(ShortNumberFormatter.spoken(progress.nailsCountNow))"
             )
         }
         for (tile, loss, name) in [
             (bucksTile, progress.bucks, "Bucks"), (crewTile, progress.crew, "Crew"), (upgradesTile, progress.upgrades, "Upgrades")
         ] {
-            tile.show("\(short(loss.now)) → \(short(loss.after))", name, spoken: "\(name) go from \(short(loss.now)) to \(short(loss.after))")
+            tile.show("\(short(loss.now)) → \(short(loss.after))", name, spoken: "\(name) go from \(ShortNumberFormatter.spoken(loss.now)) to \(ShortNumberFormatter.spoken(loss.after))")
         }
     }
 

@@ -37,6 +37,14 @@ enum StatsReport {
         return rows
     }
 
+    /// What the short units stand for, as far as counts can go.
+    static let bigNumbers: [Row] = {
+        let units = ShortNumberFormatter.units.prefix(6)
+        return zip(units, [nil] + units.map(Optional.some)).map { unit, smaller in
+            Row(label: "1\(unit.short)", value: "1 \(unit.name) = 1,000\(smaller?.short ?? "")")
+        }
+    }()
+
     /// Every multiplier on all nails, then the product.
     static func multipliers(model: GameModel) -> [Row] {
         var rows = model.modifiers.productionLines.map { Row(label: $0.label, value: times($0.multiplier)) }
@@ -116,6 +124,10 @@ final class StatsViewController: PageViewController {
 
         let numbers = PageCard(title: "Numbers")
         numbers.add(general)
+        let key = PageCard(title: "Big numbers", detail: "Each one is a thousand of the one before.")
+        let units = StatsTable()
+        units.show(StatsReport.bigNumbers)
+        key.add(units)
         let boosts = PageCard(title: "Multipliers", detail: "What every nail is multiplied by.")
         boosts.add(multipliers)
 
@@ -141,7 +153,7 @@ final class StatsViewController: PageViewController {
             DesignChrome.styleProgressBar(bar)
             bar.heightAnchor.constraint(equalToConstant: 8).isActive = true
         }
-        [numbers, boosts, upgrades, marks].forEach(column.addArrangedSubview)
+        [numbers, key, boosts, upgrades, marks].forEach(column.addArrangedSubview)
         refresh()
     }
 

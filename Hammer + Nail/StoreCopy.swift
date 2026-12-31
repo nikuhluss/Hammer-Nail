@@ -37,13 +37,13 @@ enum StoreCopy {
         guard totalCost != Int.max else { return "Can't afford \(name). The price is out of reach" }
         if wallet < totalCost {
             let shortfall = totalCost - wallet
-            return "Can't afford \(name). Need \(ShopProductCopy.formatExactCount(shortfall)) more Builder Bucks"
+            return "Can't afford \(name). Need \(ShortNumberFormatter.spoken(shortfall)) more Builder Bucks"
         }
         switch buyQuantity {
         case .one:
-            return "Hire \(name) for \(ShopProductCopy.formatExactCount(totalCost)) Builder Bucks"
+            return "Hire \(name) for \(ShortNumberFormatter.spoken(totalCost)) Builder Bucks"
         case .ten, .hundred, .max:
-            return "Hire \(quantity) \(name) for \(ShopProductCopy.formatExactCount(totalCost)) Builder Bucks"
+            return "Hire \(quantity) \(name) for \(ShortNumberFormatter.spoken(totalCost)) Builder Bucks"
         }
     }
 
@@ -56,9 +56,9 @@ enum StoreCopy {
     static func buySpokenTitle(itemName: String, cost: Int, wallet: Int) -> String {
         if wallet < cost {
             let shortfall = cost - wallet
-            return "Can't afford \(itemName). Need \(ShopProductCopy.formatExactCount(shortfall)) more Builder Bucks"
+            return "Can't afford \(itemName). Need \(ShortNumberFormatter.spoken(shortfall)) more Builder Bucks"
         }
-        return "Buy \(itemName) for \(ShopProductCopy.formatExactCount(cost)) Builder Bucks"
+        return "Buy \(itemName) for \(ShortNumberFormatter.spoken(cost)) Builder Bucks"
     }
 
     /// Hint under a `???` row.

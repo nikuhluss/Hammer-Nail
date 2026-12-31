@@ -690,7 +690,7 @@ final class GameModel {
                 return PurchaseResult(success: false, message: "Need more Builder Bucks for \(helper.name).")
             }
             let label = quantity == .one ? helper.name : "\(quote.quantity)× \(helper.name)"
-            return PurchaseResult(success: false, message: "Need \(quote.totalCost) Builder Bucks for \(label).")
+            return PurchaseResult(success: false, message: "Need \(ShortNumberFormatter.words(quote.totalCost)) Builder Bucks for \(label).")
         }
 
         spendBuilderBucks(quote.totalCost)
@@ -791,7 +791,7 @@ final class GameModel {
     /// What an upgrade does, in the player's own numbers.
     func effectLine(of item: StoreUpgradeItem) -> String {
         switch item {
-        case .handle(let handle): return "\(handle.nailsPerHit) nails per hit"
+        case .handle(let handle): return "\(ShortNumberFormatter.string(handle.nailsPerHit)) nails per hit"
         case .upgrade(let upgrade): 
             return upgrade.effectLine(
                 crewPerSecond: nailsPerSecondBeforeForemanRush,

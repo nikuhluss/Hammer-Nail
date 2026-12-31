@@ -264,7 +264,7 @@ enum StoreUpgradeItem: Equatable {
     /// What it does in general, for upgrades already owned.
     var summary: String {
         switch self {
-        case .handle(let handle): return "\(handle.nailsPerHit) nails per hit"
+        case .handle(let handle): return "\(ShortNumberFormatter.string(handle.nailsPerHit)) nails per hit"
         case .upgrade(let upgrade): return upgrade.summary
         }
     }

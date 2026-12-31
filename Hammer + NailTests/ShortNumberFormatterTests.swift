@@ -19,22 +19,38 @@ struct ShortNumberFormatterTests {
         #expect(ShortNumberFormatter.string(3_400_000_000_000) == "3.4T")
     }
 
-    @Test func letterLadderScalesBeyondTrillion() {
-        // 1e15 → next tier after T (1e12) is 1e15 → 1aa
-        #expect(ShortNumberFormatter.string(1_000_000_000_000_000) == "1aa")
-        // 1e18 → 1ab
-        #expect(ShortNumberFormatter.string(1_000_000_000_000_000_000) == "1ab")
+    @Test func unitsAreRealNamesAllTheWayUp() {
+        #expect(ShortNumberFormatter.string(1_000_000_000_000_000) == "1Qa")
+        #expect(ShortNumberFormatter.string(GameNumber.ceiling) == "4Qi")
+        #expect(ShortNumberFormatter.string(1.5e21) == "1.5Sx")
+        #expect(ShortNumberFormatter.string(1e33) == "1Dc")
+        #expect(ShortNumberFormatter.words(GameNumber.ceiling) == "4 quintillion")
+        let units = ShortNumberFormatter.units
+        #expect(Set(units.map(\.short)).count == units.count && Set(units.map(\.name)).count == units.count)
     }
 
-    @Test func hugeDoublesNeverOverflowOrEmpty() {
-        let huge = ShortNumberFormatter.string(1e30)
-        #expect(!huge.isEmpty)
-        #expect(huge.count <= 8)
-        #expect(huge.last?.isLetter == true || huge.contains(where: \.isLetter))
+    @Test func amountsAreNeverRoundedUp() {
+        #expect(ShortNumberFormatter.string(999.7) == "999")
+        #expect(ShortNumberFormatter.string(999_999) == "999K")
+        #expect(ShortNumberFormatter.string(999_999_999_999_999) == "999T")
+        #expect(ShortNumberFormatter.string(1_999_999) == "1.99M")
+        // Exact values must survive the cut.
+        for hundredths in 100...999 {
+            let expected = Double(hundredths) / 100
+            #expect(Double(ShortNumberFormatter.string(hundredths * 10).dropLast()) == expected)
+        }
+    }
 
-        let bigger = ShortNumberFormatter.string(1e45)
-        #expect(!bigger.isEmpty)
-        #expect(bigger.count <= 10)
+    @Test func theWalletShowsEveryBuckThenThreeDecimals() {
+        #expect(ShortNumberFormatter.wallet(0) == "0")
+        #expect(ShortNumberFormatter.wallet(999_999) == "999,999")
+        #expect(ShortNumberFormatter.wallet(1_000_000) == "1.000 million")
+        #expect(ShortNumberFormatter.wallet(761_234_567_890_123) == "761.234 trillion")
+    }
+
+    @Test func hugeDoublesStayReadable() {
+        #expect(ShortNumberFormatter.string(1e30) == "1No")
+        #expect(ShortNumberFormatter.string(1e36) == "1000Dc")
     }
 
     @Test func ratesAndProgressStayShort() {
@@ -47,7 +63,8 @@ struct ShortNumberFormatterTests {
         #expect(ConstructionTheme.formatNailsPerSecond(1_150) == ShortNumberFormatter.string(1_150))
     }
 
-    @Test func spokenKeepsFullPrecision() {
+    @Test func spokenSwitchesToWords() {
         #expect(ShortNumberFormatter.spoken(12_500) == "12,500")
+        #expect(ShortNumberFormatter.spoken(45_600_000) == "45.6 million")
     }
 }

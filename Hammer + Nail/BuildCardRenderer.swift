@@ -143,10 +143,10 @@ enum BuildCardRenderer {
         let width: CGFloat = 420, gap: CGFloat = 24, height: CGFloat = 132
         let left = (rect.width - width * 2 - gap) / 2
         let tiles: [(String, String, UIColor)] = [
-            ("Lifetime nails", format(snapshot.totalNails), DesignPalette.honeyWash),
+            ("Lifetime nails", ShortNumberFormatter.words(snapshot.totalNails), DesignPalette.honeyWash),
             ("Trophy Shelf", "\(snapshot.trophyCount)/\(snapshot.trophyTotal)", DesignPalette.sageWash),
-            ("Houses finished", format(snapshot.housesBuilt), DesignPalette.blueprintWash),
-            ("Crew", format(snapshot.crewSize), DesignPalette.orangeWash)
+            ("Houses finished", ShortNumberFormatter.words(snapshot.housesBuilt), DesignPalette.blueprintWash),
+            ("Crew", ShortNumberFormatter.words(snapshot.crewSize), DesignPalette.orangeWash)
         ]
         for (index, tile) in tiles.enumerated() {
             let box = CGRect(x: left + CGFloat(index % 2) * (width + gap), y: 650 + CGFloat(index / 2) * (height + gap), width: width, height: height)
@@ -170,12 +170,6 @@ enum BuildCardRenderer {
 
     private static func drawFooter(in rect: CGRect) {
         text("Built with pride", in: CGRect(x: 100, y: rect.height - 140, width: rect.width - 200, height: 40), size: 26, weight: .bold, color: DesignPalette.orangeInk)
-    }
-
-    private static func format(_ value: Int) -> String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        return formatter.string(from: NSNumber(value: value)) ?? "\(value)"
     }
 }
 

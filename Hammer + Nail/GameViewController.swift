@@ -1919,10 +1919,10 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         let state = gameModel.state
         let bucksLabel = header.bucksLabel
         let rateLabel = header.rateLabel
-        bucksLabel.text = ShortNumberFormatter.string(state.builderBucks)
+        bucksLabel.text = ShortNumberFormatter.wallet(state.builderBucks)
         bucksLabel.accessibilityLabel = "\(ShortNumberFormatter.spoken(state.builderBucks)) Builder Bucks"
-        rateLabel.text = "\(ShortNumberFormatter.rate(gameModel.nailsPerSecond)) · \(ShortNumberFormatter.string(gameModel.nailsPerHit))/hit"
-        rateLabel.accessibilityLabel = "\(ShortNumberFormatter.rate(gameModel.nailsPerSecond)) idle, \(gameModel.nailsPerHit) per hit"
+        rateLabel.text = "\(ShortNumberFormatter.string(gameModel.nailsPerSecond)) nails/s · \(ShortNumberFormatter.string(gameModel.nailsPerHit)) per hit"
+        rateLabel.accessibilityLabel = "\(ShortNumberFormatter.spoken(GameNumber.int(gameModel.nailsPerSecond))) nails per second, \(ShortNumberFormatter.spoken(gameModel.nailsPerHit)) per hit"
 
         if let job = gameModel.currentJob {
             let count = ShortNumberFormatter.progress(
@@ -2309,7 +2309,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             handleColor: handle
         )
         let image = BuildCardRenderer.render(snapshot)
-        let caption = "I've driven \(gameModel.state.totalNailsHammered) nails in Hammer! — here's my Workshop Build Card!"
+        let caption = "I've driven \(ShortNumberFormatter.words(gameModel.state.totalNailsHammered)) nails in Hammer! — here's my Workshop Build Card!"
         var fileURL: URL?
         if let data = image.pngData() {
             let url = FileManager.default.temporaryDirectory
