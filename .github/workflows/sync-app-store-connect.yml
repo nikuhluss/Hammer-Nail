@@ -13,6 +13,11 @@ on:
       - 'site/**'
   workflow_dispatch:
     inputs:
+      audit:
+        description: "Only report what the listing still needs. Changes nothing"
+        required: false
+        type: boolean
+        default: false
       dry_run:
         description: "Preview creates/updates without writing to App Store Connect"
         required: false
@@ -131,7 +136,9 @@ jobs:
         run: |
           set -euo pipefail
           EXTRA_ARGS=()
-          if [[ "${{ inputs.dry_run }}" == "true" ]]; then
+          if [[ "${{ inputs.audit }}" == "true" ]]; then
+            EXTRA_ARGS+=(--audit --dry-run)
+          elif [[ "${{ inputs.dry_run }}" == "true" ]]; then
             EXTRA_ARGS+=(--dry-run)
             echo "Running in dry-run mode (no POST/PATCH/PUT/DELETE writes)."
           else

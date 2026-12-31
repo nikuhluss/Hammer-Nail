@@ -1364,6 +1364,7 @@ def run_sync(
     skip_presubmission: bool = False,
     skip_screenshots: bool = False,
     screenshots_dir: Optional[Path] = None,
+    audit: bool = False,
 ) -> int:
     products = load_products(storekit_path)
     if len(products) != 13:
@@ -1401,6 +1402,11 @@ def run_sync(
     print(f"App ID:    {app_id}")
     print(f"App Store name:     {APP_STORE_NAME} ({len(APP_STORE_NAME)} chars)")
     print(f"App Store subtitle: {APP_STORE_SUBTITLE} ({len(APP_STORE_SUBTITLE)} chars)")
+
+    if audit:
+        import asc_audit
+
+        return asc_audit.run_audit(client, app_id)
 
     existing = fetch_existing_iaps(client, app_id)
     print(f"Existing IAPs fetched: {len(existing)}")
@@ -1475,6 +1481,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         skip_presubmission=args.skip_presubmission,
         skip_screenshots=args.skip_screenshots,
         screenshots_dir=args.screenshots_dir,
+        audit=args.audit,
     )
 
 
