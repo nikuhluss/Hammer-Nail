@@ -90,7 +90,7 @@ The words are in `ci_scripts/asc_listing.json`. Pictures are in `asc_achievement
 | Paid Apps Agreement, bank and tax forms | **Business**. Purchases can't be sold until it says Active. |
 | App Privacy answers | **App Privacy**, using the table above, then **Publish**. |
 | Content rights | **App Information**. |
-| Copyright and App Review contact (name, phone, email) | The **1.0** version page. |
+| App Review contact (name, phone, email) | The **1.0** version page. Never put these in this public repo. |
 | Try the build on a real iPhone | TestFlight. |
 
 ---

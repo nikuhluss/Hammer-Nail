@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Fills in everything App Review needs, attaches a build, and gathers it into one submission.
 
-The words live in asc_listing.json. Contact details, copyright, content rights and the App
-Privacy answers are the owner's to give, so they are never set here. Nothing goes to Apple
+The words live in asc_listing.json. Content rights and the App Privacy answers are the owner's
+to give, so they are never set here. Neither are the App Review contact details: this repo and
+its logs are public. Nothing goes to Apple
 for review unless `submit` is asked for by name.
 """
 
@@ -296,6 +297,7 @@ def run_launch(client: sync.ASCClient, app_id: str, *, build: str = "", gather_i
     print("\n== Listing")
     step("categories", lambda: set_categories(client, app_id, listing))
     step("description, keywords, promo", lambda: set_words(client, version, listing))
+    step("copyright", lambda: patch_changes(client, version, {"copyright": listing["copyright"]}))
     step("review notes", lambda: set_review_notes(client, version, listing))
     print("\n== In-app purchases")
     territories = app_territories(client, app_id)
