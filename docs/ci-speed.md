@@ -28,15 +28,15 @@ The launch-prep branch `claude/youthful-lovelace-yo7acm` adds a live-board UI te
 4. **Skip macOS when the app cannot have changed.** Docs, `site/`, Markdown, and App Store image folders set `needs_macos=false`. The macOS job is skipped, and a skipped required check counts as success. Pushes to `main` always run Xcode.
 5. **Still one macOS job per code change.** Build and test stay on the same runner. Splitting them would ask GitHub for a second scarce Mac.
 
-Local measurement with the new test flags: unit-test execution fell from **112 s to 37 s** (`./ci_scripts/fast_check.sh test`, 49 s wall including the incremental rebuild). Serial and parallel test runs were within 2 s of each other, so CI leaves the scheme’s parallel setting alone.
+Local measurement with the new test flags: unit-test execution fell from **112 s to 37 s** (`./ci_scripts/fast_check.sh test`, 49 s wall including the incremental rebuild). On the hosted `macos-latest` runner the same flags did not shorten the unit-test step: run `52923226106` spent 5 min 41 s there, including 255 s of test execution, versus 4 min 41 s–5 min 10 s and about 209 s of test execution before. The layout suites still dominate that step, and runner speed varies. Serial and parallel test runs were within 2 s of each other locally, so CI leaves the scheme’s parallel setting alone.
 
 ## Before / after
 
 | Path | Before | After (expected) |
 |------|--------|------------------|
-| Typical app pull request, runner assigned immediately | ~6–7 min wall, 1 macOS job | Ubuntu tooling finished in 7 s on the first pull-request run. The macOS unit-test step was still about 5 min on that runner; the Release build then failed because `-enableCodeCoverage` is test-only. The follow-up commit uses `ENABLE_CODE_COVERAGE=NO` for the Release build. |
-| Docs / screenshot-only pull request | Full macOS job, ~6–11 min plus queue | Ubuntu only |
-| Merge to `main` Release, runners free | CI ~6–7 min in parallel with Release validate ~6–7 min, then archive ~3.5 min | Same job count and TestFlight flow; validate uses the faster test flags. Release cannot run from this branch, so that number is estimated from the same flags. |
+| Typical app pull request | Baseline assigned job ~6–7 min; unit tests 4 min 41 s–5 min 10 s; Release build 60–73 s | Run `52923226106` on `6cd7f33`: Ubuntu tooling 8 s, then macOS job 7 min 8 s after a 5 min queue. Unit tests 5 min 41 s, Release build 73 s. App-PR macOS time stayed in the same range as before. |
+| Docs / screenshot-only pull request | Full macOS job, ~6–11 min plus queue | Ubuntu only, about 8 s. Not separately timed on GitHub; the path check is covered by `ci_scripts/test_needs_macos.py`. |
+| Merge to `main` Release, runners free | Latest success: validate 6 min 34 s, then archive/upload 3 min 30 s. Earlier attempts on that merge were runner-starved cancels. | Same two Release macOS jobs and the same TestFlight upload. Validate uses the shared script. Release cannot run from this branch. Estimate: validate stays about 6–7 min, archive unchanged, because the unit-test step did not get shorter on the hosted runner. |
 | Starved macOS queue | Each extra macOS job is another 15 min cancel lottery | Docs-only changes request zero Macs. Code changes still request one Mac for CI, and `main` still requests the Release jobs. Auto re-run is unchanged. |
 
 ## How to run locally
