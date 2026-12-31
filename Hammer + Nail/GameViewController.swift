@@ -635,7 +635,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         firstFrameWatcher = watcher
         scnView.delegate = watcher
         scnView.rendersContinuously = true
-        boardPhase = ProcessInfo.processInfo.arguments.contains("-OldStartup") ? .ready : .warming
+        boardPhase = .warming
     }
 
     /// The board is on screen, so bring it up to date with whatever was played meanwhile.

@@ -45,7 +45,6 @@ final class LiveBoardUITests: XCTestCase {
         let stall = app.staticTexts["board.longestStall"]
         XCTAssertTrue(stall.waitForExistence(timeout: 90), "The board never appeared")
         let seconds = try XCTUnwrap(Double(stall.label))
-        print("error: NEW STARTUP longest freeze \(seconds)")
         XCTAssertLessThan(seconds, 5, "The game froze while the board was drawing")
 
         app.buttons["Back to the Board"].tap()
@@ -55,15 +54,6 @@ final class LiveBoardUITests: XCTestCase {
         picture.name = "board"
         picture.lifetime = .keepAlways
         add(picture)
-    }
-
-    /// Temporary: the old startup under the same slow frame. Expected to fail.
-    @MainActor
-    func testComparisonOldStartup() throws {
-        let app = launch(["-SlowFirstFrame", "-OldStartup"])
-        let stall = app.staticTexts["board.longestStall"]
-        XCTAssertTrue(stall.waitForExistence(timeout: 90), "The board never appeared")
-        XCTFail("OLD STARTUP longest freeze \(stall.label)")
     }
 
     @MainActor
