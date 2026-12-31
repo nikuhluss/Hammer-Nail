@@ -25,9 +25,18 @@ final class FirstFrameWatcher: NSObject, SCNSceneRendererDelegate {
     static let framesNeeded = 3
     private var frames = 0
     private let onReady: () -> Void
+    /// Holds the render thread back until the main thread has nothing left to save. See `startBoard()`.
+    let gate = DispatchSemaphore(value: 0)
+    var isGated = false
 
     init(onReady: @escaping () -> Void) {
         self.onReady = onReady
+    }
+
+    func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
+        guard isGated else { return }
+        isGated = false
+        _ = gate.wait(timeout: .now() + 2)
     }
 
     func renderer(_ renderer: SCNSceneRenderer, willRenderScene scene: SCNScene, atTime time: TimeInterval) {
@@ -51,7 +60,7 @@ final class FirstFrameWatcher: NSObject, SCNSceneRendererDelegate {
 /// Watches what the main thread is stuck on while the first frame is held back, for `LiveBoardUITests`.
 /// A slow Mac stalls everything, so time alone can't tell a freeze from a busy machine. The call stack can.
 final class StallMeter: @unchecked Sendable {
-    static let heldFrame: TimeInterval = 20
+    static let heldFrame: TimeInterval = 12
     private static let probeEvery: TimeInterval = 0.1
     /// Written by the render thread around the held frame.
     nonisolated(unsafe) static var heldFrom: Date?

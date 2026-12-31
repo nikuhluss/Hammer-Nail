@@ -11,6 +11,7 @@ final class LiveBoardUITests: XCTestCase {
     private func launch(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-LiveBoard"] + extra
+        app.launchEnvironment["BOARD_START"] = ProcessInfo.processInfo.environment["BOARD_START"]
         app.launch()
         return app
     }

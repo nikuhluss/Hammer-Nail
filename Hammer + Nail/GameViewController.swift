@@ -642,9 +642,42 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         scnView.delegate = watcher
         scnView.rendersContinuously = true
         boardPhase = .warming
-        // Hand over every change made so far. Left for later, they would wait for the first frame.
+        // TEMPORARY: compares ways to start. Slow runs pause where a frame could sneak in.
+        let way = ProcessInfo.processInfo.environment["BOARD_START"] ?? "O"
+        func pause() { if DemoScreenshotSeed.hasSlowFirstFrame { Thread.sleep(forTimeInterval: 0.5) } }
         SCNTransaction.flush()
-        scnView.scene = scnScene
+        switch way {
+        case "D":
+            scnView.scene = scnScene
+            SCNTransaction.flush()
+            pause()
+        case "A":
+            watcher.isGated = true
+            scnView.scene = scnScene
+            pause()
+            SCNTransaction.flush()
+            DispatchQueue.main.async {
+                SCNTransaction.flush()
+                watcher.gate.signal()
+            }
+        case "B":
+            scnView.removeFromSuperview()
+            scnView.scene = scnScene
+            SCNTransaction.flush()
+            DispatchQueue.main.async { [self] in
+                view.insertSubview(scnView, at: 0)
+                NSLayoutConstraint.activate([
+                    scnView.topAnchor.constraint(equalTo: view.topAnchor),
+                    scnView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+                    scnView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                    scnView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+                ])
+                pause()
+            }
+        default:
+            scnView.scene = scnScene
+            pause()
+        }
     }
 
     /// The board is on screen, so bring it up to date with whatever was played meanwhile.
