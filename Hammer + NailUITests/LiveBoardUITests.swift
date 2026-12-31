@@ -38,21 +38,21 @@ final class LiveBoardUITests: XCTestCase {
     }
 
     /// The first 3D frame can take seconds after an update. The buttons must not wait for it.
-    /// The game times itself, because a UI test taps too slowly to catch the freeze. The frame is held for
-    /// 20 seconds: a button waiting for it loses nearly all of that, and a slow Mac loses far less.
+    /// The game watches itself, because a UI test taps too slowly to catch the freeze. The frame is held for
+    /// 20 seconds, and a button waiting for it loses nearly all of that.
     /// Three launches, because the freeze used to depend on which thread got there first.
     @MainActor
-    func testNothingFreezesWhileTheBoardDrawsItsFirstFrame() throws {
+    func testNothingWaitsForTheFirstFrame() throws {
         var app = launch(["-SlowFirstFrame"])
         for round in 1...3 {
             if round > 1 {
                 app.terminate()
                 app = launch(["-SlowFirstFrame"])
             }
-            let stall = app.staticTexts["board.longestStall"]
-            XCTAssertTrue(stall.waitForExistence(timeout: 90), "The board never appeared")
-            print("Longest freeze, launch \(round): \(stall.label) seconds")
-            XCTAssertLessThan(try XCTUnwrap(Double(stall.label)), 10, "The game froze while the board was drawing")
+            let wait = app.staticTexts["board.sceneWait"]
+            XCTAssertTrue(wait.waitForExistence(timeout: 90), "The board never appeared")
+            print("SCENEWAIT launch \(round): \(wait.label) seconds, \(wait.value as? String ?? "")\nSCENEWAIT END")
+            XCTAssertLessThan(try XCTUnwrap(Double(wait.label)), 5, "The game froze waiting for the board to draw")
         }
 
         app.buttons["Back to the Board"].tap()

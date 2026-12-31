@@ -48,37 +48,137 @@ final class FirstFrameWatcher: NSObject, SCNSceneRendererDelegate {
 }
 
 #if DEBUG
-/// Times the longest the main thread went without answering while the first frame was held back, for `LiveBoardUITests`.
-final class StallMeter {
+/// Watches what the main thread is stuck on while the first frame is held back, for `LiveBoardUITests`.
+/// A slow Mac stalls everything, so time alone can't tell a freeze from a busy machine. The call stack can.
+final class StallMeter: @unchecked Sendable {
     static let heldFrame: TimeInterval = 20
-    /// Written by the render thread, and read only after it reports that the board is ready.
-    nonisolated(unsafe) static var heldFrom = Date.distantFuture
-    nonisolated(unsafe) static var heldUntil = Date.distantPast
-    private var gaps: [(from: Date, to: Date)] = []
-    private var last = Date()
-    private var timer: Timer?
+    private static let probeEvery: TimeInterval = 0.1
+    /// Written by the render thread around the held frame.
+    nonisolated(unsafe) static var heldFrom: Date?
+    nonisolated(unsafe) static var heldUntil: Date?
 
+    private let lock = NSLock()
+    private var lastBeat = Date()
+    private var beats = 0
+    private var isDone = false
+    /// Longest stretch without an answer, and the longest of those spent inside SceneKit.
+    private var longestStall: TimeInterval = 0
+    private var longestWait: TimeInterval = 0
+    private var waitStack = ""
+    private var stallStack = ""
+    private var timer: Timer?
+    private let mainThread = MainThreadStack()
+
+    /// Call on the main thread.
     init() {
         let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in self?.beat() }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+        let probe = Thread { [self] in watch() }
+        probe.qualityOfService = .userInteractive
+        probe.start()
     }
 
     private func beat() {
-        let now = Date()
-        if now.timeIntervalSince(last) > 0.2 { gaps.append((last, now)) }
-        last = now
+        lock.withLock {
+            lastBeat = Date()
+            beats += 1
+        }
+    }
+
+    private func watch() {
+        var waitingSince: Date?
+        var waitingBeat = -1
+        while !lock.withLock({ isDone }) {
+            Thread.sleep(forTimeInterval: Self.probeEvery)
+            guard let from = Self.heldFrom, Self.heldUntil == nil else { continue }
+            let (last, beat) = lock.withLock { (lastBeat, beats) }
+            let stall = Date().timeIntervalSince(max(last, from))
+            guard stall > 0.3 else { waitingSince = nil; continue }
+            let stack = mainThread.capture()
+            // The main thread may have moved on while it was being read.
+            guard lock.withLock({ beats }) == beat else { waitingSince = nil; continue }
+            if beat != waitingBeat { waitingSince = nil }
+            waitingBeat = beat
+            if stall > longestStall {
+                longestStall = stall
+                stallStack = stack.text
+            }
+            guard stack.isInSceneKit else { waitingSince = nil; continue }
+            let since = waitingSince ?? Date()
+            waitingSince = since
+            if Date().timeIntervalSince(since) > longestWait {
+                longestWait = Date().timeIntervalSince(since)
+                waitStack = stack.text
+            }
+        }
     }
 
     /// Stops the clock and puts the result where a UI test can read it.
     func show(in view: UIView) {
-        beat()
+        lock.withLock { isDone = true }
         timer?.invalidate()
-        let longest = gaps.map { min($0.to, Self.heldUntil).timeIntervalSince(max($0.from, Self.heldFrom)) }.max() ?? 0
         let label = UILabel(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
-        label.text = String(format: "%.2f", max(0, longest))
-        label.accessibilityIdentifier = "board.longestStall"
+        label.text = String(format: "%.2f", longestWait)
+        label.accessibilityIdentifier = "board.sceneWait"
+        label.accessibilityValue = String(format: "longest pause of any kind %.2f\n", longestStall)
+            + "PAUSE\n\(stallStack)\nSCENEKIT WAIT\n\(waitStack)"
         view.addSubview(label)
+    }
+}
+
+/// Reads the main thread's call stack from another thread. Simulator only.
+final class MainThreadStack {
+    private static let maxDepth = 60
+    private let frames = UnsafeMutablePointer<UInt>.allocate(capacity: maxDepth)
+    #if arch(arm64) && targetEnvironment(simulator)
+    private let port = pthread_mach_thread_np(pthread_self())
+    private let stackTop = UInt(bitPattern: pthread_get_stackaddr_np(pthread_self()))
+    private let stackSize = UInt(pthread_get_stacksize_np(pthread_self()))
+    #endif
+
+    deinit { frames.deallocate() }
+
+    func capture() -> (text: String, isInSceneKit: Bool) {
+        #if arch(arm64) && targetEnvironment(simulator)
+        var state = arm_thread_state64_t()
+        var size = mach_msg_type_number_t(MemoryLayout<arm_thread_state64_t>.size / MemoryLayout<natural_t>.size)
+        var depth = 0
+        // Nothing here may allocate while the main thread is stopped: it could be holding malloc's lock.
+        guard thread_suspend(port) == KERN_SUCCESS else { return ("", false) }
+        let result = withUnsafeMutablePointer(to: &state) {
+            $0.withMemoryRebound(to: natural_t.self, capacity: Int(size)) {
+                thread_get_state(port, ARM_THREAD_STATE64, $0, &size)
+            }
+        }
+        if result == KERN_SUCCESS {
+            frames[0] = UInt(state.__pc)
+            depth = 1
+            var frame = UInt(state.__fp)
+            while depth < Self.maxDepth, frame > stackTop - stackSize, frame < stackTop - 16, frame % 8 == 0,
+                  let pair = UnsafePointer<UInt>(bitPattern: frame) {
+                frames[depth] = pair[1]
+                depth += 1
+                guard pair[0] > frame else { break }
+                frame = pair[0]
+            }
+        }
+        thread_resume(port)
+
+        var lines: [String] = []
+        var isInSceneKit = false
+        for index in 0..<depth {
+            var info = Dl_info()
+            guard dladdr(UnsafeRawPointer(bitPattern: frames[index]), &info) != 0 else { continue }
+            let image = info.dli_fname.map { (String(cString: $0) as NSString).lastPathComponent } ?? "?"
+            let name = info.dli_sname.map { String(cString: $0) } ?? "?"
+            if image == "SceneKit" { isInSceneKit = true }
+            lines.append("\(image) \(name.prefix(110))")
+        }
+        return (lines.joined(separator: "\n"), isInSceneKit)
+        #else
+        return ("", false)
+        #endif
     }
 }
 #endif

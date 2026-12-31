@@ -15,7 +15,7 @@ UDID="$(xcrun simctl list devices available | grep -E 'iPhone' | grep -v unavail
 (
   n=0
   while true; do
-    sleep 7
+    sleep 15
     PID="$(pgrep -f 'HammerAndNail.app/HammerAndNail' | head -1)"
     [[ -n "$PID" ]] || continue
     n=$((n + 1))
@@ -33,7 +33,9 @@ xcodebuild test \
   -only-testing:"Hammer + NailUITests/LiveBoardUITests" \
   -resultBundlePath "$OUT/LiveBoard.xcresult" \
   CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO > "$OUT/xcodebuild.log" 2>&1 || STATUS=$?
-grep -E "Test Case|Longest freeze|error:|rashed|\*\* " "$OUT/xcodebuild.log" | cut -c1-300 | tail -30
+grep -E "Test Case|error:|rashed|\*\* " "$OUT/xcodebuild.log" | cut -c1-300 | tail -30
+# What the main thread was doing while the first frame was held back.
+sed -n '/^SCENEWAIT launch/,/^SCENEWAIT END/p' "$OUT/xcodebuild.log" | cut -c1-160
 
 sleep 10 # Crash reports are written a moment after the crash.
 while IFS= read -r report; do
