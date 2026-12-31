@@ -11,6 +11,10 @@ on:
         description: Only photograph the real-money shelf, for App Review
         type: boolean
         default: false
+      live_device:
+        description: What to play the live board on, such as iPhone or iPad
+        type: string
+        default: iPhone
       live_only:
         description: Play the live board instead of taking screenshots, and keep any crash reports
         type: boolean
@@ -51,6 +55,8 @@ jobs:
       - name: Play the live board
         if: inputs.live_only
         run: ci_scripts/live_board_test.sh
+        env:
+          LIVE_DEVICE: ${{ inputs.live_device }}
 
       - name: Upload crash reports
         if: always() && inputs.live_only

@@ -8,8 +8,10 @@ mkdir -p "$OUT"
 MARK="$OUT/.start"
 touch "$MARK"
 
-UDID="$(xcrun simctl list devices available | grep -E 'iPhone' | grep -v unavailable | head -1 | sed -E 's/.*\(([A-F0-9-]+)\).*/\1/')"
-[[ -n "$UDID" ]] || { echo "No iPhone simulator" >&2; exit 1; }
+UDID="$(xcrun simctl list devices available | grep -E "${LIVE_DEVICE:-iPhone}" | grep -v unavailable | head -1 | sed -E 's/.*\(([A-F0-9-]+)\).*/\1/')"
+[[ -n "$UDID" ]] || { echo "No ${LIVE_DEVICE:-iPhone} simulator" >&2; exit 1; }
+# Started first, so the game doesn't compete with a simulator that is still booting.
+xcrun simctl bootstatus "$UDID" -b >/dev/null 2>&1 || true
 
 # If the app hangs, these show where.
 (

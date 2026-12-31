@@ -103,6 +103,8 @@ run_on_device() {
   fi
   echo "→ Capturing on $name ($udid) → $out_dir"
   xcrun simctl boot "$udid" 2>/dev/null || true
+  # `boot` returns early. A half-started simulator makes the first launch crawl.
+  xcrun simctl bootstatus "$udid" >/dev/null 2>&1 || true
 
   xcresult="$OUT_ROOT/${name// /_}-${scenes}.xcresult"
   rm -rf "$xcresult"
