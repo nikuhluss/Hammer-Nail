@@ -83,7 +83,6 @@ struct StoreRowModel: Equatable {
 
 final class StoreRowView: UIView {
     var onAction: (() -> Void)?
-    var onInfo: (() -> Void)?
 
     private let iconView = UIImageView()
     private let titleLabel = DesignChrome.makeLabel(font: DesignTypography.rounded(.subheadline, weight: .heavy, maximumPointSize: 24))
@@ -92,7 +91,6 @@ final class StoreRowView: UIView {
     private let flavourLabel = DesignChrome.makeLabel(font: DesignTypography.rounded(.caption1, weight: .medium, maximumPointSize: 20), color: DesignPalette.walnutMuted)
     private let progressView = UIProgressView(progressViewStyle: .default)
     private let priceButton = UIButton(type: .system)
-    private let infoButton = UIButton(type: .system)
     private var shown: StoreRowModel?
 
     init() {
@@ -107,8 +105,6 @@ final class StoreRowView: UIView {
         countLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         DesignChrome.styleProgressBar(progressView)
 
-        infoButton.setImage(DesignArt.icon(.info, size: 24), for: .normal)
-        infoButton.addAction(UIAction { [weak self] _ in self?.onInfo?() }, for: .touchUpInside)
         priceButton.addAction(UIAction { [weak self] _ in self?.onAction?() }, for: .touchUpInside)
         DesignMotion.attachPressAnimation(to: priceButton)
         // The whole row buys, so the target is as wide as the screen.
@@ -125,7 +121,7 @@ final class StoreRowView: UIView {
         side.spacing = 4
         side.setContentHuggingPriority(.required, for: .horizontal)
 
-        let row = UIStackView(arrangedSubviews: [iconView, text, side, infoButton])
+        let row = UIStackView(arrangedSubviews: [iconView, text, side])
         row.alignment = .center
         row.spacing = 8
         row.translatesAutoresizingMaskIntoConstraints = false
@@ -133,15 +129,13 @@ final class StoreRowView: UIView {
         NSLayoutConstraint.activate([
             iconView.widthAnchor.constraint(equalToConstant: 52),
             iconView.heightAnchor.constraint(equalToConstant: 52),
-            infoButton.widthAnchor.constraint(equalToConstant: JobsiteLayout.minimumTarget),
-            infoButton.heightAnchor.constraint(greaterThanOrEqualToConstant: JobsiteLayout.minimumTarget),
             priceButton.heightAnchor.constraint(greaterThanOrEqualToConstant: JobsiteLayout.minimumTarget),
             priceButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 74),
             progressView.heightAnchor.constraint(equalToConstant: 6),
             row.topAnchor.constraint(equalTo: topAnchor, constant: 10),
             row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10),
             row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4)
+            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10)
         ])
     }
 
@@ -170,9 +164,6 @@ final class StoreRowView: UIView {
         flavourLabel.isHidden = model.flavour.isEmpty
         progressView.isHidden = model.progress == nil
         progressView.progress = model.progress ?? 0
-        infoButton.isHidden = isMystery
-        infoButton.accessibilityLabel = "About \(model.title)"
-        infoButton.accessibilityIdentifier = "store.info.\(model.id)"
 
         if previous?.kind != model.kind {
             DesignChrome.styleCard(self, fill: isMystery ? DesignPalette.parchment : DesignPalette.card)
@@ -206,7 +197,6 @@ final class StoreRowView: UIView {
 /// Scrolling column of store rows that updates in place, so buttons survive under a finger.
 final class StoreListView: UIView {
     var onAction: ((String) -> Void)?
-    var onInfo: ((String) -> Void)?
 
     private let stack: UIStackView
     private let emptyLabel = DesignChrome.makeLabel(font: DesignTypography.callout(), color: DesignPalette.walnutSoft, alignment: .center)
@@ -255,7 +245,6 @@ final class StoreListView: UIView {
             guard let self, Date().timeIntervalSince(self.lastReorder) > Self.settleTime else { return }
             self.onAction?(id)
         }
-        row.onInfo = { [weak self] in self?.onInfo?(id) }
         return row
     }
 }

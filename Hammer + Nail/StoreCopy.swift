@@ -65,9 +65,4 @@ enum StoreCopy {
     static func lockedHelperHint(baseCost: Int) -> String {
         "Drive \(ShortNumberFormatter.string(baseCost)) nails to meet them"
     }
-
-    /// Info box text.
-    static func upgradeInfo(_ item: StoreUpgradeItem, effect: String) -> String {
-        "\(effect).\n\n\(item.flavour)"
-    }
 }

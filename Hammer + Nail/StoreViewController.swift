@@ -154,9 +154,7 @@ final class StoreViewController: PageViewController {
         ])
 
         crewList.onAction = { [weak self] in self?.hire($0) }
-        crewList.onInfo = { [weak self] in self?.explainHelper($0) }
         upgradeList.onAction = { [weak self] in self?.buyUpgrade($0) }
-        upgradeList.onInfo = { [weak self] in self?.explainUpgrade($0) }
         show(section)
     }
 
@@ -237,22 +235,6 @@ final class StoreViewController: PageViewController {
         UIAccessibility.post(notification: .announcement, argument: message)
         host.gameDidChange()
         refresh()
-    }
-
-    private func explainHelper(_ id: String) {
-        guard let helper = GameCatalog.helper(id: id) else { return }
-        let owned = model.state.helperCounts[id] ?? 0
-        let total = model.helperTotalNailsPerSecond(id: id)
-        var lines = [helper.blurb]
-        if owned > 0 {
-            lines.append("\(ShortNumberFormatter.string(owned)) on the crew drive \(ShortNumberFormatter.rate(total)).")
-        }
-        showInfo(title: helper.name, message: lines.joined(separator: "\n\n"))
-    }
-
-    private func explainUpgrade(_ id: String) {
-        guard let item = model.availableUpgrades.first(where: { $0.id == id }) else { return }
-        showInfo(title: item.name, message: StoreCopy.upgradeInfo(item, effect: model.effectLine(of: item)))
     }
 }
 
