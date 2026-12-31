@@ -43,6 +43,16 @@ enum DemoScreenshotSeed {
         #endif
     }()
 
+    /// Debug builds only: holds the first 3D frame back, the way a phone does right after an update.
+    static let slowFirstFrameArgument = "-SlowFirstFrame"
+    static let hasSlowFirstFrame: Bool = {
+        #if DEBUG
+        return ProcessInfo.processInfo.arguments.contains(slowFirstFrameArgument)
+        #else
+        return false
+        #endif
+    }()
+
     /// The player's own save is out of reach.
     static var usesDemoSave: Bool { isEnabled || isLiveBoard }
 

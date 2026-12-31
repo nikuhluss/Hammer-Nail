@@ -8,9 +8,9 @@ final class LiveBoardUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch() -> XCUIApplication {
+    private func launch(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-LiveBoard"]
+        app.launchArguments = ["-LiveBoard"] + extra
         app.launch()
         return app
     }
@@ -35,6 +35,23 @@ final class LiveBoardUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 4)
             XCTAssertEqual(app.state, .runningForeground, "The game crashed")
         }
+    }
+
+    /// The first 3D frame can take seconds after an update. Every button has to work before it arrives.
+    @MainActor
+    func testTheGamePlaysBeforeTheBoardHasDrawn() throws {
+        let app = launch(["-SlowFirstFrame"])
+        let cover = app.images["board.cover"]
+        app.buttons["Back to the Board"].tap()
+        app.buttons["Hammer"].tap()
+        app.buttons["tab.store"].tap()
+        XCTAssertTrue(app.buttons["store.buy.apprentice"].waitForExistence(timeout: 3), "The Store did not open")
+        app.buttons["tab.build"].tap()
+        XCTAssertTrue(cover.exists, "Nothing answered until the board had drawn")
+
+        XCTAssertTrue(cover.waitForNonExistence(timeout: 60), "The board never appeared")
+        app.buttons["Hammer"].tap()
+        XCTAssertEqual(app.state, .runningForeground, "The game crashed")
     }
 
     @MainActor

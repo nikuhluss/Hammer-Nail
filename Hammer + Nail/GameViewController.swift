@@ -131,7 +131,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         nextGoalButton.isHidden = isCovered
         refreshGoldenNailHUD()
         // The 3D board is covered, so don't spend battery animating it.
-        scnScene.isPaused = tab != .build
+        if boardPhase != .warming { scnScene.isPaused = tab != .build }
         guard let page = page(for: tab) else {
             refreshHUD()
             showPendingToast()
@@ -186,7 +186,9 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
     /// Applies the player's wall color from the More tab.
     func applyLook() {
-        scnScene.background.contents = DesignArt.sceneBackdrop(PlayerFeedbackPreferences.wallColor)
+        let wall = DesignArt.sceneBackdrop(PlayerFeedbackPreferences.wallColor)
+        boardCover?.image = wall
+        if boardPhase != .warming { scnScene.background.contents = wall }
         refreshPage()
     }
 
@@ -274,6 +276,11 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     // SceneKit components (Original)
     var scnView: SCNView!
     var scnScene: SCNScene!
+    /// Check this before touching the scene from the main thread.
+    private(set) var boardPhase = BoardPhase.building
+    private var firstFrameWatcher: FirstFrameWatcher?
+    /// The bare wall, on show until the board has drawn. Without it the screen starts black.
+    private var boardCover: UIImageView?
     var hammerNode: SCNNode!
     var nailNode: SCNNode!
     var boardNode: SCNNode!
@@ -462,6 +469,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
 
         if isStill {
             // Freeze the 3D board so App Store screenshot UITests can query controls.
+            boardPhase = .ready
             scnView.isPlaying = false
             scnView.rendersContinuously = false
         } else {
@@ -478,6 +486,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
                     name: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: nil
                 )
             }
+            warmUpBoard()
         }
 
         if !isStill {
@@ -588,12 +597,63 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         scnView.scene = scnScene
     }
 
+    /// Call last in `viewDidLoad`: from here the scene is left alone until it has drawn.
+    private func warmUpBoard() {
+        let cover = UIImageView(image: DesignArt.sceneBackdrop(PlayerFeedbackPreferences.wallColor))
+        cover.contentMode = .scaleToFill
+        cover.accessibilityIdentifier = "board.cover"
+        cover.isAccessibilityElement = DemoScreenshotSeed.isLiveBoard
+        cover.translatesAutoresizingMaskIntoConstraints = false
+        view.insertSubview(cover, at: 0)
+        NSLayoutConstraint.activate([
+            cover.topAnchor.constraint(equalTo: view.topAnchor),
+            cover.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            cover.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            cover.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+        ])
+        boardCover = cover
+
+        // Drawn once behind the cover, so the first real tap doesn't wait for sawdust.
+        addSawdust()
+        let watcher = FirstFrameWatcher { [weak self] in self?.boardDidWarmUp() }
+        firstFrameWatcher = watcher
+        scnView.delegate = watcher
+        scnView.rendersContinuously = true
+        boardPhase = .warming
+    }
+
+    /// The board is on screen, so bring it up to date with whatever was played meanwhile.
+    private func boardDidWarmUp() {
+        guard boardPhase == .warming else { return }
+        boardPhase = .ready
+        scnView.delegate = nil
+        firstFrameWatcher = nil
+        scnView.rendersContinuously = false
+        sawdustParticleNode?.removeFromParentNode()
+        sawdustParticleNode = nil
+
+        scnScene.isPaused = activeTab != .build
+        scnScene.background.contents = DesignArt.sceneBackdrop(PlayerFeedbackPreferences.wallColor)
+        applyHammerSide(PlayerFeedbackPreferences.hammerSide)
+        applyHammerColors(headColorIndex: equippedHeadColorIndex, handleColorIndex: equippedHandleColorIndex)
+        updateNailDepth(animated: false, presentFreshNail: false)
+        refreshHUD()
+
+        let cover = boardCover
+        boardCover = nil
+        UIView.animate(withDuration: 0.25, delay: 0, options: [.allowUserInteraction]) {
+            cover?.alpha = 0
+        } completion: { _ in
+            cover?.removeFromSuperview()
+        }
+    }
+
     func setupCamera() {
         let cameraNode = SCNNode()
         cameraNode.camera = SCNCamera()
-        // Use original positions
-        cameraNode.position = SCNVector3(x: 0, y: 1, z: 8)
-        cameraNode.eulerAngles = SCNVector3(x: -0.1, y: 0, z: 0)
+        cameraNode.camera?.fieldOfView = BoardCamera.fieldOfView
+        cameraNode.position = BoardCamera.position
+        cameraNode.eulerAngles = SCNVector3(x: BoardCamera.pitch, y: 0, z: 0)
         scnScene.rootNode.addChildNode(cameraNode)
     }
 
@@ -1059,7 +1119,6 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         // Disable free camera control so framing stays consistent (no accidental clip).
         hammerPreviewView.allowsCameraControl = false
         hammerPreviewView.autoenablesDefaultLighting = false
-        hammerPreviewView.isPlaying = true
 
         let cameraNode = SCNNode()
         cameraNode.name = "previewCamera"
@@ -1169,7 +1228,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     /// Repositions the hammer for Right- or Left-Handed play without rebuilding geometry.
     func applyHammerSide(_ side: HammerSide) {
         activeHammerSide = side
-        guard hammerNode != nil, let pivotNode = hammerNode.childNodes.first else { return }
+        guard boardPhase != .warming, hammerNode != nil, let pivotNode = hammerNode.childNodes.first else { return }
         pivotNode.removeAction(forKey: hammerAnimationKey)
         // Disable implicit actions so the flip is immediate under a covering page sheet.
         SCNTransaction.begin()
@@ -1310,6 +1369,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         scrollToSelected(collectionView: headColorCollectionView, index: selectedHeadColorIndex)
         scrollToSelected(collectionView: handleColorCollectionView, index: selectedHandleColorIndex)
 
+        hammerPreviewView.isPlaying = true
         customizationContainerView.isHidden = false
         if DemoScreenshotSeed.isEnabled || !UIView.areAnimationsEnabled {
             overlayView.alpha = 1
@@ -1344,6 +1404,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             self.customizationContainerView.alpha = 0
             self.customizationContainerView.transform = DesignMotion.entranceTransform(scale: 0.9)
         }) { _ in
+            self.hammerPreviewView.isPlaying = false
             self.customizationContainerView.isHidden = true
             self.overlayView.isHidden = true // Hide overlay completely
 
@@ -1450,6 +1511,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     }
 
     func applyHammerColors(headColorIndex: Int, handleColorIndex: Int) {
+        guard boardPhase != .warming else { return }
         guard let head = CustomizeColorCatalog.swatch(at: headColorIndex),
               let handle = CustomizeColorCatalog.swatch(at: handleColorIndex) else {
             applyFallbackColors()
@@ -1472,7 +1534,6 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         gameHammerHead.geometry?.materials = [newHeadMaterial]
         gameHammerHandle.geometry?.materials = [newHandleMaterial]
         SCNTransaction.commit()
-        _ = scnView.snapshot()
     }
 
     // --- NEW: Fallback color application ---
@@ -1495,7 +1556,6 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
          gameHammerHead.geometry?.materials = [newHeadMaterial]
          gameHammerHandle.geometry?.materials = [newHandleMaterial]
          SCNTransaction.commit()
-         _ = scnView.snapshot()
     }
     
     // --- Update Available Colors based on Purchases ---
@@ -1684,7 +1744,10 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     // MARK: - Animation (Phase 1 — restartable swing, progressive nail sink)
 
     func animateHammerSwing(jobsCompleted: Int = 0) {
-        guard let pivotNode = hammerNode.childNodes.first else { return }
+        if jobsCompleted > 0 {
+            HammerFeedbackPlayer.shared.playNailSeated()
+        }
+        guard boardPhase != .warming, let pivotNode = hammerNode.childNodes.first else { return }
 
         // Restart / blend: always remove and re-run so rapid taps never stall the swing.
         pivotNode.removeAction(forKey: hammerAnimationKey)
@@ -1702,14 +1765,10 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         returnUp.timingMode = .easeOut
 
         pivotNode.runAction(SCNAction.sequence([swingDown, returnUp]), forKey: hammerAnimationKey)
-
-        if jobsCompleted > 0 {
-            HammerFeedbackPlayer.shared.playNailSeated()
-        }
     }
 
     func updateNailDepth(animated: Bool, presentFreshNail: Bool) {
-        guard nailNode != nil, gameModel != nil else { return }
+        guard boardPhase != .warming, nailNode != nil, gameModel != nil else { return }
 
         nailNode.removeAction(forKey: nailAnimationKey)
 
@@ -1997,7 +2056,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     }
 
     func syncBoardWoodSpeciesIfNeeded() {
-        guard boardNode != nil, gameModel != nil else { return }
+        guard boardPhase != .warming, boardNode != nil, gameModel != nil else { return }
         let species = gameModel.displayWoodSpecies
         if appliedWoodSpecies != species {
             boardNode.geometry?.materials = MapleWoodStyle.boxMaterials(for: species)
@@ -2007,7 +2066,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     }
 
     func syncNailFinishIfNeeded() {
-        guard nailNode != nil, gameModel != nil else { return }
+        guard boardPhase != .warming, nailNode != nil, gameModel != nil else { return }
         let finish = EarnableCosmeticCatalog.nailFinish(id: gameModel.state.equippedNailFinishID)
         guard appliedNailFinishID != finish.id else { return }
         for child in nailNode.childNodes {
@@ -2017,7 +2076,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     }
 
     func syncWorkshopHelpers() {
-        guard scnScene != nil, gameModel != nil else { return }
+        guard boardPhase != .warming, scnScene != nil, gameModel != nil else { return }
         HelperWorkshopNodes.sync(in: scnScene, helperCounts: gameModel.state.helperCounts)
         let needed = gameModel.currentJob?.nailsRequired ?? 0
         JobsiteProject.sync(in: scnScene, progress: Double(gameModel.state.currentJobProgress) / Double(max(1, needed)))
@@ -2067,7 +2126,7 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
             refreshHUD()
         }
 
-        if activeTab == .build, !UIAccessibility.isReduceMotionEnabled {
+        if boardPhase == .ready, activeTab == .build, !UIAccessibility.isReduceMotionEnabled {
             workerShift.tick(in: scnScene, now: now)
         }
 
@@ -2380,21 +2439,26 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
     }
 
     func projectedNailScreenPoint() -> CGPoint {
-        guard let scnView, let nailNode else {
-            return CGPoint(x: view.bounds.midX, y: view.bounds.midY)
-        }
-        let world = nailNode.presentation.worldPosition
-        let projected = scnView.projectPoint(world)
-        if projected.z.isNaN || projected.z < 0 || projected.z > 1 {
-            return CGPoint(x: view.bounds.midX, y: view.bounds.midY * 0.55)
-        }
-        return CGPoint(x: CGFloat(projected.x), y: CGFloat(projected.y))
+        let progress = NailProgressDepth.progress(
+            currentJobProgress: gameModel.state.currentJobProgress,
+            nailsRequired: gameModel.currentJob?.nailsRequired,
+            isAllJobsComplete: gameModel.isAllJobsComplete,
+            totalNailsHammered: gameModel.state.totalNailsHammered,
+            cycleNails: postCampaignCycleNails
+        )
+        return BoardCamera.screenPoint(worldY: NailProgressDepth.worldY(progress: progress), in: view.bounds.size)
     }
 
     func emitSawdustBurst() {
-        guard scnScene != nil, nailNode != nil else { return }
-        if UIAccessibility.isReduceMotionEnabled { return }
+        guard boardPhase == .ready, !UIAccessibility.isReduceMotionEnabled else { return }
+        let node = addSawdust()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak node] in
+            node?.removeFromParentNode()
+        }
+    }
 
+    @discardableResult
+    private func addSawdust() -> SCNNode {
         sawdustParticleNode?.removeFromParentNode()
 
         let dust = SCNParticleSystem()
@@ -2417,18 +2481,11 @@ class GameViewController: UIViewController, UICollectionViewDataSource, UICollec
         dust.isLightingEnabled = false
 
         let node = SCNNode()
-        node.position = SCNVector3(
-            nailNode.presentation.position.x,
-            nailNode.presentation.position.y - 0.15,
-            nailNode.presentation.position.z
-        )
+        node.position = SCNVector3(0, nailNode.position.y - 0.15, 0)
         node.addParticleSystem(dust)
         scnScene.rootNode.addChildNode(node)
         sawdustParticleNode = node
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak node] in
-            node?.removeFromParentNode()
-        }
+        return node
     }
 
     @objc func handleSceneTap(_ gesture: UITapGestureRecognizer) {
