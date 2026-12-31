@@ -292,7 +292,7 @@ def draft_versions(client: sync.ASCClient, app_id: str) -> list[tuple[str, str, 
         print(f"  {name} {ident}: version states={states or ['none']}")
         for version in versions:
             state = (version.get("attributes") or {}).get("state")
-            if state in {"PREPARE_FOR_SUBMISSION", "READY_TO_SUBMIT", "WAITING_FOR_REVIEW"}:
+            if state in {"PREPARE_FOR_SUBMISSION", "READY_FOR_REVIEW", "READY_TO_SUBMIT", "WAITING_FOR_REVIEW"}:
                 found.append((f"{name}Version", f"{name}Versions", version["id"]))
     return found
 
@@ -337,7 +337,9 @@ def gather(client: sync.ASCClient, app_id: str, version: dict[str, Any]) -> tupl
             if "already" in text.lower() or "duplicate" in text.lower():
                 continue
             problems.append(f"{name}: {text[:4000]}")
-            print(f"  Apple error body for {name}: {json.dumps(exc.body, default=str)[:8000]}", flush=True)
+            dumped = json.dumps(exc.body, default=str)
+            for index in range(0, min(len(dumped), 8000), 180):
+                print(f"  Apple error body {index}: {dumped[index:index + 180]}", flush=True)
             details = associated_errors(exc.body)
             if details:
                 for detail in details:
