@@ -6,6 +6,7 @@ Workflow logs are public, so contact details are reported as set / missing, neve
 
 from __future__ import annotations
 
+import json
 from typing import Any, Optional
 
 import asc_presubmission as presub
@@ -34,6 +35,11 @@ def _list(client: sync.ASCClient, path: str, params: Optional[dict[str, Any]] = 
 
 def _filled(value: Any) -> str:
     return "set" if value not in (None, "", []) else "MISSING"
+
+
+def _probe(client: sync.ASCClient, path: str, params: Optional[dict[str, Any]] = None) -> tuple[int, Any]:
+    """GET that keeps Apple's status and error text, including refusals."""
+    return client.get_json(path, params=params, allow_statuses={400, 401, 403, 404, 409})
 
 
 def run_audit(client: sync.ASCClient, app_id: str) -> int:
@@ -106,4 +112,34 @@ def run_audit(client: sync.ASCClient, app_id: str) -> int:
     print("\n== Review submissions")
     for item in _list(client, "/v1/reviewSubmissions", {"filter[app]": app_id, "limit": "10"}):
         print(f"  {item['attributes'].get('platform')} {item['attributes'].get('state')}")
+
+    print("\n== Age rating, price, availability")
+    info = info or sync.find_editable_app_info(client, app_id)
+    if info:
+        status, body = _probe(client, f"/v1/appInfos/{info['id']}/ageRatingDeclaration")
+        rating = ((body or {}).get("data") or {}).get("attributes") or {}
+        matches = presub.age_rating_matches(rating, presub.AGE_RATING_ATTRIBUTES) if rating else False
+        print(f"  ageRatingDeclaration: {status} matchesHonestAnswers={matches} keys={sorted(rating)[:12]}")
+    else:
+        print("  ageRatingDeclaration: no editable App Info")
+    price = presub.sync_free_price(client, app_id)
+    print(f"  pricing: {price.status}: {price.detail}")
+    availability = presub.sync_availability_exclude_eu(client, app_id)
+    print(f"  availability: {availability.status}: {availability.detail}")
+
+    print("\n== App Privacy / agreements")
+    for path in (
+        f"/v1/apps/{app_id}/dataUsagePublishState",
+        f"/v1/apps/{app_id}/dataUsages",
+        f"/v1/apps/{app_id}/appDataUsagesPublishState",
+    ):
+        status, body = _probe(client, path)
+        if status >= 400:
+            print(f"  {path}: {status} {sync.format_apple_errors(body)[:400]}")
+        else:
+            data = (body or {}).get("data")
+            print(f"  {path}: {status} {json.dumps(data, sort_keys=True)[:800]}")
+    print("  Paid Apps agreement: no public App Store Connect API status endpoint")
+    iap_states = sorted({(iap.get("attributes") or {}).get("state") for iap in sync.fetch_existing_iaps(client, app_id).values()})
+    print(f"  IAP states as agreement proxy: {iap_states}")
     return 0

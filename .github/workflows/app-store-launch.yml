@@ -1,0 +1,100 @@
+name: App Store launch
+
+on:
+  # This GitHub App token cannot create workflow_dispatch events, so a push of
+  # ci_scripts/launch_request.json is how the launch branch is run.
+  push:
+    branches:
+      - cursor/app-store-submit-build-44-9a32
+    paths:
+      - 'ci_scripts/launch_request.json'
+      - '.github/workflows/app-store-launch.yml'
+      - 'ci_scripts/asc_audit.py'
+      - 'ci_scripts/asc_launch.py'
+      - 'ci_scripts/asc_listing.json'
+      - 'ci_scripts/sync_app_store_connect.py'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "audit reports only; prepare fills the listing; gather drafts the submission; submit sends it to App Review"
+        required: false
+        type: choice
+        options: ["audit", "prepare", "gather", "submit"]
+        default: "audit"
+      build:
+        description: "Build number to attach when mode is prepare, gather, or submit"
+        required: false
+        type: string
+        default: "44"
+
+concurrency:
+  group: app-store-launch
+  cancel-in-progress: false
+
+jobs:
+  launch:
+    name: Audit or submit App Store version
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install "PyJWT==2.10.1" "cryptography==44.0.2" "requests==2.32.3"
+
+      - name: Unit-test launch scripts
+        run: |
+          set -euo pipefail
+          python3 ci_scripts/test_sync_app_store_connect.py
+          python3 ci_scripts/test_asc_presubmission.py
+          python3 ci_scripts/test_asc_launch.py
+
+      - name: Check App Store Connect secrets
+        run: |
+          set +e
+          MISSING=()
+          [[ -n "${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}" ]] || MISSING+=("APP_STORE_CONNECT_API_KEY_P8")
+          [[ -n "${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}" ]] || MISSING+=("APP_STORE_CONNECT_API_KEY_ID")
+          [[ -n "${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}" ]] || MISSING+=("APP_STORE_CONNECT_ISSUER_ID")
+          if [[ ${#MISSING[@]} -gt 0 ]]; then
+            echo "Missing required secrets: ${MISSING[*]}"
+            exit 1
+          fi
+          echo "All required App Store Connect secrets are present."
+
+      - name: Run App Store Connect launch step
+        env:
+          APP_STORE_CONNECT_API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          DISPATCH_MODE: ${{ inputs.mode }}
+          DISPATCH_BUILD: ${{ inputs.build }}
+        run: |
+          set -euo pipefail
+          MODE="${DISPATCH_MODE:-}"
+          BUILD="${DISPATCH_BUILD:-}"
+          if [[ -z "$MODE" ]]; then
+            MODE="$(python3 -c 'import json; print(json.load(open("ci_scripts/launch_request.json"))["mode"])')"
+            BUILD="$(python3 -c 'import json; print(json.load(open("ci_scripts/launch_request.json")).get("build",""))')"
+          fi
+          echo "Launch mode: $MODE build: ${BUILD:-none}"
+          case "$MODE" in
+            audit)
+              python3 ci_scripts/sync_app_store_connect.py --audit --dry-run
+              ;;
+            prepare|gather|submit)
+              python3 ci_scripts/sync_app_store_connect.py --launch "$MODE" --build "$BUILD"
+              ;;
+            *)
+              echo "Unknown launch mode: $MODE"
+              exit 1
+              ;;
+          esac
