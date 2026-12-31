@@ -86,7 +86,9 @@ def run_audit(client: sync.ASCClient, app_id: str) -> int:
         shot = _attrs(_get(client, f"/v2/inAppPurchases/{iap['id']}/appStoreReviewScreenshot"))
         state = (shot.get("assetDeliveryState") or {}).get("state")
         a = iap["attributes"]
-        print(f"  {pid}: {a.get('state')} reviewScreenshot={state or 'MISSING'} reviewNote={_filled(a.get('reviewNote'))}")
+        sold = _get(client, f"/v2/inAppPurchases/{iap['id']}/inAppPurchaseAvailability").get("data") or {}
+        places = _list(client, f"/v1/inAppPurchaseAvailabilities/{sold['id']}/availableTerritories", {"limit": "200"}) if sold else []
+        print(f"  {pid}: {a.get('state')} territories={len(places)} reviewScreenshot={state or 'MISSING'} reviewNote={_filled(a.get('reviewNote'))}")
 
     print("\n== Game Center")
     detail = (_get(client, f"/v1/apps/{app_id}/gameCenterDetail").get("data") or {}).get("id")

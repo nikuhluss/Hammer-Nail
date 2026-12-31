@@ -49,6 +49,13 @@ class SubmissionTests(unittest.TestCase):
         _submission, problems = launch.gather(client, "app", {"id": "v"})
         self.assertIn("Contact phone is missing", problems[0])
 
+    def test_purchases_go_on_sale_where_the_app_is(self):
+        client, calls = self.apple(refuse=False)
+        launch.sell_purchase_in(client, {"id": "i"}, {"USA", "CAN"})
+        sent = calls[0][2]["data"]
+        self.assertFalse(sent["attributes"]["availableInNewTerritories"])
+        self.assertEqual([t["id"] for t in sent["relationships"]["availableTerritories"]["data"]], ["CAN", "USA"])
+
     def test_unchanged_words_are_not_sent_again(self):
         client, calls = self.apple(refuse=False)
         item = {"type": "appStoreVersionLocalizations", "id": "l", "attributes": {"keywords": "a"}}

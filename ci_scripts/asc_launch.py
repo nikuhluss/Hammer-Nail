@@ -170,6 +170,35 @@ def prepare_purchase(client: sync.ASCClient, iap: dict[str, Any], listing: dict[
     return ", ".join(done) or "ok"
 
 
+def app_territories(client: sync.ASCClient, app_id: str) -> set[str]:
+    """Where the app itself is sold, so purchases are never offered anywhere else."""
+    everywhere = client.paginate("/v1/territories", params={"limit": "200"})
+    return set(presub.desired_available_territories([t["id"] for t in everywhere]))
+
+
+def sell_purchase_in(client: sync.ASCClient, iap: dict[str, Any], territories: set[str]) -> str:
+    """Apple keeps a purchase at MISSING_METADATA until it is on sale somewhere."""
+    if not territories:
+        raise sync.ASCError("No territories found for the app")
+    current = optional(client, f"/v2/inAppPurchases/{iap['id']}/inAppPurchaseAvailability")
+    if current:
+        path = f"/v1/inAppPurchaseAvailabilities/{current['id']}/availableTerritories"
+        if {t["id"] for t in client.paginate(path, params={"limit": "200"})} == territories:
+            return "ok"
+    client.post_json(
+        "/v1/inAppPurchaseAvailabilities",
+        body(
+            "inAppPurchaseAvailabilities",
+            attributes={"availableInNewTerritories": presub.AVAILABLE_IN_NEW_TERRITORIES},
+            relationships={
+                "inAppPurchase": ref("inAppPurchases", iap["id"]),
+                "availableTerritories": {"data": [{"type": "territories", "id": t} for t in sorted(territories)]},
+            },
+        ),
+    )
+    return f"on sale in {len(territories)} territories"
+
+
 def turn_on_game_center(client: sync.ASCClient, version: dict[str, Any]) -> str:
     if optional(client, f"/v1/appStoreVersions/{version['id']}/gameCenterAppVersion"):
         return "ok"
@@ -269,8 +298,10 @@ def run_launch(client: sync.ASCClient, app_id: str, *, build: str = "", gather_i
     step("description, keywords, promo", lambda: set_words(client, version, listing))
     step("review notes", lambda: set_review_notes(client, version, listing))
     print("\n== In-app purchases")
+    territories = app_territories(client, app_id)
     for product, iap in sorted(sync.fetch_existing_iaps(client, app_id).items()):
         step(product, lambda iap=iap: prepare_purchase(client, iap, listing))
+        step(f"{product} countries", lambda iap=iap: sell_purchase_in(client, iap, territories))
     print("\n== Game Center")
     step("on for this version", lambda: turn_on_game_center(client, version))
     for item in game_center_items(client, app_id, "Achievement"):
