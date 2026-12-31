@@ -293,6 +293,18 @@ def draft_versions(client: sync.ASCClient, app_id: str) -> list[tuple[str, str, 
     return found
 
 
+def associated_errors(body: Any) -> list[str]:
+    """Apple hides the real submit blockers in meta.associatedErrors."""
+    found = []
+    errors = (body or {}).get("errors") if isinstance(body, dict) else None
+    for err in errors or []:
+        associated = ((err or {}).get("meta") or {}).get("associatedErrors") or {}
+        for resource, items in associated.items():
+            for item in items or []:
+                found.append(f"{resource}: {item.get('code')} {item.get('title')}: {item.get('detail')}")
+    return found
+
+
 def gather(client: sync.ASCClient, app_id: str, version: dict[str, Any]) -> tuple[Optional[str], list[str]]:
     """Puts everything into one draft submission. Apple answers with whatever is still missing."""
     drafts = client.paginate("/v1/reviewSubmissions", params={"filter[app]": app_id, "filter[state]": OPEN_SUBMISSION, "limit": "5"})
@@ -307,7 +319,8 @@ def gather(client: sync.ASCClient, app_id: str, version: dict[str, Any]) -> tupl
             return None, []
         submission = made["data"]["id"]
     problems = []
-    for name, kind, ident in [("appStoreVersion", "appStoreVersions", version["id"])] + draft_versions(client, app_id):
+    # First-time IAPs and Game Center items have to travel with the version.
+    for name, kind, ident in draft_versions(client, app_id) + [("appStoreVersion", "appStoreVersions", version["id"])]:
         try:
             client.post_json(
                 "/v1/reviewSubmissionItems",
@@ -318,6 +331,8 @@ def gather(client: sync.ASCClient, app_id: str, version: dict[str, Any]) -> tupl
             if "already" in text.lower() or "duplicate" in text.lower():
                 continue
             problems.append(f"{name}: {text[:4000]}")
+            for detail in associated_errors(exc.body):
+                problems.append(f"{name} associated: {detail}")
         except Exception as exc:  # noqa: BLE001
             problems.append(f"{name}: {type(exc).__name__}: {exc}")
     return submission, problems

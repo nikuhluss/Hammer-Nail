@@ -49,6 +49,10 @@ class SubmissionTests(unittest.TestCase):
         _submission, problems = launch.gather(client, "app", {"id": "v"})
         self.assertIn("Contact phone is missing", problems[0])
 
+    def test_associated_submit_errors_are_unpacked(self):
+        body = {"errors": [{"meta": {"associatedErrors": {"/v1/apps/1": [{"code": "X", "title": "Nope", "detail": "Privacy missing"}]}}}]}
+        self.assertEqual(launch.associated_errors(body), ["/v1/apps/1: X Nope: Privacy missing"])
+
     def test_purchases_go_on_sale_where_the_app_is(self):
         client, calls = self.apple(refuse=False)
         launch.sell_purchase_in(client, {"id": "i"}, {"USA", "CAN"})
